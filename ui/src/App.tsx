@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useState, type ComponentType } from 'react';
-import { NavLink, Navigate, Route, Routes } from 'react-router-dom';
+import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { auth, type SessionInfo } from './api/client';
 import { useApi } from './hooks/useApi';
 import { useDesktopAlerts } from './hooks/useDesktopAlerts';
@@ -39,7 +39,31 @@ const NAV = [
   { to: '/settings', label: 'Settings' },
 ];
 
+const APP_TITLE = 'Atalaia Console';
+
+/**
+ * What the browser tab, the history entry and a screen reader's page-change
+ * announcement call the current page. A single-page app never reloads, so
+ * nothing else would ever change it.
+ */
+function titleFor(pathname: string): string {
+  const [section, detail] = pathname.split('/').filter(Boolean);
+  const entry = NAV.find(item => (item.to === '/' ? !section : item.to === `/${section}`));
+  const parts = [
+    // A CVE id names the page better than the section it lives in.
+    section === 'vulnerabilities' && detail ? decodeURIComponent(detail) : null,
+    entry?.label,
+    APP_TITLE,
+  ];
+  return parts.filter(Boolean).join(' · ');
+}
+
 function Shell({ onAuthLost, session }: { onAuthLost: () => void; session: SessionInfo }) {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    document.title = titleFor(pathname);
+  }, [pathname]);
+
   const stats = useApi<Stats>('/stats', onAuthLost);
   const health = useApi<FeedHealthReport>('/feeds/health', onAuthLost);
 
@@ -58,6 +82,18 @@ function Shell({ onAuthLost, session }: { onAuthLost: () => void; session: Sessi
 
   return (
     <div className="shell">
+      <a
+        className="skip-link"
+        href="#main"
+        onClick={event => {
+          // Focus the target directly: a hash link would also rewrite the URL.
+          event.preventDefault();
+          document.getElementById('main')?.focus();
+        }}
+      >
+        Skip to main content
+      </a>
+
       <aside className="sidebar">
         <span className="brand">
           Atalaia
@@ -103,7 +139,7 @@ function Shell({ onAuthLost, session }: { onAuthLost: () => void; session: Sessi
         </div>
       </aside>
 
-      <main className="main">
+      <main className="main" id="main" tabIndex={-1}>
         <Suspense fallback={<Loading what="page" />}>
           <Routes>
             <Route path="/" element={<Overview onAuthLost={onAuthLost} />} />
