@@ -244,7 +244,7 @@ export function Reports({ onAuthLost }: { onAuthLost: () => void }) {
                     <strong style={{ fontSize: '0.78rem' }}>
                       <Link to={`/repositories/${repo.id}`}>{repo.name}</Link>
                     </strong>
-                    <TableScroll label="Outdated packages by repository">
+                    <TableScroll label={`Outdated packages in ${repo.name}`}>
                       <table>
                         <tbody>
                           {repo.dependencies.slice(0, 10).map(dep => (
