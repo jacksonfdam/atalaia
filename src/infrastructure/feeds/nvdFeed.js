@@ -79,7 +79,8 @@ export async function fetch() {
                 throw new Error(
                     key
                         ? `NVD refused the request (${status}) — over 50 requests per 30 seconds, or the key was rejected.`
-                        : `NVD refused the request (${status}) — over 5 requests per 30 seconds. Set NVD_API_KEY for 50.`
+                        : `NVD refused the request (${status}) — over 5 requests per 30 seconds. Set NVD_API_KEY for 50.`,
+                    { cause: error }
                 );
             }
             throw error;

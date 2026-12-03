@@ -64,7 +64,7 @@ export function createClient(options: ApiOptions = {}): ApiClient {
     } catch (err) {
       // A refused connection is the common case — the API is not running — and
       // "fetch failed" on its own sends the reader looking in the wrong place.
-      throw new Error(`Cannot reach the Atalaia API at ${baseUrl}: ${(err as Error).message}`);
+      throw new Error(`Cannot reach the Atalaia API at ${baseUrl}: ${(err as Error).message}`, { cause: err });
     }
 
     const text = await res.text();

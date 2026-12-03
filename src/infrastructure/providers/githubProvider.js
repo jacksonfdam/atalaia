@@ -334,7 +334,7 @@ export class GitHubProvider {
                     : error.message;
 
             logger.error({ repoUrl, status, err: error.message }, 'GitHub listFiles failed');
-            throw new Error(`Cannot read ${owner}/${repo}: ${detail}`);
+            throw new Error(`Cannot read ${owner}/${repo}: ${detail}`, { cause: error });
         }
     }
 
