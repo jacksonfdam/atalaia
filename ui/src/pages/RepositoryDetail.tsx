@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type KeyboardEvent } from 'react';
 import { buildFixPrompt } from '../fixPrompt';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../api/client';
@@ -81,6 +81,24 @@ async function scanAndWait(repositoryId: string): Promise<ScanResult> {
 export function RepositoryDetail({ onAuthLost }: { onAuthLost: () => void }) {
   const { id } = useParams();
   const [tab, setTab] = useState<Tab>('exposure');
+
+  /**
+   * Arrow keys, Home and End move between tabs, and selection follows focus:
+   * every panel's data is already loaded, so showing one costs nothing.
+   */
+  function moveTab(event: KeyboardEvent<HTMLDivElement>) {
+    const last = TABS.length - 1;
+    const at = TABS.findIndex(entry => entry.id === tab);
+    let next: number | null = null;
+    if (event.key === 'ArrowRight') next = at === last ? 0 : at + 1;
+    else if (event.key === 'ArrowLeft') next = at === 0 ? last : at - 1;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = last;
+    if (next === null) return;
+    event.preventDefault();
+    setTab(TABS[next].id);
+    document.getElementById(`repository-tab-${TABS[next].id}`)?.focus();
+  }
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
 
@@ -169,10 +187,22 @@ export function RepositoryDetail({ onAuthLost }: { onAuthLost: () => void }) {
             </>
           ) : null}
 
-          <div className="toolbar" style={{ marginTop: '0.6rem' }}>
+          <div
+            className="toolbar"
+            role="tablist"
+            aria-label="Repository views"
+            style={{ marginTop: '0.6rem' }}
+            onKeyDown={moveTab}
+          >
             {TABS.map(entry => (
               <button
                 key={entry.id}
+                type="button"
+                role="tab"
+                id={`repository-tab-${entry.id}`}
+                aria-selected={tab === entry.id}
+                // Only the selected tab is a Tab stop; the arrow keys move within the list.
+                tabIndex={tab === entry.id ? 0 : -1}
                 className={tab === entry.id ? 'primary' : ''}
                 onClick={() => setTab(entry.id)}
               >
@@ -185,19 +215,21 @@ export function RepositoryDetail({ onAuthLost }: { onAuthLost: () => void }) {
         </Body>
       </Window>
 
-      {tab === 'exposure' ? <ExposureTab report={risk.data} loading={risk.loading} /> : null}
-      {tab === 'exposure' && risk.data && risk.data.count > 0 ? <FixPrompt report={risk.data} /> : null}
-      {tab === 'report' ? (
-        <DependencyReportView
-          report={summary.data?.report ?? null}
-          loading={summary.loading}
-          error={summary.error}
-        />
-      ) : null}
-      {tab === 'dependencies' ? (
-        <DependenciesTab repositoryId={String(id)} page={deps.data} loading={deps.loading} reload={deps.reload} />
-      ) : null}
-      {tab === 'technologies' ? <TechnologiesTab report={techs.data} loading={techs.loading} /> : null}
+      <div className="tabpanel" role="tabpanel" aria-labelledby={`repository-tab-${tab}`}>
+        {tab === 'exposure' ? <ExposureTab report={risk.data} loading={risk.loading} /> : null}
+        {tab === 'exposure' && risk.data && risk.data.count > 0 ? <FixPrompt report={risk.data} /> : null}
+        {tab === 'report' ? (
+          <DependencyReportView
+            report={summary.data?.report ?? null}
+            loading={summary.loading}
+            error={summary.error}
+          />
+        ) : null}
+        {tab === 'dependencies' ? (
+          <DependenciesTab repositoryId={String(id)} page={deps.data} loading={deps.loading} reload={deps.reload} />
+        ) : null}
+        {tab === 'technologies' ? <TechnologiesTab report={techs.data} loading={techs.loading} /> : null}
+      </div>
 
       {repo.data ? <Subscribers repository={repo.data} onAuthLost={onAuthLost} /> : null}
     </>

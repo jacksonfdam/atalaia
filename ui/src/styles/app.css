@@ -408,6 +408,20 @@ label {
   margin-bottom: 0.6rem;
 }
 
+/* The panel under a tab list. It is a wrapper for the tabpanel role, so it must
+   keep the spacing its windows had as direct children of .main. */
+.tabpanel {
+  display: grid;
+  gap: var(--gap);
+  min-width: 0;
+}
+
+/* The selected tab is also marked by shape, not by colour alone. */
+[role="tab"][aria-selected="true"] {
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+
 .toolbar .spacer {
   flex: 1;
 }
