@@ -11,7 +11,7 @@ html {
 html,
 body {
   margin: 0;
-  min-height: 100vh;
+  min-height: 100dvh;
   overflow-x: hidden;
 }
 
@@ -37,7 +37,7 @@ body {
   grid-template-columns: 13.5rem 1fr;
   gap: var(--gap);
   padding: clamp(0.75rem, 1.6vw, 1.5rem);
-  min-height: 100vh;
+  min-height: 100dvh;
   align-items: start;
 }
 
@@ -633,7 +633,7 @@ tbody tr[data-selected] {
 .login-screen {
   display: grid;
   place-items: center;
-  min-height: 100vh;
+  min-height: 100dvh;
   padding: 1rem;
 }
 
