@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Window, Body, Notice } from '../components/ui';
+import { Window, Body, Notice, identifierProps } from '../components/ui';
 import {
   acceptInvite,
   authState,
@@ -202,6 +202,7 @@ export function Login({ onAuthenticated }: { onAuthenticated: () => void }) {
               <label>
                 Username
                 <input
+                  {...identifierProps}
                   value={username}
                   onChange={event => setUsername(event.target.value)}
                   autoComplete="username webauthn"
@@ -266,6 +267,7 @@ export function Login({ onAuthenticated }: { onAuthenticated: () => void }) {
               <label>
                 Account
                 <input
+                  {...identifierProps}
                   name="username"
                   autoComplete="username webauthn"
                   placeholder="Pick a passkey, or press the button"
@@ -307,6 +309,7 @@ export function Login({ onAuthenticated }: { onAuthenticated: () => void }) {
               <label>
                 Username
                 <input
+                  {...identifierProps}
                   value={username}
                   onChange={event => setUsername(event.target.value)}
                   autoComplete="username"
@@ -318,6 +321,7 @@ export function Login({ onAuthenticated }: { onAuthenticated: () => void }) {
               <label>
                 Recovery code
                 <input
+                  {...identifierProps}
                   value={recoveryCode}
                   onChange={event => setRecoveryCode(event.target.value)}
                   placeholder="XXXXXX-XXXXXX-XXXXXX-XXXXXX"

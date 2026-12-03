@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Window, Body, Loading, Notice, formatDate } from '../components/ui';
+import { Window, Body, Loading, Notice, formatDate, identifierProps } from '../components/ui';
 import {
   invite,
   inviteLink,
@@ -129,7 +129,7 @@ export function PeopleSettings() {
           <div className="toolbar">
             <label>
               Username
-              <input value={username} onChange={event => setUsername(event.target.value)} />
+              <input {...identifierProps} value={username} onChange={event => setUsername(event.target.value)} />
             </label>
 
             <label>

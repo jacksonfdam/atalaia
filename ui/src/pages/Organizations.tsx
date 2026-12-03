@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useState, type FormEvent } from 'react';
 import { api } from '../api/client';
 import { useApi } from '../hooks/useApi';
-import { Window, Body, Loading, Notice, Empty, formatDate, TableScroll } from '../components/ui';
+import { Window, Body, Loading, Notice, Empty, formatDate, TableScroll, identifierProps } from '../components/ui';
 import { RepositoryPicker } from '../components/RepositoryPicker';
 import type { ImportResult, Organization } from '../types';
 
@@ -90,6 +90,7 @@ export function Organizations({ onAuthLost }: { onAuthLost: () => void }) {
           <label style={{ flex: 1, minWidth: '12rem' }}>
             Organization or user
             <input
+              {...identifierProps}
               value={login}
               onChange={e => setLogin(e.target.value)}
               placeholder="my-company"

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api/client';
 import { useApi } from '../hooks/useApi';
-import { Window, Body, Loading, Notice, formatDate } from '../components/ui';
+import { Window, Body, Loading, Notice, formatDate, identifierProps } from '../components/ui';
 import type { LlmPayload, LlmProvider, ModelListing } from '../types';
 
 /**
@@ -197,6 +197,7 @@ export function LlmSettings({ onAuthLost }: { onAuthLost: () => void }) {
               <label style={{ flex: 1, minWidth: '12rem' }}>
                 Model
                 <input
+                  {...identifierProps}
                   disabled={locked}
                   value={model}
                   list="llm-models"
@@ -225,6 +226,7 @@ export function LlmSettings({ onAuthLost }: { onAuthLost: () => void }) {
               <label style={{ flex: 1, minWidth: '16rem' }}>
                 Endpoint
                 <input
+                  {...identifierProps}
                   disabled={locked}
                   value={baseUrl}
                   placeholder={descriptor?.baseUrl || 'https://…/v1'}

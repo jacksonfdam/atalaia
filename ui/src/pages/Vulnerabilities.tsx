@@ -12,6 +12,7 @@ import {
   StatusBadge,
   formatDate,
   TableScroll,
+  identifierProps,
 } from '../components/ui';
 import type { BatchStatusResult, ExplainBatchState, VulnerabilityPage } from '../types';
 
@@ -317,6 +318,7 @@ export function Vulnerabilities({ onAuthLost }: { onAuthLost: () => void }) {
           <label>
             Source
             <input
+              {...identifierProps}
               value={source}
               placeholder="nvd, cisa…"
               onChange={e => update({ source: e.target.value })}
@@ -327,6 +329,7 @@ export function Vulnerabilities({ onAuthLost }: { onAuthLost: () => void }) {
           <label>
             Search
             <input
+              {...identifierProps}
               value={search}
               placeholder="CVE id or title"
               onChange={e => update({ search: e.target.value })}

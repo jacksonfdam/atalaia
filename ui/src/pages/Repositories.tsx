@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api/client';
 import { useApi } from '../hooks/useApi';
-import { Window, Body, Loading, Notice, Empty, formatDate, relativeTime, SeverityBadge, TableScroll } from '../components/ui';
+import { Window, Body, Loading, Notice, Empty, formatDate, relativeTime, SeverityBadge, TableScroll, identifierProps } from '../components/ui';
 import type { FleetScanState, Repository, RepositoryPage } from '../types';
 
 const PAGE_SIZES = [25, 50, 100];
@@ -185,6 +185,7 @@ export function Repositories({ onAuthLost }: { onAuthLost: () => void }) {
           <label style={{ flex: 1, minWidth: '12rem' }}>
             Search
             <input
+              {...identifierProps}
               value={searchInput}
               onChange={e => setSearchInput(e.target.value)}
               placeholder="name or description"
@@ -271,6 +272,7 @@ export function Repositories({ onAuthLost }: { onAuthLost: () => void }) {
           <label style={{ flex: 1, minWidth: '16rem' }}>
             Repository URL
             <input
+              {...identifierProps}
               value={url}
               onChange={e => setUrl(e.target.value)}
               placeholder="https://github.com/org/repo"

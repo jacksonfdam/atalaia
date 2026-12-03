@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api/client';
 import { useApi } from '../hooks/useApi';
-import { Window, Body, Loading, Notice, formatDate } from '../components/ui';
+import { Window, Body, Loading, Notice, formatDate, identifierProps } from '../components/ui';
 import type { EmailPayload, EmailProvider } from '../types';
 
 /**
@@ -195,6 +195,7 @@ export function EmailSettings({ onAuthLost }: { onAuthLost: () => void }) {
                   <label key={field.name} style={{ flex: 1, minWidth: '10rem' }}>
                     {field.label}
                     <input
+                      {...identifierProps}
                       disabled={locked}
                       value={values[field.name] ?? ''}
                       placeholder={field.placeholder ?? ''}
@@ -213,6 +214,7 @@ export function EmailSettings({ onAuthLost }: { onAuthLost: () => void }) {
               <label style={{ flex: 1, minWidth: '12rem' }}>
                 From
                 <input
+                  {...identifierProps}
                   disabled={locked}
                   value={common.from}
                   placeholder="atalaia@example.com"
@@ -223,6 +225,7 @@ export function EmailSettings({ onAuthLost }: { onAuthLost: () => void }) {
               <label style={{ flex: 2, minWidth: '16rem' }}>
                 Recipients
                 <input
+                  {...identifierProps}
                   disabled={locked}
                   value={common.recipients}
                   placeholder="security@example.com, cto@example.com"

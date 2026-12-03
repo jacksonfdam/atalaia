@@ -142,6 +142,16 @@ export function Notice({
 }
 
 /**
+ * Props for fields that hold an identifier (a URL, an address, a token, an id)
+ * rather than prose. Autocorrect and capitalisation mangle those silently.
+ */
+export const identifierProps = {
+  autoCorrect: 'off',
+  autoCapitalize: 'none',
+  spellCheck: false,
+} as const;
+
+/**
  * A table that scrolls inside its window. A scroll container is only reachable
  * from the keyboard when it can take focus, and only announced when it has a
  * name, so both are fixed here rather than at each of the call sites.

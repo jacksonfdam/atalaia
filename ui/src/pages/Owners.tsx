@@ -1,7 +1,7 @@
 import { Fragment, useState, type FormEvent } from 'react';
 import { api } from '../api/client';
 import { useApi } from '../hooks/useApi';
-import { Window, Body, Loading, Notice, Empty, TableScroll } from '../components/ui';
+import { Window, Body, Loading, Notice, Empty, TableScroll, identifierProps } from '../components/ui';
 import type { Assignment, Owner } from '../types';
 
 const TARGET_TYPES = ['ecosystem', 'dependency', 'repository'];
@@ -88,6 +88,7 @@ export function Owners({ onAuthLost }: { onAuthLost: () => void }) {
           <label>
             Email
             <input
+              {...identifierProps}
               type="email"
               value={form.email}
               onChange={e => setForm({ ...form, email: e.target.value })}
@@ -97,6 +98,7 @@ export function Owners({ onAuthLost }: { onAuthLost: () => void }) {
           <label>
             Slack user id
             <input
+              {...identifierProps}
               value={form.slackUserId}
               onChange={e => setForm({ ...form, slackUserId: e.target.value })}
               placeholder="U12345"
@@ -106,6 +108,7 @@ export function Owners({ onAuthLost }: { onAuthLost: () => void }) {
           <label>
             Telegram chat id
             <input
+              {...identifierProps}
               value={form.telegramChatId}
               onChange={e => setForm({ ...form, telegramChatId: e.target.value })}
               placeholder="123456789"
@@ -219,6 +222,7 @@ export function Owners({ onAuthLost }: { onAuthLost: () => void }) {
                                 <label>
                                   Value
                                   <input
+                                    {...identifierProps}
                                     value={newAssignment.targetValue}
                                     onChange={e =>
                                       setNewAssignment({

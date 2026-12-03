@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ApiError, api } from '../api/client';
 import { useApi } from '../hooks/useApi';
-import { Window, Body, Loading, Notice, formatDate } from '../components/ui';
+import { Window, Body, Loading, Notice, formatDate, identifierProps } from '../components/ui';
 import type { CallbackState, TelegramChats, TelegramPayload } from '../types';
 
 /**
@@ -158,6 +158,7 @@ export function TelegramSettings({ onAuthLost }: { onAuthLost: () => void }) {
           <label style={{ minWidth: '12rem' }}>
             Chat id
             <input
+              {...identifierProps}
               autoComplete="off"
               value={chatId}
               placeholder="-1001234567890 or @channel"

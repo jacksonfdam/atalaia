@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api/client';
 import { useApi } from '../hooks/useApi';
-import { Window, Body, Loading, Notice, formatDate } from '../components/ui';
+import { Window, Body, Loading, Notice, formatDate, identifierProps } from '../components/ui';
 import { Owners } from './Owners';
 import type { SlackPayload } from '../types';
 
@@ -194,6 +194,7 @@ export function SlackSettings({ onAuthLost }: { onAuthLost: () => void }) {
                 <label style={{ flex: 1, minWidth: '14rem' }}>
                   Send to
                   <input
+                    {...identifierProps}
                     disabled={locked}
                     value={destination}
                     placeholder="#security or U01ABCDEF"
@@ -275,6 +276,7 @@ export function SlackSettings({ onAuthLost }: { onAuthLost: () => void }) {
               <label style={{ minWidth: '10rem' }}>
                 App ID
                 <input
+                  {...identifierProps}
                   disabled={env?.appId}
                   value={appId}
                   placeholder={env?.appId ? 'set by SLACK_APP_ID' : 'A01234567'}

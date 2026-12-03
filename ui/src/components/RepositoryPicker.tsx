@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api/client';
-import { Loading, Notice, Empty, TableScroll } from './ui';
+import { Loading, Notice, Empty, TableScroll, identifierProps } from './ui';
 import type { ImportResult, RemoteRepository, RemoteRepositoryList } from '../types';
 
 /**
@@ -107,6 +107,7 @@ export function RepositoryPicker({
         <label style={{ flex: 1, minWidth: '14rem' }}>
           Filter
           <input
+            {...identifierProps}
             value={filter}
             onChange={e => setFilter(e.target.value)}
             placeholder="name, language, topic…"
