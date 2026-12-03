@@ -381,6 +381,7 @@ input[type='radio'] {
   accent-color: var(--title-active);
 }
 
+.table-scroll:focus-visible,
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible,

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api/client';
 import { useApi } from '../hooks/useApi';
-import { Window, Body, Loading, Notice, Empty, formatDate, relativeTime, SeverityBadge } from '../components/ui';
+import { Window, Body, Loading, Notice, Empty, formatDate, relativeTime, SeverityBadge, TableScroll } from '../components/ui';
 import type { FleetScanState, Repository, RepositoryPage } from '../types';
 
 const PAGE_SIZES = [25, 50, 100];
@@ -321,7 +321,7 @@ export function Repositories({ onAuthLost }: { onAuthLost: () => void }) {
         ) : null}
 
         {list.data && list.data.repositories.length > 0 ? (
-          <div className="table-scroll">
+          <TableScroll label="Tracked repositories">
             <table>
               <thead>
                 <tr>
@@ -416,7 +416,7 @@ export function Repositories({ onAuthLost }: { onAuthLost: () => void }) {
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
         ) : null}
 
         {list.data && list.data.total > 0 ? (

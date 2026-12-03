@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useState, type FormEvent } from 'react';
 import { api } from '../api/client';
 import { useApi } from '../hooks/useApi';
-import { Window, Body, Loading, Notice, Empty, formatDate } from '../components/ui';
+import { Window, Body, Loading, Notice, Empty, formatDate, TableScroll } from '../components/ui';
 import { RepositoryPicker } from '../components/RepositoryPicker';
 import type { ImportResult, Organization } from '../types';
 
@@ -122,7 +122,7 @@ export function Organizations({ onAuthLost }: { onAuthLost: () => void }) {
         ) : null}
 
         {list.data && list.data.organizations.length > 0 ? (
-          <div className="table-scroll">
+          <TableScroll label="Organizations">
             <table>
               <thead>
                 <tr>
@@ -247,7 +247,7 @@ export function Organizations({ onAuthLost }: { onAuthLost: () => void }) {
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
         ) : null}
       </Body>
     </Window>

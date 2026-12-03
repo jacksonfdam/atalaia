@@ -11,6 +11,7 @@ import {
   SeverityBadge,
   StatusBadge,
   formatDate,
+  TableScroll,
 } from '../components/ui';
 import type { BatchStatusResult, ExplainBatchState, VulnerabilityPage } from '../types';
 
@@ -422,7 +423,7 @@ export function Vulnerabilities({ onAuthLost }: { onAuthLost: () => void }) {
 
         {page.data && rows.length > 0 ? (
           <>
-            <div className="table-scroll">
+            <TableScroll label="Vulnerabilities">
               <table>
                 <thead>
                   <tr>
@@ -502,7 +503,7 @@ export function Vulnerabilities({ onAuthLost }: { onAuthLost: () => void }) {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableScroll>
 
             <div className="pagination">
               <button

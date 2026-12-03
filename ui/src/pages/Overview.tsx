@@ -14,6 +14,7 @@ import {
   StatusBadge,
   SEVERITY_COLOR,
   relativeTime,
+  TableScroll,
 } from '../components/ui';
 import type {
   Stats,
@@ -201,7 +202,7 @@ export function Overview({ onAuthLost }: { onAuthLost: () => void }) {
           ) : null}
 
           {repos.data && repos.data.atRisk > 0 ? (
-            <div className="table-scroll">
+            <TableScroll label="Repositories at risk">
               <table>
                 <thead>
                   <tr>
@@ -237,7 +238,7 @@ export function Overview({ onAuthLost }: { onAuthLost: () => void }) {
                     ))}
                 </tbody>
               </table>
-            </div>
+            </TableScroll>
           ) : null}
         </Body>
       </Window>
@@ -258,7 +259,7 @@ export function Overview({ onAuthLost }: { onAuthLost: () => void }) {
           ) : null}
 
           {critical.data && critical.data.vulnerabilities.length > 0 ? (
-            <div className="table-scroll">
+            <TableScroll label="Open critical vulnerabilities">
               <table>
                 <thead>
                   <tr>
@@ -290,7 +291,7 @@ export function Overview({ onAuthLost }: { onAuthLost: () => void }) {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableScroll>
           ) : null}
         </Body>
       </Window>

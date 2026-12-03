@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api/client';
-import { Loading, Notice, Empty } from './ui';
+import { Loading, Notice, Empty, TableScroll } from './ui';
 import type { ImportResult, RemoteRepository, RemoteRepositoryList } from '../types';
 
 /**
@@ -137,7 +137,7 @@ export function RepositoryPicker({
 
       {visible.length === 0 ? <Notice>Nothing matches that filter.</Notice> : null}
 
-      <div className="table-scroll" style={{ maxHeight: '22rem' }}>
+      <TableScroll label="Repositories available to import" style={{ maxHeight: '22rem' }}>
         <table>
           <thead>
             <tr>
@@ -182,7 +182,7 @@ export function RepositoryPicker({
             ))}
           </tbody>
         </table>
-      </div>
+      </TableScroll>
     </div>
   );
 }

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api/client';
 import { useApi } from '../hooks/useApi';
-import { Window, Body, Loading, Notice, Empty, SeverityBadge, formatDate } from '../components/ui';
+import { Window, Body, Loading, Notice, Empty, SeverityBadge, formatDate, TableScroll } from '../components/ui';
 import { DependencyReportView } from '../components/DependencyReportView';
 import type { WeeklyReport, ReportSection, DependencyReport } from '../types';
 
@@ -244,7 +244,7 @@ export function Reports({ onAuthLost }: { onAuthLost: () => void }) {
                     <strong style={{ fontSize: '0.78rem' }}>
                       <Link to={`/repositories/${repo.id}`}>{repo.name}</Link>
                     </strong>
-                    <div className="table-scroll">
+                    <TableScroll label="Outdated packages by repository">
                       <table>
                         <tbody>
                           {repo.dependencies.slice(0, 10).map(dep => (
@@ -258,7 +258,7 @@ export function Reports({ onAuthLost }: { onAuthLost: () => void }) {
                           ))}
                         </tbody>
                       </table>
-                    </div>
+                    </TableScroll>
                     {repo.dependencies.length > 10 ? (
                       <p className="muted">and {repo.dependencies.length - 10} more</p>
                     ) : null}
@@ -321,7 +321,7 @@ function FlatSection({
           {note}
         </p>
 
-        <div className="table-scroll">
+        <TableScroll label={title}>
           <table>
             <thead>
               <tr>
@@ -346,7 +346,7 @@ function FlatSection({
               ))}
             </tbody>
           </table>
-        </div>
+        </TableScroll>
 
         {section.count > section.shown ? (
           <p className="muted" style={{ marginTop: '0.4rem' }}>

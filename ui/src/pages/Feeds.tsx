@@ -9,6 +9,7 @@ import {
   HealthBadge,
   HEALTH_COLOR,
   relativeTime,
+  TableScroll,
 } from '../components/ui';
 import type { CatalogPayload, FeedHealth, FeedHealthReport, FeedSource } from '../types';
 
@@ -194,7 +195,7 @@ export function Feeds({ onAuthLost }: { onAuthLost: () => void }) {
             {catalog.error ? <Notice kind="error">{catalog.error}</Notice> : null}
 
             {catalog.data ? (
-              <div className="table-scroll">
+              <TableScroll label="Vulnerability feeds">
                 <table>
                   <thead>
                     <tr>
@@ -228,7 +229,7 @@ export function Feeds({ onAuthLost }: { onAuthLost: () => void }) {
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </TableScroll>
             ) : null}
           </Body>
         ) : null}

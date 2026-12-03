@@ -12,6 +12,7 @@ import {
   SeverityBadge,
   formatDate,
   relativeTime,
+  TableScroll,
 } from '../components/ui';
 import { DependencyReportView } from '../components/DependencyReportView';
 import type {
@@ -293,7 +294,7 @@ function Subscribers({ repository, onAuthLost }: { repository: Repository; onAut
         {owners.loading ? <Loading what="owners" /> : null}
 
         {subscribed && subscribed.length > 0 ? (
-          <div className="table-scroll" style={{ marginTop: '0.5rem' }}>
+          <TableScroll label="Subscribed owners" style={{ marginTop: '0.5rem' }}>
             <table>
               <tbody>
                 {subscribed.map(owner => (
@@ -305,7 +306,7 @@ function Subscribers({ repository, onAuthLost }: { repository: Repository; onAut
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
         ) : (
           <p className="muted">Nobody is subscribed to this repository yet.</p>
         )}
@@ -362,7 +363,7 @@ function ExposureTab({ report, loading }: { report: RepositoryRiskReport | null;
         ) : null}
 
         {report && report.count > 0 ? (
-          <div className="table-scroll">
+          <TableScroll label="Vulnerabilities reaching this repository">
             <table>
               <thead>
                 <tr>
@@ -403,7 +404,7 @@ function ExposureTab({ report, loading }: { report: RepositoryRiskReport | null;
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
         ) : null}
       </Body>
     </Window>
@@ -674,7 +675,7 @@ function DependenciesTab({
                     </span>
                   </div>
 
-                  <div className="table-scroll" style={{ maxHeight: '24rem' }}>
+                  <TableScroll label={`${group.ecosystem} dependencies`} style={{ maxHeight: '24rem' }}>
                     <table>
                       <thead>
                         <tr>
@@ -699,7 +700,7 @@ function DependenciesTab({
                         ))}
                       </tbody>
                     </table>
-                  </div>
+                  </TableScroll>
                 </div>
               );
             })}

@@ -1,7 +1,7 @@
 import { Fragment, useState, type FormEvent } from 'react';
 import { api } from '../api/client';
 import { useApi } from '../hooks/useApi';
-import { Window, Body, Loading, Notice, Empty } from '../components/ui';
+import { Window, Body, Loading, Notice, Empty, TableScroll } from '../components/ui';
 import type { Assignment, Owner } from '../types';
 
 const TARGET_TYPES = ['ecosystem', 'dependency', 'repository'];
@@ -126,7 +126,7 @@ export function Owners({ onAuthLost }: { onAuthLost: () => void }) {
         ) : null}
 
         {list.data && list.data.owners.length > 0 ? (
-          <div className="table-scroll">
+          <TableScroll label="Owners">
             <table>
               <thead>
                 <tr>
@@ -257,7 +257,7 @@ export function Owners({ onAuthLost }: { onAuthLost: () => void }) {
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
         ) : null}
       </Body>
     </Window>

@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Window, Body, Loading, Notice, Empty, BarRow, formatDate } from './ui';
+import { Window, Body, Loading, Notice, Empty, BarRow, formatDate, TableScroll } from './ui';
 import type { DependencyReport } from '../types';
 
 /**
@@ -156,7 +156,7 @@ export function DependencyReportView({
                 ))}
               </div>
 
-              <div className="table-scroll">
+              <TableScroll label="Packages behind their latest release">
                 <table>
                   <thead>
                     <tr>
@@ -183,7 +183,7 @@ export function DependencyReportView({
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </TableScroll>
 
               {updates.packages.count > updates.packages.shown ? (
                 <p className="muted" style={{ marginTop: '0.4rem' }}>
@@ -197,7 +197,7 @@ export function DependencyReportView({
                   <p className="muted" style={{ margin: '0.8rem 0 0.35rem' }}>
                     Where that work sits:
                   </p>
-                  <div className="table-scroll">
+                  <TableScroll label="Repositories with outdated packages">
                     <table>
                       <thead>
                         <tr>
@@ -222,7 +222,7 @@ export function DependencyReportView({
                         ))}
                       </tbody>
                     </table>
-                  </div>
+                  </TableScroll>
                   {updates.repositories.count > updates.repositories.shown ? (
                     <p className="muted" style={{ marginTop: '0.4rem' }}>
                       Showing {updates.repositories.shown} of {updates.repositories.count}.
@@ -268,7 +268,7 @@ export function DependencyReportView({
           {technologies.ecosystems.length === 0 ? (
             <Empty>Nothing has been parsed from a manifest yet.</Empty>
           ) : (
-            <div className="table-scroll">
+            <TableScroll label="Ecosystems parsed from manifests">
               <table>
                 <thead>
                   <tr>
@@ -291,7 +291,7 @@ export function DependencyReportView({
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableScroll>
           )}
 
           {technologies.manifests.length > 0 ? (

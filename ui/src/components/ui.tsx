@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 
 /**
  * The reference design's window chrome, as components.
@@ -139,6 +139,27 @@ export function Notice({
 }) {
   const cls = kind === 'warn' ? 'notice' : `notice ${kind}`;
   return <div className={cls}>{children}</div>;
+}
+
+/**
+ * A table that scrolls inside its window. A scroll container is only reachable
+ * from the keyboard when it can take focus, and only announced when it has a
+ * name, so both are fixed here rather than at each of the call sites.
+ */
+export function TableScroll({
+  label,
+  style,
+  children,
+}: {
+  label: string;
+  style?: CSSProperties;
+  children: ReactNode;
+}) {
+  return (
+    <div className="table-scroll" role="region" aria-label={label} tabIndex={0} style={style}>
+      {children}
+    </div>
+  );
 }
 
 /** Timestamps from SQLite are UTC without a zone marker. */
