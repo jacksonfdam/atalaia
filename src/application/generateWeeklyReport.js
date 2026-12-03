@@ -101,7 +101,7 @@ function bySeverityThenScore(a, b) {
 
 /** Cap a section, and say what was left out rather than quietly dropping it. */
 function capped(vulns, limit = SECTION_LIMIT) {
-    const sorted = [...vulns].sort(bySeverityThenScore);
+    const sorted = vulns.toSorted(bySeverityThenScore);
     return {
         count: sorted.length,
         shown: Math.min(sorted.length, limit),

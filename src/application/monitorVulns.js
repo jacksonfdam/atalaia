@@ -121,7 +121,7 @@ async function storeRanges(vuln) {
 function mergeVulnerabilities(vulnsWithSameCve) {
     if (vulnsWithSameCve.length === 1) return vulnsWithSameCve[0];
 
-    const sorted = [...vulnsWithSameCve].sort(
+    const sorted = vulnsWithSameCve.toSorted(
         (a, b) => getPriorityScore(a.source) - getPriorityScore(b.source)
     );
 
