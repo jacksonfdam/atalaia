@@ -1,18 +1,34 @@
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState, type ComponentType } from 'react';
 import { NavLink, Navigate, Route, Routes } from 'react-router-dom';
 import { auth, type SessionInfo } from './api/client';
 import { useApi } from './hooks/useApi';
 import { useDesktopAlerts } from './hooks/useDesktopAlerts';
 import { Login } from './pages/Login';
-import { Overview } from './pages/Overview';
-import { Vulnerabilities } from './pages/Vulnerabilities';
-import { Reports } from './pages/Reports';
-import { VulnDetail } from './pages/VulnDetail';
-import { Feeds } from './pages/Feeds';
-import { Repositories } from './pages/Repositories';
-import { RepositoryDetail } from './pages/RepositoryDetail';
-import { Settings } from './pages/Settings';
+import { Loading } from './components/ui';
 import type { FeedHealthReport, Stats } from './types';
+
+/**
+ * Each page is its own chunk, fetched the first time its route is visited, so
+ * the sign-in screen and the first page do not pay for the whole console. The
+ * pages are named exports, hence the `default` adapter.
+ */
+function page<P extends object>(
+  load: () => Promise<Record<string, unknown>>,
+  name: string
+) {
+  return lazy(async () => ({ default: (await load())[name] as ComponentType<P> }));
+}
+
+type AuthProps = { onAuthLost: () => void };
+
+const Overview = page<AuthProps>(() => import('./pages/Overview'), 'Overview');
+const Vulnerabilities = page<AuthProps>(() => import('./pages/Vulnerabilities'), 'Vulnerabilities');
+const VulnDetail = page<AuthProps>(() => import('./pages/VulnDetail'), 'VulnDetail');
+const Reports = page<AuthProps>(() => import('./pages/Reports'), 'Reports');
+const Feeds = page<AuthProps>(() => import('./pages/Feeds'), 'Feeds');
+const Repositories = page<AuthProps>(() => import('./pages/Repositories'), 'Repositories');
+const RepositoryDetail = page<AuthProps>(() => import('./pages/RepositoryDetail'), 'RepositoryDetail');
+const Settings = page<AuthProps & { session: SessionInfo }>(() => import('./pages/Settings'), 'Settings');
 
 const NAV = [
   { to: '/', label: 'Overview', end: true },
@@ -88,25 +104,27 @@ function Shell({ onAuthLost, session }: { onAuthLost: () => void; session: Sessi
       </aside>
 
       <main className="main">
-        <Routes>
-          <Route path="/" element={<Overview onAuthLost={onAuthLost} />} />
-          <Route path="/vulnerabilities" element={<Vulnerabilities onAuthLost={onAuthLost} />} />
-          <Route path="/vulnerabilities/:cveId" element={<VulnDetail onAuthLost={onAuthLost} />} />
-          <Route path="/reports" element={<Reports onAuthLost={onAuthLost} />} />
-          <Route path="/feeds" element={<Feeds onAuthLost={onAuthLost} />} />
-          <Route path="/repositories" element={<Repositories onAuthLost={onAuthLost} />} />
-          <Route path="/repositories/:id" element={<RepositoryDetail onAuthLost={onAuthLost} />} />
-          {/* Organizations and owners are configuration: they live in Settings
-              now, and the old links still land where they moved to. */}
-          <Route path="/organizations" element={<Navigate to="/settings/organizations" replace />} />
-          <Route path="/owners" element={<Navigate to="/settings/slack" replace />} />
-          <Route path="/settings" element={<Settings onAuthLost={onAuthLost} session={session} />} />
-          <Route
-            path="/settings/:tab"
-            element={<Settings onAuthLost={onAuthLost} session={session} />}
-          />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+        <Suspense fallback={<Loading what="page" />}>
+          <Routes>
+            <Route path="/" element={<Overview onAuthLost={onAuthLost} />} />
+            <Route path="/vulnerabilities" element={<Vulnerabilities onAuthLost={onAuthLost} />} />
+            <Route path="/vulnerabilities/:cveId" element={<VulnDetail onAuthLost={onAuthLost} />} />
+            <Route path="/reports" element={<Reports onAuthLost={onAuthLost} />} />
+            <Route path="/feeds" element={<Feeds onAuthLost={onAuthLost} />} />
+            <Route path="/repositories" element={<Repositories onAuthLost={onAuthLost} />} />
+            <Route path="/repositories/:id" element={<RepositoryDetail onAuthLost={onAuthLost} />} />
+            {/* Organizations and owners are configuration: they live in Settings
+                now, and the old links still land where they moved to. */}
+            <Route path="/organizations" element={<Navigate to="/settings/organizations" replace />} />
+            <Route path="/owners" element={<Navigate to="/settings/slack" replace />} />
+            <Route path="/settings" element={<Settings onAuthLost={onAuthLost} session={session} />} />
+            <Route
+              path="/settings/:tab"
+              element={<Settings onAuthLost={onAuthLost} session={session} />}
+            />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </Suspense>
       </main>
     </div>
   );
