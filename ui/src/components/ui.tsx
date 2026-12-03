@@ -123,7 +123,11 @@ export function BarRow({
 }
 
 export function Loading({ what }: { what: string }) {
-  return <div className="loading">Loading {what}…</div>;
+  return (
+    <div className="loading" role="status">
+      Loading {what}…
+    </div>
+  );
 }
 
 export function Empty({ children }: { children: ReactNode }) {
@@ -138,7 +142,12 @@ export function Notice({
   children: ReactNode;
 }) {
   const cls = kind === 'warn' ? 'notice' : `notice ${kind}`;
-  return <div className={cls}>{children}</div>;
+  // An error interrupts; anything else waits its turn.
+  return (
+    <div className={cls} role={kind === 'error' ? 'alert' : 'status'}>
+      {children}
+    </div>
+  );
 }
 
 /**

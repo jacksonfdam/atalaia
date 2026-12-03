@@ -150,7 +150,11 @@ export function Owners({ onAuthLost }: { onAuthLost: () => void }) {
                       <td className="tight mono">{owner.telegram_chat_id ?? '—'}</td>
                       <td className="tight">
                         <span className="cell-actions">
-                          <button onClick={() => toggle(owner)}>
+                          <button
+                            aria-expanded={expanded === owner.id}
+                            aria-controls={`owner-assignments-${owner.id}`}
+                            onClick={() => toggle(owner)}
+                          >
                             {expanded === owner.id ? 'Hide' : 'Assignments'}
                           </button>
                           <button
@@ -170,7 +174,7 @@ export function Owners({ onAuthLost }: { onAuthLost: () => void }) {
                     </tr>
 
                     {expanded === owner.id ? (
-                      <tr>
+                      <tr id={`owner-assignments-${owner.id}`}>
                         <td colSpan={5}>
                           {!assignments[owner.id] ? (
                             <Loading what="assignments" />

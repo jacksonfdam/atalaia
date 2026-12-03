@@ -276,9 +276,9 @@ export function LlmSettings({ onAuthLost }: { onAuthLost: () => void }) {
                   </button>
                 ))}
                 {listing.models.length > 8 ? `and ${listing.models.length - 8} more in the Model field. ` : ' '}
-                <a href="#refresh" onClick={e => { e.preventDefault(); setRefreshTick(n => n + 1); }}>
+                <button type="button" onClick={() => setRefreshTick(n => n + 1)}>
                   Refresh
-                </a>
+                </button>
               </p>
             ) : null}
 
