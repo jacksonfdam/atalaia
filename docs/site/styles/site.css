@@ -375,6 +375,33 @@ pre code {
   white-space: pre;
 }
 
+/* ------------------------------------------------------------ keyboard */
+
+.skip-link {
+  position: absolute;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 10;
+  padding: 0.4rem 0.7rem;
+  color: var(--win-black);
+  background: var(--lime);
+  transform: translateY(-300%);
+}
+
+.skip-link:focus {
+  transform: none;
+}
+
+.main:focus {
+  outline: none;
+}
+
+.table-scroll:focus-visible,
+pre:focus-visible {
+  outline: 2px solid var(--lime);
+  outline-offset: 2px;
+}
+
 /* ---------------------------------------------------------------- table */
 
 .table-scroll {

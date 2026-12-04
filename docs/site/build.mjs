@@ -63,7 +63,15 @@ function render(markdown) {
 
     // Wide tables scroll inside the window rather than stretching the page.
     const table = renderer.table.bind(renderer);
-    renderer.table = token => `<div class="table-scroll">${table(token)}</div>`;
+    // Focusable and named, so a keyboard user can scroll it too.
+    let tables = 0;
+    renderer.table = token =>
+        `<div class="table-scroll" role="region" aria-label="Table ${++tables}" tabindex="0">${table(token)}</div>`;
+
+    // Same for code blocks, which scroll sideways instead of wrapping.
+    const code = renderer.code.bind(renderer);
+    renderer.code = token =>
+        code(token).replace('<pre>', '<pre role="region" aria-label="Code example" tabindex="0">');
 
     return marked.parse(markdown, { renderer, gfm: true, async: false });
 }
@@ -112,9 +120,9 @@ const escape = text => String(text).replace(/[&<>"]/g, c =>
 
 function navigation(pages, current) {
     const item = (href, label, active) =>
-        `<a href="${href}"${active ? ' class="active"' : ''}>${escape(label)}</a>`;
+        `<a href="${href}"${active ? ' class="active" aria-current="page"' : ''}>${escape(label)}</a>`;
 
-    return `<nav class="nav">
+    return `<nav class="nav" aria-label="Documentation">
         ${item('/', 'Overview', current === 'home')}
         ${pages.map(page => item(`/${page.slug}/`, page.label, current === page.slug)).join('\n        ')}
         <a href="${GITHUB}" class="external">GitHub <span class="tally">↗</span></a>
@@ -144,6 +152,7 @@ function page({ title, description, pages, current, main }) {
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
+    <a class="skip-link" href="#main">Skip to content</a>
     <div class="shell">
       <aside class="sidebar">
         <a class="brand" href="/">Atalaia<small>Documentation</small></a>
@@ -152,7 +161,7 @@ function page({ title, description, pages, current, main }) {
           Vulnerability intelligence<br />for engineering teams.<br />MIT licensed.
         </div>
       </aside>
-      <main class="main">
+      <main class="main" id="main" tabindex="-1">
 ${main}
       </main>
     </div>
