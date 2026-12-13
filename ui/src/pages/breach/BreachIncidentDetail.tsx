@@ -134,7 +134,7 @@ export function BreachIncidentDetail({ onAuthLost }: { onAuthLost: () => void })
                 Masked by the API — only a hint is ever stored or shown.
               </p>
               <pre className="mono" style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-all', fontSize: '0.72rem' }}>
-                {incident.evidence ?? '—'}
+                {incident.evidence?.evidenceHint ?? '—'}
               </pre>
             </>
           ) : null}

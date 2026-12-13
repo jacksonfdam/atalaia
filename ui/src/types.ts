@@ -816,6 +816,21 @@ export interface MonitoredAsset {
 
 export type IncidentStatus = 'OPEN' | 'ACKNOWLEDGED' | 'RESOLVED';
 
+/**
+ * Redacted evidence summary stored on the incident. It is a jsonb object, not a
+ * string — the API only ever puts the masked hint in `evidenceHint`, never a
+ * plaintext secret.
+ */
+export interface BreachEvidence {
+  evidenceHint?: string | null;
+  assetValue?: string | null;
+  assetKind?: string | null;
+  matchKind?: string | null;
+  verdict?: string | null;
+  reason?: string | null;
+  sourceRef?: string | null;
+}
+
 export interface BreachIncident {
   id: number;
   fingerprint: string;
@@ -825,7 +840,7 @@ export interface BreachIncident {
   assetId: number | null;
   sourceName: string;
   recordCount: number;
-  evidence: string | null;
+  evidence: BreachEvidence | null;
   firstSeenAt: string;
   lastSeenAt: string;
   statusChangedBy: string | null;
