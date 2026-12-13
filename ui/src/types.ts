@@ -798,3 +798,105 @@ export interface DependencyReport {
   /** What the report does not know, in the words it would use out loud. */
   notes: { level: 'warn' | 'info'; text: string }[];
 }
+
+// --- Breach Monitor --------------------------------------------------------
+
+export type AssetKind = 'DOMAIN' | 'EMAIL' | 'EMAIL_PATTERN' | 'USERNAME' | 'KEYWORD' | 'HASH';
+
+export interface MonitoredAsset {
+  id: number;
+  kind: AssetKind;
+  value: string;
+  pattern: string | null;
+  label: string | null;
+  enabled: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type IncidentStatus = 'OPEN' | 'ACKNOWLEDGED' | 'RESOLVED';
+
+export interface BreachIncident {
+  id: number;
+  fingerprint: string;
+  title: string;
+  severity: string;
+  status: IncidentStatus;
+  assetId: number | null;
+  sourceName: string;
+  recordCount: number;
+  evidence: string | null;
+  firstSeenAt: string;
+  lastSeenAt: string;
+  statusChangedBy: string | null;
+  statusChangedAt: string | null;
+  resolvedAt: string | null;
+}
+
+export interface BreachFinding {
+  id: number;
+  assetId: number | null;
+  assetKind: string;
+  assetValue: string;
+  sourceName: string;
+  sourceRef: string | null;
+  matchKind: string;
+  verdict: string;
+  reason: string | null;
+  evidenceHint: string | null;
+  severity: string;
+  observedAt: string;
+}
+
+export interface BreachSource {
+  name: string;
+  label: string;
+  kind: string;
+  tier: string;
+  enabled: boolean;
+  defaultEnabled: boolean;
+  overridden: boolean;
+  disabledReason: string | null;
+  unconfiguredReason: string | null;
+  hasKey: boolean;
+  keyHint: string | null;
+  envLocked: boolean;
+  updatedAt: string | null;
+  updatedBy: string | null;
+  /** Present on the overview payload only. */
+  findings?: number;
+  lastObservedAt?: string | null;
+}
+
+export interface BreachScanState {
+  running: boolean;
+  jobId: string | null;
+  startedAt: string | null;
+  progress: unknown;
+  lastRun: {
+    jobId: string;
+    startedAt: string | null;
+    finishedAt: string | null;
+    ok: boolean;
+    error: string | null;
+    output: unknown;
+  } | null;
+}
+
+export interface BreachOverviewPayload {
+  assets: { total: number; enabled: number };
+  incidents: {
+    total: number;
+    byStatus: Record<string, number>;
+    bySeverity: Record<string, number>;
+  };
+  recentIncidents: BreachIncident[];
+  sources: BreachSource[];
+  scan: BreachScanState;
+}
+
+export interface BreachImportResult {
+  items: number;
+  findings: BreachFinding[];
+  incidents: BreachIncident[];
+}
