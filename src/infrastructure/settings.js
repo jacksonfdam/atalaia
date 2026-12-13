@@ -52,6 +52,21 @@ export const WRITABLE_SETTINGS = [
         fallback: cfg => cfg.repositories?.scanCron ?? '0 3 * * *',
         label: 'Repository scan schedule',
     },
+    {
+        key: 'breachMonitor.enabled',
+        type: 'boolean',
+        env: 'BREACH_MONITOR_ENABLED',
+        fallback: cfg => cfg.breachMonitor?.enabled === true,
+        label: 'Breach monitoring',
+        help: 'Off by default. When off, breach routes refuse and the collection schedule is unscheduled.',
+    },
+    {
+        key: 'breachMonitor.collectCron',
+        type: 'string',
+        env: 'BREACH_COLLECT_CRON',
+        fallback: cfg => cfg.breachMonitor?.collectCron ?? '0 */6 * * *',
+        label: 'Breach collection schedule',
+    },
 ];
 
 const BY_KEY = new Map(WRITABLE_SETTINGS.map(setting => [setting.key, setting]));

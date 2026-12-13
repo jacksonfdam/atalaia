@@ -1,0 +1,174 @@
+import { listOverrides, setEnabled, clearOverride } from './breachSourceState.js';
+import { describeSource } from './breachSourceConfig.js';
+
+/**
+ * Every breach source Atalaia can collect from. One list, like feedRegistry: the
+ * collect job iterates the enabled vendor sources, and the sources endpoint
+ * lists all of them with their status, so a source can never run but be
+ * invisible, or vice versa.
+ *
+ * `kind` separates the two legitimate collection modes:
+ *   - 'manual' — operator-driven import ("you drive, one page at a time"); it is
+ *     pushed to, never fetched from, so it has no autonomous collection.
+ *   - 'vendor' — a licensed intel API Atalaia queries; the vendor runs the
+ *     restricted collection under its own compliance.
+ * `tier` ('premium' for vendor feeds, 'standard' for manual/paste) feeds the
+ * severity classifier.
+ *
+ * @typedef {object} BreachSourceDescriptor
+ * @property {string} name
+ * @property {string} label
+ * @property {'manual'|'vendor'} kind
+ * @property {'premium'|'standard'} tier
+ * @property {() => Promise<object>} load
+ * @property {boolean} defaultEnabled
+ * @property {string} [disabledReason]
+ */
+
+/** @type {BreachSourceDescriptor[]} */
+const REGISTRY = [
+    {
+        name: 'manual',
+        label: 'Manual import',
+        kind: 'manual',
+        tier: 'standard',
+        load: () => import('./sources/manualImport.js'),
+        defaultEnabled: true,
+    },
+    {
+        name: 'spycloud',
+        label: 'SpyCloud',
+        kind: 'vendor',
+        tier: 'premium',
+        load: () => import('./sources/spycloud.js'),
+        defaultEnabled: false,
+        disabledReason: 'Licensed vendor. Set a SpyCloud API key to enable.',
+    },
+    {
+        name: 'recordedfuture',
+        label: 'Recorded Future',
+        kind: 'vendor',
+        tier: 'premium',
+        load: () => import('./sources/recordedFuture.js'),
+        defaultEnabled: false,
+        disabledReason: 'Licensed vendor. Set a Recorded Future API key to enable.',
+    },
+    {
+        name: 'flashpoint',
+        label: 'Flashpoint',
+        kind: 'vendor',
+        tier: 'premium',
+        load: () => import('./sources/flashpoint.js'),
+        defaultEnabled: false,
+        disabledReason: 'Licensed vendor. Set a Flashpoint API key to enable.',
+    },
+    {
+        name: 'intel471',
+        label: 'Intel 471',
+        kind: 'vendor',
+        tier: 'premium',
+        load: () => import('./sources/intel471.js'),
+        defaultEnabled: false,
+        disabledReason: 'Licensed vendor. Set an Intel 471 API key to enable.',
+    },
+];
+
+/**
+ * Turn a descriptor into something callable. The module is imported on use. A
+ * vendor source exports `fetch(assets)` and `unconfiguredReason()`; a manual
+ * source has neither autonomous fetch nor a key, so both degrade safely.
+ */
+function bind(source) {
+    return {
+        ...source,
+        fetch: async assets => {
+            const module = await source.load();
+            return module.fetch ? module.fetch(assets) : [];
+        },
+        unconfiguredReason: async () => {
+            const module = await source.load();
+            return module.unconfiguredReason ? module.unconfiguredReason() : null;
+        },
+    };
+}
+
+/** The registry with operator overrides applied. */
+export async function listSources() {
+    const overrides = await listOverrides();
+
+    return REGISTRY.map(source => {
+        const override = overrides.get(source.name);
+        return {
+            ...bind(source),
+            enabled: override ? override.enabled : source.defaultEnabled,
+            overridden: Boolean(override),
+            updatedAt: override?.updatedAt ?? null,
+            updatedBy: override?.updatedBy ?? null,
+        };
+    });
+}
+
+/** Enabled sources. */
+export async function enabledSources() {
+    return (await listSources()).filter(source => source.enabled);
+}
+
+/**
+ * Enabled vendor sources that are actually configured (a key present), ready for
+ * the collect job. A vendor with no key is listed but never fetched.
+ * @returns {Promise<Array<object & { tier: string }>>}
+ */
+export async function collectableSources() {
+    const sources = (await enabledSources()).filter(source => source.kind === 'vendor');
+    const ready = [];
+    for (const source of sources) {
+        const reason = await source.unconfiguredReason();
+        if (!reason) ready.push(source);
+    }
+    return ready;
+}
+
+/** @returns {Promise<object|undefined>} */
+export async function getSource(name) {
+    return (await listSources()).find(source => source.name === name?.toLowerCase());
+}
+
+/** Everything the console renders for one source, including its key status. */
+export async function describeSourceStatus(source) {
+    const [reason, config] = await Promise.all([source.unconfiguredReason(), describeSource(source.name)]);
+    return {
+        name: source.name,
+        label: source.label,
+        kind: source.kind,
+        tier: source.tier,
+        enabled: source.enabled,
+        defaultEnabled: source.defaultEnabled,
+        overridden: source.overridden,
+        disabledReason: source.disabledReason ?? null,
+        unconfiguredReason: reason,
+        hasKey: config.hasKey,
+        keyHint: config.hint,
+        envLocked: config.envLocked,
+        updatedAt: source.updatedAt,
+        updatedBy: source.updatedBy,
+    };
+}
+
+/**
+ * Turn a source on or off. Persisted, survives a restart.
+ * @param {string} name @param {boolean} enabled @param {string} [changedBy]
+ */
+export async function setSourceEnabled(name, enabled, changedBy) {
+    const source = await getSource(name);
+    if (!source) throw new Error(`Unknown breach source: ${name}`);
+    await setEnabled(source.name, enabled, changedBy);
+    return getSource(source.name);
+}
+
+/** Drop the override so the source follows the registry default again. */
+export async function resetSource(name) {
+    const source = await getSource(name);
+    if (!source) throw new Error(`Unknown breach source: ${name}`);
+    await clearOverride(source.name);
+    return getSource(source.name);
+}

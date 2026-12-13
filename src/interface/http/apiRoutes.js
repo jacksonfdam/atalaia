@@ -10,6 +10,7 @@ import { createOwnerRoutes } from './ownerRoutes.js';
 import { createSettingsRoutes } from './settingsRoutes.js';
 import { createScanRoutes } from './scanRoutes.js';
 import { createReportRoutes } from './reportRoutes.js';
+import { createBreachRoutes } from './breachRoutes.js';
 import { createAuthRoutes } from './authRoutes.js';
 import { attachSession, requireSessionIfPresent } from '../../middleware/session.js';
 import { currentCallbackUrl } from '../../infrastructure/callbackUrls.js';
@@ -50,6 +51,7 @@ export function createApiRoutes(cache) {
     router.use('/settings', createSettingsRoutes(cache));
     router.use('/scan', createScanRoutes());
     router.use('/reports', createReportRoutes(cache));
+    router.use('/breach-monitor', createBreachRoutes());
 
     // GET /stats
     router.get('/stats', async (_req, res) => {
