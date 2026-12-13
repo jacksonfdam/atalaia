@@ -14,8 +14,8 @@ import {
     resetSource,
 } from '../../infrastructure/breach/breachSourceRegistry.js';
 import { saveSourceConfig, isEnvLocked } from '../../infrastructure/breach/breachSourceConfig.js';
-import { listFindings } from '../../infrastructure/breach/breachFindingStore.js';
-import { listIncidents, getIncident } from '../../infrastructure/breach/incidentStore.js';
+import { listFindings, findingCountsBySource } from '../../infrastructure/breach/breachFindingStore.js';
+import { listIncidents, getIncident, incidentCounts } from '../../infrastructure/breach/incidentStore.js';
 import { importBreachContent } from '../../application/importBreachContent.js';
 import { acknowledgeIncident } from '../../application/acknowledgeIncident.js';
 import { resolveIncident } from '../../application/resolveIncident.js';
@@ -97,6 +97,33 @@ function presentFinding(finding) {
 export function createBreachRoutes() {
     const router = express.Router();
     router.use(requireBreachEnabled);
+
+    // --- Dashboard ----------------------------------------------------------
+
+    router.get('/overview', async (_req, res) => {
+        const [assets, sources, counts, coverage, recent, scan] = await Promise.all([
+            listAssets(),
+            listSources(),
+            incidentCounts(),
+            findingCountsBySource(),
+            listIncidents({ limit: 10 }),
+            queueState(QUEUES.BREACH_COLLECT),
+        ]);
+
+        const described = await Promise.all(sources.map(describeSourceStatus));
+
+        res.json({
+            assets: { total: assets.length, enabled: assets.filter(a => a.enabled).length },
+            incidents: counts,
+            recentIncidents: recent.map(presentIncident),
+            sources: described.map(source => ({
+                ...source,
+                findings: coverage.get(source.name)?.findings ?? 0,
+                lastObservedAt: coverage.get(source.name)?.lastObservedAt ?? null,
+            })),
+            scan,
+        });
+    });
 
     // --- Monitored assets ---------------------------------------------------
 

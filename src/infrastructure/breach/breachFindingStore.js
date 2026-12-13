@@ -110,6 +110,19 @@ export async function listFindings({ assetId = null, sourceName = null, limit = 
 }
 
 /**
+ * Coverage per source: how many findings each has produced and when it last
+ * did, for the dashboard. Keyed by source name.
+ * @returns {Promise<Map<string, { findings: number, lastObservedAt: string|null }>>}
+ */
+export async function findingCountsBySource() {
+    const rows = await queryAll(
+        `SELECT source_name, count(*)::int AS n, max(coalesce(observed_at, created_at)) AS last_at
+           FROM breach_findings GROUP BY source_name`
+    );
+    return new Map(rows.map(row => [row.source_name, { findings: row.n, lastObservedAt: row.last_at }]));
+}
+
+/**
  * The decrypted evidence for one finding — the only path that returns a secret,
  * for a deliberate operator reveal. Returns null when there is nothing stored or
  * the key has changed (logged, not thrown, so a reveal degrades gracefully).

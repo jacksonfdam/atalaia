@@ -132,6 +132,23 @@ export async function listIncidents({ status = null, limit = 200 } = {}) {
 }
 
 /**
+ * Incident counts for the dashboard, by status and by severity, in one pass.
+ * @returns {Promise<{ total: number, byStatus: Record<string,number>, bySeverity: Record<string,number> }>}
+ */
+export async function incidentCounts() {
+    const rows = await queryAll(
+        'SELECT status, severity, count(*)::int AS n FROM breach_incidents GROUP BY status, severity'
+    );
+    const summary = { total: 0, byStatus: {}, bySeverity: {} };
+    for (const row of rows) {
+        summary.total += row.n;
+        summary.byStatus[row.status] = (summary.byStatus[row.status] ?? 0) + row.n;
+        summary.bySeverity[row.severity] = (summary.bySeverity[row.severity] ?? 0) + row.n;
+    }
+    return summary;
+}
+
+/**
  * Persist status-change fields after an entity transition. Mirrors the
  * vulnerability cache's `update`: the use case guards the transition, this just
  * writes the result.

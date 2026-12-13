@@ -1,0 +1,160 @@
+/**
+ * Integration tests for the Breach Monitor API.
+ *
+ * Nothing leaves the process: axios is stubbed, so an incident's channel alerts
+ * are exercised without a network. What is under test is the feature flag gate,
+ * the asset lifecycle, that a manual import of a credential dump raises a
+ * CRITICAL incident without the plaintext secret ever appearing in a response,
+ * the acknowledge/resolve transitions, and the env-pin guard on a vendor key.
+ */
+import { jest } from '@jest/globals';
+
+const post = jest.fn();
+jest.unstable_mockModule('axios', () => ({ default: { post, get: jest.fn() } }));
+
+const { test, expect, beforeAll, afterAll, beforeEach } = await import('@jest/globals');
+const request = (await import('supertest')).default;
+const {
+    describeWithDatabase: describe,
+    hasDatabase,
+    useSchema,
+    setUpSchema,
+    tearDownSchema,
+    truncateAll,
+} = await import('../../helpers/postgres.js');
+const { listening, closeServer } = await import('../../helpers/server.js');
+
+const { schema } = useSchema('breach_routes');
+process.env.API_KEY = 'test-api-key';
+process.env.TOKEN_ENCRYPTION_KEY = 'test-encryption-key';
+
+const cache = await import('#app/infrastructure/cache/postgresCache.js');
+const { initializeDatabase } = cache;
+const { createApp } = await import('#app/interface/http/createApp.js');
+const { invalidateSettings } = await import('#app/infrastructure/settings.js');
+
+const ENV_KEYS = ['BREACH_MONITOR_ENABLED', 'SPYCLOUD_API_KEY'];
+for (const key of ENV_KEYS) delete process.env[key];
+
+const KEY = { 'X-API-Key': 'test-api-key' };
+const BASE = '/api/v1/breach-monitor';
+let app;
+
+beforeAll(async () => {
+    if (!hasDatabase) return;
+    await setUpSchema(schema);
+    await initializeDatabase();
+    app = await listening(createApp(cache));
+});
+
+afterAll(async () => {
+    if (!hasDatabase) return;
+    await closeServer(app);
+    await tearDownSchema(schema);
+});
+
+beforeEach(async () => {
+    if (!hasDatabase) return;
+    await truncateAll();
+    for (const key of ENV_KEYS) delete process.env[key];
+    process.env.BREACH_MONITOR_ENABLED = 'true';
+    invalidateSettings();
+    post.mockReset();
+});
+
+describe('Breach Monitor API', () => {
+    test('refuses every route when the feature flag is off', async () => {
+        delete process.env.BREACH_MONITOR_ENABLED;
+        invalidateSettings();
+
+        const res = await request(app).get(`${BASE}/assets`).set(KEY);
+        expect(res.status).toBe(403);
+        expect(res.body.error).toBe('feature_disabled');
+    });
+
+    test('creates, lists and soft-deletes a monitored asset', async () => {
+        const created = await request(app)
+            .post(`${BASE}/assets`)
+            .set(KEY)
+            .send({ kind: 'email', value: 'CEO@acme.com', label: 'CEO' });
+        expect(created.status).toBe(201);
+        expect(created.body.kind).toBe('EMAIL');
+        expect(created.body.value).toBe('ceo@acme.com'); // normalised
+
+        const listed = await request(app).get(`${BASE}/assets`).set(KEY);
+        expect(listed.body.assets).toHaveLength(1);
+
+        const removed = await request(app).delete(`${BASE}/assets/${created.body.id}`).set(KEY);
+        expect(removed.status).toBe(204);
+
+        const afterDelete = await request(app).get(`${BASE}/assets`).set(KEY);
+        expect(afterDelete.body.assets).toHaveLength(0);
+    });
+
+    test('a manual import of a credential dump raises a CRITICAL incident with no plaintext secret', async () => {
+        await request(app).post(`${BASE}/assets`).set(KEY).send({ kind: 'email', value: 'you@acme.com' });
+
+        const imported = await request(app)
+            .post(`${BASE}/import`)
+            .set(KEY)
+            .send({ sourceUrl: 'https://paste.example/x', content: 'you@acme.com:hunter2\nunrelated line' });
+
+        expect(imported.status).toBe(201);
+        expect(imported.body.findings).toHaveLength(1);
+        expect(imported.body.incidents).toHaveLength(1);
+        expect(imported.body.incidents[0].severity).toBe('CRITICAL');
+
+        // The plaintext credential must not appear anywhere in the response.
+        expect(JSON.stringify(imported.body)).not.toContain('hunter2');
+
+        const incidents = await request(app).get(`${BASE}/incidents`).set(KEY);
+        expect(incidents.body.incidents).toHaveLength(1);
+        expect(JSON.stringify(incidents.body)).not.toContain('hunter2');
+    });
+
+    test('acknowledge then resolve, and reject an invalid transition', async () => {
+        await request(app).post(`${BASE}/assets`).set(KEY).send({ kind: 'domain', value: 'acme.com' });
+        const imported = await request(app)
+            .post(`${BASE}/import`)
+            .set(KEY)
+            .send({ content: 'leak mentioning acme.com here' });
+        const id = imported.body.incidents[0].id;
+
+        const ack = await request(app).post(`${BASE}/incidents/${id}/acknowledge`).set(KEY);
+        expect(ack.status).toBe(200);
+        expect(ack.body.status).toBe('ACKNOWLEDGED');
+
+        const resolved = await request(app).post(`${BASE}/incidents/${id}/resolve`).set(KEY);
+        expect(resolved.status).toBe(200);
+        expect(resolved.body.status).toBe('RESOLVED');
+        expect(resolved.body.resolvedAt).not.toBeNull();
+
+        // RESOLVED is terminal: acknowledging again is a 409.
+        const again = await request(app).post(`${BASE}/incidents/${id}/acknowledge`).set(KEY);
+        expect(again.status).toBe(409);
+    });
+
+    test('an env-pinned vendor key cannot be set through the API', async () => {
+        process.env.SPYCLOUD_API_KEY = 'pinned';
+        const res = await request(app)
+            .put(`${BASE}/sources/spycloud/config`)
+            .set(KEY)
+            .send({ apiKey: 'something' });
+        expect(res.status).toBe(409);
+        expect(res.body.locked).toBe(true);
+    });
+
+    test('lists sources with the manual source and the four vendors', async () => {
+        const res = await request(app).get(`${BASE}/sources`).set(KEY);
+        expect(res.status).toBe(200);
+        const names = res.body.sources.map(s => s.name);
+        expect(names).toEqual(expect.arrayContaining(['manual', 'spycloud', 'recordedfuture', 'flashpoint', 'intel471']));
+    });
+
+    test('scan is detached: 202 then 409 while one is queued', async () => {
+        const first = await request(app).post(`${BASE}/scan`).set(KEY);
+        expect(first.status).toBe(202);
+        const second = await request(app).post(`${BASE}/scan`).set(KEY);
+        expect(second.status).toBe(409);
+    });
+});
