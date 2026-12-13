@@ -1,0 +1,93 @@
+import { createFinding } from '../infrastructure/breach/breachFindingStore.js';
+import { upsertIncident } from '../infrastructure/breach/incidentStore.js';
+import { notifyBreachIncident } from '../infrastructure/notifiers/breachNotify.js';
+import logger from '../infrastructure/logger.js';
+
+/**
+ * Turn proto-findings (from breachExposure) into persisted findings and
+ * deduplicated incidents, and alert when an incident is new or escalates.
+ *
+ * Shared by both collection paths — manual import and the vendor collect cycle —
+ * so "what matched" (breachExposure) stays apart from "what to do about it", the
+ * way the vulnerability pipeline keeps exposure apart from alerting.
+ *
+ * Incidents fold by (asset, source): repeat sightings bump the record count and
+ * escalate severity rather than spawning a new incident, keeping the operator's
+ * list actionable. A first sighting, or a severity that rises, alerts; routine
+ * repeats do not, so a busy feed cannot flood the channels.
+ */
+
+/** Stable identity for an incident: one per monitored asset per source. */
+function fingerprintFor(match) {
+    return `${match.assetId}:${match.sourceName}`;
+}
+
+function titleFor(match) {
+    const what = match.secret ? 'Leaked credentials for' : 'Exposure of';
+    return `${what} ${match.assetValue} via ${match.sourceName}`;
+}
+
+/** The redacted summary stored on the incident and shown in alerts — no secret. */
+function evidenceFor(match) {
+    return {
+        assetValue: match.assetValue,
+        assetKind: match.assetKind,
+        evidenceHint: match.evidenceHint,
+        matchKind: match.matchKind,
+        verdict: match.verdict,
+        reason: match.reason,
+        sourceRef: match.sourceRef,
+    };
+}
+
+/**
+ * @param {import('./breachExposure.js').ProtoFinding[]} matches
+ * @returns {Promise<{ findings: object[], incidents: object[] }>}
+ */
+export async function recordExposure(matches) {
+    const findings = [];
+    const incidents = [];
+    const alerted = new Set();
+
+    for (const match of matches) {
+        const finding = await createFinding({
+            assetId: match.assetId,
+            assetKind: match.assetKind,
+            assetValue: match.assetValue,
+            sourceName: match.sourceName,
+            sourceRef: match.sourceRef,
+            matchKind: match.matchKind,
+            verdict: match.verdict,
+            reason: match.reason,
+            evidenceHint: match.evidenceHint,
+            evidence: match.rawEvidence,
+            severity: match.severity,
+            observedAt: new Date().toISOString(),
+        });
+        findings.push(finding);
+
+        const fingerprint = fingerprintFor(match);
+        const { incident, created, escalated } = await upsertIncident({
+            fingerprint,
+            title: titleFor(match),
+            severity: match.severity,
+            assetId: match.assetId,
+            sourceName: match.sourceName,
+            recordCount: 1,
+            evidence: evidenceFor(match),
+        });
+        incidents.push(incident);
+
+        // Alert once per incident per batch, on a new or escalating exposure.
+        if ((created || escalated) && !alerted.has(fingerprint)) {
+            alerted.add(fingerprint);
+            try {
+                await notifyBreachIncident(incident);
+            } catch (err) {
+                logger.warn({ err, incident: incident.id }, 'Breach incident notification failed');
+            }
+        }
+    }
+
+    return { findings, incidents };
+}

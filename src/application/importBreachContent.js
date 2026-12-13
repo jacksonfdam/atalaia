@@ -1,52 +1,34 @@
 import { ingest } from '../infrastructure/breach/sources/manualImport.js';
 import { enabledAssets } from '../infrastructure/breach/monitoredAssetStore.js';
 import { evaluateExposure } from './breachExposure.js';
-import { createFinding } from '../infrastructure/breach/breachFindingStore.js';
+import { recordExposure } from './recordExposure.js';
 import logger from '../infrastructure/logger.js';
 
 /**
  * The manual-import path: an operator submits a page/dump, Atalaia matches it
- * against the monitored assets and records what it found.
+ * against the monitored assets, records findings and raises incidents.
  *
- * Findings are persisted here; raising/escalating incidents and notifying is
- * recordExposure's job (shared with the vendor collect cycle), wired in on top
- * of these findings. This keeps "what matched" and "what to do about it" apart,
- * exactly as the vulnerability pipeline keeps exposure from alerting.
+ * Matching is breachExposure's job; persisting findings, deduplicating incidents
+ * and alerting is recordExposure's (shared with the vendor collect cycle). This
+ * keeps "what matched" apart from "what to do about it", exactly as the
+ * vulnerability pipeline keeps exposure from alerting.
  *
  * @param {{ sourceUrl?: string, content?: string, html?: string }} payload
  * @param {string} submittedBy  Audit actor (logged, never stored on the finding)
- * @returns {Promise<{ items: number, findings: import('../domain/entities/BreachFinding.js').default[] }>}
+ * @returns {Promise<{ items: number, findings: object[], incidents: object[] }>}
  */
 export async function importBreachContent(payload, submittedBy) {
     const items = ingest(payload);
-    if (items.length === 0) return { items: 0, findings: [] };
+    if (items.length === 0) return { items: 0, findings: [], incidents: [] };
 
     const assets = await enabledAssets();
     const proto = evaluateExposure(assets, items, { sourceName: 'manual', sourceTier: 'standard' });
-
-    const findings = [];
-    for (const match of proto) {
-        const finding = await createFinding({
-            assetId: match.assetId,
-            assetKind: match.assetKind,
-            assetValue: match.assetValue,
-            sourceName: match.sourceName,
-            sourceRef: match.sourceRef,
-            matchKind: match.matchKind,
-            verdict: match.verdict,
-            reason: match.reason,
-            evidenceHint: match.evidenceHint,
-            evidence: match.rawEvidence,
-            severity: match.severity,
-            observedAt: new Date().toISOString(),
-        });
-        findings.push(finding);
-    }
+    const { findings, incidents } = await recordExposure(proto);
 
     // Counts and actors only — never the matched content.
     logger.info(
-        { items: items.length, findings: findings.length, submittedBy },
+        { items: items.length, findings: findings.length, incidents: incidents.length, submittedBy },
         'Breach content imported'
     );
-    return { items: items.length, findings };
+    return { items: items.length, findings, incidents };
 }

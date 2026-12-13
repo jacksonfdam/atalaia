@@ -57,7 +57,8 @@ function toEntity(row) {
  * @param {string} [input.sourceName]
  * @param {number} [input.recordCount]
  * @param {object} [input.evidence]  Redacted summary only
- * @returns {Promise<{ incident: Incident, created: boolean }>}
+ * @returns {Promise<{ incident: Incident, created: boolean, escalated: boolean }>}
+ *          escalated: an existing incident's severity rose this time.
  */
 export async function upsertIncident(input) {
     const existing = await queryOne(
@@ -82,8 +83,11 @@ export async function upsertIncident(input) {
                 evidence: JSON.stringify(input.evidence ?? {}),
             }
         );
-        return { incident: toEntity(row), created: true };
+        return { incident: toEntity(row), created: true, escalated: false };
     }
+
+    const nextSeverity = higherSeverity(existing.severity, input.severity ?? Severity.UNKNOWN);
+    const escalated = (SEVERITY_RANK[nextSeverity] ?? 0) > (SEVERITY_RANK[existing.severity] ?? 0);
 
     const row = await queryOne(
         `UPDATE breach_incidents
@@ -97,11 +101,11 @@ export async function upsertIncident(input) {
         {
             id: existing.id,
             recordCount: input.recordCount ?? 1,
-            severity: higherSeverity(existing.severity, input.severity ?? Severity.UNKNOWN),
+            severity: nextSeverity,
             evidence: JSON.stringify(input.evidence ?? existing.evidence ?? {}),
         }
     );
-    return { incident: toEntity(row), created: false };
+    return { incident: toEntity(row), created: false, escalated };
 }
 
 /** @param {number|string} id @returns {Promise<Incident|null>} */

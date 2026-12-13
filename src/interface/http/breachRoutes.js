@@ -14,7 +14,11 @@ import {
     resetSource,
 } from '../../infrastructure/breach/breachSourceRegistry.js';
 import { saveSourceConfig, isEnvLocked } from '../../infrastructure/breach/breachSourceConfig.js';
+import { listFindings } from '../../infrastructure/breach/breachFindingStore.js';
+import { listIncidents, getIncident } from '../../infrastructure/breach/incidentStore.js';
 import { importBreachContent } from '../../application/importBreachContent.js';
+import { acknowledgeIncident } from '../../application/acknowledgeIncident.js';
+import { resolveIncident } from '../../application/resolveIncident.js';
 import logger from '../../infrastructure/logger.js';
 
 /**
@@ -49,6 +53,25 @@ function presentAsset(asset) {
         enabled: asset.enabled,
         createdAt: asset.createdAt,
         updatedAt: asset.updatedAt,
+    };
+}
+
+function presentIncident(incident) {
+    return {
+        id: incident.id,
+        fingerprint: incident.fingerprint,
+        title: incident.title,
+        severity: incident.severity,
+        status: incident.status,
+        assetId: incident.assetId,
+        sourceName: incident.sourceName,
+        recordCount: incident.recordCount,
+        evidence: incident.evidence,
+        firstSeenAt: incident.firstSeenAt,
+        lastSeenAt: incident.lastSeenAt,
+        statusChangedBy: incident.statusChangedBy,
+        statusChangedAt: incident.statusChangedAt,
+        resolvedAt: incident.resolvedAt,
     };
 }
 
@@ -159,6 +182,46 @@ export function createBreachRoutes() {
         }
     });
 
+    // --- Findings and incidents --------------------------------------------
+
+    router.get('/findings', async (req, res) => {
+        const assetId = req.query.assetId ? Number(req.query.assetId) : null;
+        const sourceName = req.query.source ?? null;
+        const findings = await listFindings({ assetId, sourceName });
+        res.json({ findings: findings.map(presentFinding) });
+    });
+
+    router.get('/incidents', async (req, res) => {
+        const incidents = await listIncidents({ status: req.query.status ?? null });
+        res.json({ incidents: incidents.map(presentIncident) });
+    });
+
+    router.get('/incidents/:id', async (req, res) => {
+        const incident = await getIncident(req.params.id);
+        if (!incident) return res.status(404).json({ error: 'Incident not found' });
+        res.json(presentIncident(incident));
+    });
+
+    router.post('/incidents/:id/acknowledge', async (req, res) => {
+        try {
+            const incident = await acknowledgeIncident(req.params.id, req.get('X-Actor') || 'api:admin');
+            res.json(presentIncident(incident));
+        } catch (error) {
+            const status = /not found/.test(error.message) ? 404 : 409;
+            res.status(status).json({ error: error.message });
+        }
+    });
+
+    router.post('/incidents/:id/resolve', async (req, res) => {
+        try {
+            const incident = await resolveIncident(req.params.id, req.get('X-Actor') || 'api:admin');
+            res.json(presentIncident(incident));
+        } catch (error) {
+            const status = /not found/.test(error.message) ? 404 : 409;
+            res.status(status).json({ error: error.message });
+        }
+    });
+
     // --- Manual import ------------------------------------------------------
 
     router.post('/import', async (req, res) => {
@@ -170,6 +233,7 @@ export function createBreachRoutes() {
         res.status(201).json({
             items: result.items,
             findings: result.findings.map(presentFinding),
+            incidents: result.incidents.map(presentIncident),
         });
     });
 
