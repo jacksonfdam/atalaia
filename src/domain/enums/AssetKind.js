@@ -1,0 +1,40 @@
+/**
+ * The kinds of asset an operator can ask the Breach Monitor to watch, aligned
+ * with the DB `monitored_assets.kind` column.
+ *
+ *   DOMAIN         — a domain the operator owns (matches it and its subdomains)
+ *   EMAIL          — one exact address
+ *   EMAIL_PATTERN  — every address at a domain, written "*@company.com"
+ *   USERNAME       — a handle used on forums / services
+ *   KEYWORD        — a free-text term (project name, internal codename)
+ *   HASH           — a password hash to spot in a credential dump
+ */
+export const AssetKind = Object.freeze({
+  DOMAIN: 'DOMAIN',
+  EMAIL: 'EMAIL',
+  EMAIL_PATTERN: 'EMAIL_PATTERN',
+  USERNAME: 'USERNAME',
+  KEYWORD: 'KEYWORD',
+  HASH: 'HASH',
+});
+
+/**
+ * @param {string} kind
+ * @returns {boolean}
+ */
+export function isValidAssetKind(kind) {
+  return Object.values(AssetKind).includes(kind);
+}
+
+/**
+ * Normalize a mixed-case kind (e.g. "domain", "Email_Pattern") to the enum
+ * value, or null when it is not a kind Atalaia knows — callers reject rather
+ * than guess, so a typo never becomes a silently unmatched asset.
+ * @param {string} raw
+ * @returns {string|null}
+ */
+export function normalizeAssetKind(raw) {
+  if (!raw || typeof raw !== 'string') return null;
+  const upper = raw.trim().toUpperCase();
+  return isValidAssetKind(upper) ? upper : null;
+}
