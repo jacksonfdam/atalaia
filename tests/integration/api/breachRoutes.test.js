@@ -148,7 +148,9 @@ describe('Breach Monitor API', () => {
         const res = await request(app).get(`${BASE}/sources`).set(KEY);
         expect(res.status).toBe(200);
         const names = res.body.sources.map(s => s.name);
-        expect(names).toEqual(expect.arrayContaining(['manual', 'pwnedpasswords', 'spycloud', 'recordedfuture', 'flashpoint', 'intel471']));
+        expect(names.sort()).toEqual(
+            ['manual', 'pwnedpasswords', 'spycloud', 'recordedfuture', 'flashpoint', 'intel471'].sort()
+        );
     });
 
     test('scan is detached: 202 then 409 while one is queued', async () => {
