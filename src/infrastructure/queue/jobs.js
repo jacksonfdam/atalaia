@@ -32,6 +32,8 @@ export const QUEUES = {
     ADVISORY_ENRICH: 'advisory.enrich',
     /** Delete spent challenges and long-dead sessions. */
     AUTH_SWEEP: 'auth.sweep',
+    /** Query the enabled breach vendors for the monitored assets, match, raise incidents. */
+    BREACH_COLLECT: 'breach.collect',
 };
 
 /**
@@ -123,6 +125,14 @@ export const QUEUE_DEFINITIONS = [
         expireInSeconds: 120,
         why: 'Two DELETEs racing over the same rows achieve nothing the first one did not. A missed run costs storage and nothing else — expiry is enforced in the query, not by the sweep.',
     },
+    {
+        name: QUEUES.BREACH_COLLECT,
+        policy: 'exclusive',
+        retryLimit: 1,
+        retryDelay: 300,
+        expireInSeconds: 900,
+        why: 'One collection at a time: two would query every vendor for the same assets and spend the (metered) API quota twice. Retried once, late, because the usual failure is a vendor rate limit.',
+    },
 ];
 
 /**
@@ -138,4 +148,10 @@ export const SCHEDULES = [
     { queue: QUEUES.REPORT_WEEKLY, env: 'WEEKLY_REPORT_CRON', fallback: '0 9 * * 1' },
     { queue: QUEUES.ADVISORY_ENRICH, env: 'ADVISORY_ENRICH_CRON', fallback: '30 4 * * *' },
     { queue: QUEUES.AUTH_SWEEP, env: 'AUTH_SWEEP_CRON', fallback: '17 * * * *' },
+    {
+        queue: QUEUES.BREACH_COLLECT,
+        setting: 'breachMonitor.collectCron',
+        fallback: '0 */6 * * *',
+        enabledSetting: 'breachMonitor.enabled',
+    },
 ];
