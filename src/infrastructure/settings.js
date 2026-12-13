@@ -67,6 +67,14 @@ export const WRITABLE_SETTINGS = [
         fallback: cfg => cfg.breachMonitor?.collectCron ?? '0 */6 * * *',
         label: 'Breach collection schedule',
     },
+    {
+        key: 'breachMonitor.localDatasetDir',
+        type: 'string',
+        env: 'BREACH_LOCAL_DATASET_DIR',
+        fallback: cfg => cfg.breachMonitor?.localDatasetDir ?? '',
+        label: 'Local breach dataset directory',
+        help: 'Directory of breach dump files scanned offline by the localdataset source.',
+    },
 ];
 
 const BY_KEY = new Map(WRITABLE_SETTINGS.map(setting => [setting.key, setting]));
