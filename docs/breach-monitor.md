@@ -80,6 +80,10 @@ All under `/api/v1/breach-monitor`, all behind the API key and the feature flag.
 | `POST` | `/incidents/:id/acknowledge`, `/resolve` | status transitions |
 | `GET` `POST` | `/scan` | vendor collection progress / trigger |
 
+## Console
+
+The management console has a **Breach Monitor** section (shown only while the feature flag is on, the same gate the API applies). Its tabs cover the whole surface above: an overview dashboard (asset and incident counts, recent incidents, per-source coverage, collection state with a *Collect now* trigger), monitored-asset CRUD, an incident list and detail with the acknowledge/resolve actions, source enable/disable and vendor-key entry, and the manual-import form. Every call goes through the console's BFF so the API key never reaches the browser, and evidence stays masked throughout.
+
 ## Adding a connector
 
 A source is one file plus one registry line — the feed registry's pattern.
