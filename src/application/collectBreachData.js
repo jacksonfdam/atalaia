@@ -1,0 +1,55 @@
+import { collectableSources } from '../infrastructure/breach/breachSourceRegistry.js';
+import { enabledAssets } from '../infrastructure/breach/monitoredAssetStore.js';
+import { evaluateExposure } from './breachExposure.js';
+import { recordExposure } from './recordExposure.js';
+import logger from '../infrastructure/logger.js';
+
+/**
+ * The vendor collection cycle: ask each enabled, configured vendor about the
+ * monitored assets, match what comes back, record findings and raise incidents.
+ *
+ * Each source runs under allSettled, so one vendor being down or rate-limited
+ * never blocks the others — the same resilience the feed cycle has. The vendor
+ * runs the restricted collection; Atalaia only queries and correlates.
+ *
+ * @param {{ onProgress?: (p: object) => Promise<void> }} [options]
+ * @returns {Promise<{ sources: number, items: number, findings: number, incidents: number }>}
+ */
+export async function collectBreachData({ onProgress } = {}) {
+    const [sources, assets] = await Promise.all([collectableSources(), enabledAssets()]);
+
+    if (assets.length === 0 || sources.length === 0) {
+        logger.info({ sources: sources.length, assets: assets.length }, 'Breach collection skipped (nothing to do)');
+        return { sources: sources.length, items: 0, findings: 0, incidents: 0 };
+    }
+
+    const progress = { sources: sources.length, done: 0, items: 0, findings: 0, incidents: 0, errors: [] };
+
+    const results = await Promise.allSettled(
+        sources.map(async source => {
+            const fetched = await source.fetch(assets);
+            const proto = evaluateExposure(assets, fetched, { sourceName: source.name, sourceTier: source.tier });
+            const recorded = await recordExposure(proto);
+            return { source: source.name, items: fetched.length, findings: recorded.findings.length, incidents: recorded.incidents.length };
+        })
+    );
+
+    for (const result of results) {
+        progress.done += 1;
+        if (result.status === 'fulfilled') {
+            progress.items += result.value.items;
+            progress.findings += result.value.findings;
+            progress.incidents += result.value.incidents;
+        } else {
+            progress.errors.push(String(result.reason?.message ?? result.reason));
+            logger.error({ err: result.reason }, 'A breach vendor source failed');
+        }
+        if (onProgress) await onProgress({ ...progress });
+    }
+
+    logger.info(
+        { sources: progress.sources, items: progress.items, findings: progress.findings, incidents: progress.incidents },
+        'Breach collection complete'
+    );
+    return { sources: progress.sources, items: progress.items, findings: progress.findings, incidents: progress.incidents };
+}

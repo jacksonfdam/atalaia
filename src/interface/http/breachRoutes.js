@@ -19,6 +19,8 @@ import { listIncidents, getIncident } from '../../infrastructure/breach/incident
 import { importBreachContent } from '../../application/importBreachContent.js';
 import { acknowledgeIncident } from '../../application/acknowledgeIncident.js';
 import { resolveIncident } from '../../application/resolveIncident.js';
+import { enqueue, queueState } from '../../infrastructure/queue/boss.js';
+import { QUEUES } from '../../infrastructure/queue/jobs.js';
 import logger from '../../infrastructure/logger.js';
 
 /**
@@ -220,6 +222,23 @@ export function createBreachRoutes() {
             const status = /not found/.test(error.message) ? 404 : 409;
             res.status(status).json({ error: error.message });
         }
+    });
+
+    // --- Vendor collection (detached, like the monitoring cycle) ------------
+
+    router.get('/scan', async (_req, res) => {
+        res.json(await queueState(QUEUES.BREACH_COLLECT));
+    });
+
+    router.post('/scan', async (_req, res) => {
+        const { accepted, jobId } = await enqueue(QUEUES.BREACH_COLLECT);
+        if (!accepted) {
+            return res.status(409).json({
+                error: 'A breach collection is already running',
+                ...(await queueState(QUEUES.BREACH_COLLECT)),
+            });
+        }
+        res.status(202).json({ accepted: true, jobId });
     });
 
     // --- Manual import ------------------------------------------------------

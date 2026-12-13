@@ -17,6 +17,7 @@ import { getRepository } from '../cache/repositoryStore.js';
 import { providerForOrg } from '../../application/manageOrganization.js';
 import { sweepChallenges } from '../auth/challengeStore.js';
 import { sweepSessions } from '../auth/sessionStore.js';
+import { collectBreachData } from '../../application/collectBreachData.js';
 
 /**
  * Who does the work.
@@ -246,6 +247,21 @@ export async function registerWorkers() {
             }
 
             return { challenges, sessions };
+        })
+    );
+
+    // Breach collection: query the enabled vendors for the monitored assets,
+    // match, raise incidents. Exclusive, so two never spend the API quota twice.
+    await boss.work(
+        QUEUES.BREACH_COLLECT,
+        { batchSize: 1 },
+        one(async job => {
+            logger.info({ jobId: job.id }, 'Breach collection started');
+            const result = await collectBreachData({
+                onProgress: progress => writeProgress(job.id, QUEUES.BREACH_COLLECT, progress),
+            });
+            logger.info({ jobId: job.id, ...result }, 'Breach collection finished');
+            return result;
         })
     );
 
