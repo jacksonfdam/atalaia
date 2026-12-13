@@ -22,6 +22,7 @@ import { classifyBreachSeverity } from './classifyBreachSeverity.js';
  * @property {string} text          The collected text (a page, a dump line set)
  * @property {string} [ref]         Where it came from (a URL)
  * @property {number} [recordCount] How many records the item represents
+ * @property {string} [reason]      Optional source-supplied explanation for the match
  *
  * @typedef {object} ProtoFinding
  * @property {number} assetId
@@ -69,7 +70,7 @@ export function evaluateExposure(assets, items, { sourceName, sourceTier = 'stan
                 sourceRef: item.ref ?? null,
                 matchKind: result.matchKind,
                 verdict: result.verdict,
-                reason: result.reason,
+                reason: result.reason ?? item.reason ?? null,
                 excerpt: result.evidenceHint,
                 evidenceHint: result.evidenceHint,
                 rawEvidence: result.excerpt,

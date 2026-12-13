@@ -7,18 +7,20 @@ import { describeSource } from './breachSourceConfig.js';
  * lists all of them with their status, so a source can never run but be
  * invisible, or vice versa.
  *
- * `kind` separates the two legitimate collection modes:
+ * `kind` separates the legitimate collection modes:
  *   - 'manual' — operator-driven import ("you drive, one page at a time"); it is
  *     pushed to, never fetched from, so it has no autonomous collection.
+ *   - 'open'   — free or individually keyed public/local source (no corporate
+ *     contract required).
  *   - 'vendor' — a licensed intel API Atalaia queries; the vendor runs the
  *     restricted collection under its own compliance.
- * `tier` ('premium' for vendor feeds, 'standard' for manual/paste) feeds the
+ * `tier` ('premium' for vendor feeds, 'standard' for manual/open) feeds the
  * severity classifier.
  *
  * @typedef {object} BreachSourceDescriptor
  * @property {string} name
  * @property {string} label
- * @property {'manual'|'vendor'} kind
+ * @property {'manual'|'open'|'vendor'} kind
  * @property {'premium'|'standard'} tier
  * @property {() => Promise<object>} load
  * @property {boolean} defaultEnabled
@@ -33,6 +35,14 @@ const REGISTRY = [
         kind: 'manual',
         tier: 'standard',
         load: () => import('./sources/manualImport.js'),
+        defaultEnabled: true,
+    },
+    {
+        name: 'pwnedpasswords',
+        label: 'HIBP Pwned Passwords',
+        kind: 'open',
+        tier: 'standard',
+        load: () => import('./sources/pwnedPasswords.js'),
         defaultEnabled: true,
     },
     {
@@ -114,12 +124,15 @@ export async function enabledSources() {
 }
 
 /**
- * Enabled vendor sources that are actually configured (a key present), ready for
- * the collect job. A vendor with no key is listed but never fetched.
+ * Enabled autonomous sources (open and vendor) that are actually configured,
+ * ready for the collect job. Keyless sources (e.g. Pwned Passwords) are ready
+ * whenever enabled; keyed sources with no key are listed but never fetched.
  * @returns {Promise<Array<object & { tier: string }>>}
  */
 export async function collectableSources() {
-    const sources = (await enabledSources()).filter(source => source.kind === 'vendor');
+    const sources = (await enabledSources()).filter(
+        source => source.kind === 'vendor' || source.kind === 'open'
+    );
     const ready = [];
     for (const source of sources) {
         const reason = await source.unconfiguredReason();
