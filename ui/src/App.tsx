@@ -5,7 +5,7 @@ import { useApi } from './hooks/useApi';
 import { useDesktopAlerts } from './hooks/useDesktopAlerts';
 import { Login } from './pages/Login';
 import { Loading } from './components/ui';
-import type { FeedHealthReport, Stats } from './types';
+import type { FeedHealthReport, SettingsPayload, Stats } from './types';
 
 /**
  * Each page is its own chunk, fetched the first time its route is visited, so
@@ -30,12 +30,25 @@ const Repositories = page<AuthProps>(() => import('./pages/Repositories'), 'Repo
 const RepositoryDetail = page<AuthProps>(() => import('./pages/RepositoryDetail'), 'RepositoryDetail');
 const Settings = page<AuthProps & { session: SessionInfo }>(() => import('./pages/Settings'), 'Settings');
 
-const NAV = [
+const BreachOverview = page<AuthProps>(() => import('./pages/breach/BreachOverview'), 'BreachOverview');
+const BreachAssets = page<AuthProps>(() => import('./pages/breach/BreachAssets'), 'BreachAssets');
+const BreachIncidents = page<AuthProps>(() => import('./pages/breach/BreachIncidents'), 'BreachIncidents');
+const BreachIncidentDetail = page<AuthProps>(
+  () => import('./pages/breach/BreachIncidentDetail'),
+  'BreachIncidentDetail'
+);
+const BreachSources = page<AuthProps>(() => import('./pages/breach/BreachSources'), 'BreachSources');
+const BreachImport = page<AuthProps>(() => import('./pages/breach/BreachImport'), 'BreachImport');
+
+type NavItem = { to: string; label: string; end?: boolean; flag?: 'breach' };
+
+const NAV: NavItem[] = [
   { to: '/', label: 'Overview', end: true },
   { to: '/vulnerabilities', label: 'Vulnerabilities' },
   { to: '/reports', label: 'Reports' },
   { to: '/feeds', label: 'Sources' },
   { to: '/repositories', label: 'Repositories' },
+  { to: '/breach', label: 'Breach Monitor', flag: 'breach' },
   { to: '/settings', label: 'Settings' },
 ];
 
@@ -66,6 +79,13 @@ function Shell({ onAuthLost, session }: { onAuthLost: () => void; session: Sessi
 
   const stats = useApi<Stats>('/stats', onAuthLost);
   const health = useApi<FeedHealthReport>('/feeds/health', onAuthLost);
+  const settings = useApi<SettingsPayload>('/settings', onAuthLost);
+
+  // The Breach Monitor is a feature-flagged section: its nav entry and routes
+  // only exist when the flag is on, mirroring the API, which answers 403 when
+  // off.
+  const breachEnabled =
+    settings.data?.settings.find(item => item.key === 'breachMonitor.enabled')?.value === true;
 
   // Runs wherever the operator is in the console, not only on the
   // notifications page.
@@ -101,7 +121,7 @@ function Shell({ onAuthLost, session }: { onAuthLost: () => void; session: Sessi
         </span>
 
         <nav className="nav">
-          {NAV.map(item => (
+          {NAV.filter(item => item.flag !== 'breach' || breachEnabled).map(item => (
             <NavLink
               key={item.to}
               to={item.to}
@@ -149,6 +169,21 @@ function Shell({ onAuthLost, session }: { onAuthLost: () => void; session: Sessi
             <Route path="/feeds" element={<Feeds onAuthLost={onAuthLost} />} />
             <Route path="/repositories" element={<Repositories onAuthLost={onAuthLost} />} />
             <Route path="/repositories/:id" element={<RepositoryDetail onAuthLost={onAuthLost} />} />
+            {/* The breach section is feature-flagged: when off, the routes are
+                not mounted and the catch-all sends any deep link back home. */}
+            {breachEnabled ? (
+              <>
+                <Route path="/breach" element={<BreachOverview onAuthLost={onAuthLost} />} />
+                <Route path="/breach/assets" element={<BreachAssets onAuthLost={onAuthLost} />} />
+                <Route path="/breach/incidents" element={<BreachIncidents onAuthLost={onAuthLost} />} />
+                <Route
+                  path="/breach/incidents/:id"
+                  element={<BreachIncidentDetail onAuthLost={onAuthLost} />}
+                />
+                <Route path="/breach/sources" element={<BreachSources onAuthLost={onAuthLost} />} />
+                <Route path="/breach/import" element={<BreachImport onAuthLost={onAuthLost} />} />
+              </>
+            ) : null}
             {/* Organizations and owners are configuration: they live in Settings
                 now, and the old links still land where they moved to. */}
             <Route path="/organizations" element={<Navigate to="/settings/organizations" replace />} />
