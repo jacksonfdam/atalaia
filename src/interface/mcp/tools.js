@@ -12,6 +12,24 @@ import { getRepositoryTechnologies } from '../../application/repositoryTechnolog
 import { listOwners } from '../../application/manageOwner.js';
 import { buildReport } from '../../application/buildReport.js';
 import { relevantVulnerabilityIds, relevanceSummary } from '../../application/exposure.js';
+import { listTemplates } from '../../infrastructure/recon/dorkTemplateStore.js';
+import { generateReconChecklist } from '../../application/generateReconChecklist.js';
+import { listFindings as listReconFindings } from '../../infrastructure/recon/dorkFindingStore.js';
+import { enqueue, queueState } from '../../infrastructure/queue/boss.js';
+import { QUEUES } from '../../infrastructure/queue/jobs.js';
+import { DorkCategory } from '../../domain/enums/DorkCategory.js';
+import { getSetting } from '../../infrastructure/settings.js';
+
+/**
+ * Recon tools obey the same feature flag as the REST surface, so a disabled
+ * Recon Monitor is genuinely dormant on every surface, not merely hidden from
+ * the console. Throws when off — the MCP server turns it into an error result.
+ */
+async function requireReconEnabled() {
+    if (!(await getSetting('reconMonitor.enabled'))) {
+        throw new Error('Recon Monitor is disabled');
+    }
+}
 
 /**
  * The tools an agent gets over MCP.
@@ -385,6 +403,100 @@ export function createTools(cache) {
             inputSchema: {},
             annotations: READ_ONLY,
             handler: async () => JSON.parse(await fs.readFile(TECH_CONFIG_PATH, 'utf-8')),
+        },
+        {
+            name: 'recon_list_dorks',
+            title: 'List recon dorks',
+            description:
+                'The Recon Monitor dork catalog: the queries Atalaia runs (active mode) or an ' +
+                'operator runs by hand (checklist). Filter by category or a substring of the title.',
+            inputSchema: {
+                category: z.enum(Object.values(DorkCategory)).optional(),
+                search: z.string().optional().describe('Substring of the dork title'),
+            },
+            annotations: READ_ONLY,
+            handler: async ({ category = null, search = null }) => {
+                await requireReconEnabled();
+                const templates = await listTemplates({ category, search, enabledOnly: false });
+                return {
+                    count: templates.length,
+                    dorks: templates.map(t => ({
+                        id: t.id,
+                        category: t.category,
+                        title: t.title,
+                        dork: t.dork,
+                        enabled: t.enabled,
+                    })),
+                };
+            },
+        },
+        {
+            name: 'recon_checklist',
+            title: 'Generate a recon checklist',
+            description:
+                'A manual Google-dork checklist for one domain: every enabled dork scoped to the ' +
+                'domain with a ready search URL, grouped by category. Outbound-free — it builds ' +
+                'URLs, it does not query anything.',
+            inputSchema: {
+                domain: z.string().describe('The domain to scope the dorks to, e.g. example.com'),
+            },
+            annotations: READ_ONLY,
+            handler: async ({ domain }) => {
+                await requireReconEnabled();
+                const templates = await listTemplates({ enabledOnly: true });
+                return { domain, groups: generateReconChecklist(domain, templates) };
+            },
+        },
+        {
+            name: 'recon_list_findings',
+            title: 'List recon findings',
+            description:
+                'Exposures the active recon scan has found. Each carries a masked evidence hint ' +
+                'only — the raw snippet is never returned over MCP. Filter by asset, category, ' +
+                'severity or status.',
+            inputSchema: {
+                assetId: z.number().int().optional(),
+                category: z.enum(Object.values(DorkCategory)).optional(),
+                severity: z.enum(SEVERITY).optional(),
+                status: z.enum(STATUS).optional(),
+                limit: z.number().int().min(1).max(200).optional(),
+            },
+            annotations: READ_ONLY,
+            handler: async args => {
+                const findings = await listReconFindings(args);
+                await requireReconEnabled();
+                return {
+                    count: findings.length,
+                    findings: findings.map(f => ({
+                        id: f.id,
+                        assetValue: f.assetValue,
+                        category: f.category,
+                        provider: f.provider,
+                        url: f.url,
+                        evidenceHint: f.evidenceHint,
+                        verdict: f.verdict,
+                        severity: f.severity,
+                        status: f.status,
+                        observedAt: f.observedAt,
+                    })),
+                };
+            },
+        },
+        {
+            name: 'recon_scan',
+            title: 'Run a recon scan',
+            description:
+                'Queue a recon scan: run the enabled dorks against the configured search ' +
+                'providers for every monitored domain. Detached — returns a job id, or reports ' +
+                'the running scan when one is already in flight.',
+            inputSchema: {},
+            annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+            handler: async () => {
+                const { accepted, jobId } = await enqueue(QUEUES.RECON_SCAN);
+                await requireReconEnabled();
+                if (!accepted) return { accepted: false, ...(await queueState(QUEUES.RECON_SCAN)) };
+                return { accepted: true, jobId };
+            },
         },
     ];
 }

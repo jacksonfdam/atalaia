@@ -75,6 +75,45 @@ export const WRITABLE_SETTINGS = [
         label: 'Local breach dataset directory',
         help: 'Directory of breach dump files scanned offline by the localdataset source.',
     },
+    {
+        key: 'reconMonitor.enabled',
+        type: 'boolean',
+        env: 'RECON_MONITOR_ENABLED',
+        fallback: cfg => cfg.reconMonitor?.enabled !== false,
+        label: 'Recon monitor',
+        help: 'On by default. When off, recon routes refuse. Passive catalog/checklist need no provider; active scanning needs a configured search provider.',
+    },
+    {
+        key: 'reconMonitor.scanEnabled',
+        type: 'boolean',
+        env: 'RECON_SCAN_ENABLED',
+        fallback: cfg => cfg.reconMonitor?.scanEnabled === true,
+        label: 'Active recon scanning',
+        help: 'Off by default. When on (and a search provider is configured), the scan schedule runs catalog dorks against your monitored domains.',
+    },
+    {
+        key: 'reconMonitor.scanCron',
+        type: 'string',
+        env: 'RECON_SCAN_CRON',
+        fallback: cfg => cfg.reconMonitor?.scanCron ?? '0 */12 * * *',
+        label: 'Recon scan schedule',
+    },
+    {
+        key: 'reconMonitor.maxQueriesPerRun',
+        type: 'number',
+        env: 'RECON_MAX_QUERIES_PER_RUN',
+        fallback: cfg => cfg.reconMonitor?.maxQueriesPerRun ?? 200,
+        label: 'Recon scan query budget',
+        help: 'The most provider queries one scan runs. Templates are walked least-recently-scanned first, so the budget rotates coverage across runs.',
+    },
+    {
+        key: 'reconMonitor.notifyMinSeverity',
+        type: 'string',
+        env: 'RECON_NOTIFY_MIN_SEVERITY',
+        fallback: cfg => cfg.reconMonitor?.notifyMinSeverity ?? 'HIGH',
+        label: 'Recon alert threshold',
+        help: 'The lowest severity a newly found exposure must reach to raise an alert. Re-sightings never alert.',
+    },
 ];
 
 const BY_KEY = new Map(WRITABLE_SETTINGS.map(setting => [setting.key, setting]));
