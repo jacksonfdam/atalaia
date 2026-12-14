@@ -8,6 +8,8 @@ import {
 import { importDorkCatalog } from '../../application/importDorkCatalog.js';
 import { generateReconChecklist } from '../../application/generateReconChecklist.js';
 import { DorkCategory } from '../../domain/enums/DorkCategory.js';
+import { enqueue, queueState } from '../../infrastructure/queue/boss.js';
+import { QUEUES } from '../../infrastructure/queue/jobs.js';
 import logger from '../../infrastructure/logger.js';
 
 /**
@@ -89,6 +91,23 @@ export function createReconRoutes() {
         const templates = await listTemplates({ enabledOnly: true });
         const groups = generateReconChecklist(domain, templates);
         res.json({ domain, groups });
+    });
+
+    // --- Active scan (detached, like breach collection) ---------------------
+
+    router.get('/scan', async (_req, res) => {
+        res.json(await queueState(QUEUES.RECON_SCAN));
+    });
+
+    router.post('/scan', async (_req, res) => {
+        const { accepted, jobId } = await enqueue(QUEUES.RECON_SCAN);
+        if (!accepted) {
+            return res.status(409).json({
+                error: 'A recon scan is already running',
+                ...(await queueState(QUEUES.RECON_SCAN)),
+            });
+        }
+        res.status(202).json({ accepted: true, jobId });
     });
 
     return router;
