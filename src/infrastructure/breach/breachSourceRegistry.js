@@ -66,6 +66,15 @@ const REGISTRY = [
         disabledReason: 'Set BREACH_LOCAL_DATASET_DIR to a directory of breach files to enable.',
     },
     {
+        name: 'disclosurefeed',
+        label: 'Public breach disclosures',
+        kind: 'open',
+        tier: 'standard',
+        load: () => import('./sources/disclosureFeed.js'),
+        defaultEnabled: false,
+        disabledReason: 'Deferred: no public disclosure feed wired yet.',
+    },
+    {
         name: 'spycloud',
         label: 'SpyCloud',
         kind: 'vendor',
