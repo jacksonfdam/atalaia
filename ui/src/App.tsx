@@ -40,7 +40,10 @@ const BreachIncidentDetail = page<AuthProps>(
 const BreachSources = page<AuthProps>(() => import('./pages/breach/BreachSources'), 'BreachSources');
 const BreachImport = page<AuthProps>(() => import('./pages/breach/BreachImport'), 'BreachImport');
 
-type NavItem = { to: string; label: string; end?: boolean; flag?: 'breach' };
+const ReconOverview = page<AuthProps>(() => import('./pages/recon/ReconOverview'), 'ReconOverview');
+const ReconCatalog = page<AuthProps>(() => import('./pages/recon/ReconCatalog'), 'ReconCatalog');
+
+type NavItem = { to: string; label: string; end?: boolean; flag?: 'breach' | 'recon' };
 
 const NAV: NavItem[] = [
   { to: '/', label: 'Overview', end: true },
@@ -49,6 +52,7 @@ const NAV: NavItem[] = [
   { to: '/feeds', label: 'Sources' },
   { to: '/repositories', label: 'Repositories' },
   { to: '/breach', label: 'Breach Monitor', flag: 'breach' },
+  { to: '/recon', label: 'Recon Monitor', flag: 'recon' },
   { to: '/settings', label: 'Settings' },
 ];
 
@@ -87,6 +91,13 @@ function Shell({ onAuthLost, session }: { onAuthLost: () => void; session: Sessi
   const breachEnabled =
     settings.data?.settings.find(item => item.key === 'breachMonitor.enabled')?.value === true;
 
+  // The Recon Monitor is on by default, so its nav entry and routes show unless
+  // the flag is explicitly off — matching the API, which defaults enabled.
+  const reconEnabled =
+    settings.data?.settings.find(item => item.key === 'reconMonitor.enabled')?.value !== false;
+
+  const flags: Record<'breach' | 'recon', boolean> = { breach: breachEnabled, recon: reconEnabled };
+
   // Runs wherever the operator is in the console, not only on the
   // notifications page.
   useDesktopAlerts();
@@ -121,7 +132,7 @@ function Shell({ onAuthLost, session }: { onAuthLost: () => void; session: Sessi
         </span>
 
         <nav className="nav">
-          {NAV.filter(item => item.flag !== 'breach' || breachEnabled).map(item => (
+          {NAV.filter(item => !item.flag || flags[item.flag]).map(item => (
             <NavLink
               key={item.to}
               to={item.to}
@@ -182,6 +193,14 @@ function Shell({ onAuthLost, session }: { onAuthLost: () => void; session: Sessi
                 />
                 <Route path="/breach/sources" element={<BreachSources onAuthLost={onAuthLost} />} />
                 <Route path="/breach/import" element={<BreachImport onAuthLost={onAuthLost} />} />
+              </>
+            ) : null}
+            {/* The recon section is feature-flagged like breach: when off, the
+                routes are not mounted and the catch-all sends deep links home. */}
+            {reconEnabled ? (
+              <>
+                <Route path="/recon" element={<ReconOverview onAuthLost={onAuthLost} />} />
+                <Route path="/recon/catalog" element={<ReconCatalog onAuthLost={onAuthLost} />} />
               </>
             ) : null}
             {/* Organizations and owners are configuration: they live in Settings
