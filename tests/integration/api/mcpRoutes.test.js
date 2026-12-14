@@ -184,14 +184,18 @@ describe('MCP protocol', () => {
         }
     });
 
-    test('only explain_vulnerability is declared as a write', async () => {
+    test('the only tools declared as writes are the known, deliberate ones', async () => {
         const res = await rpc('tools/list');
 
         const writes = res.body.result.tools
             .filter(tool => tool.annotations?.readOnlyHint !== true)
-            .map(tool => tool.name);
+            .map(tool => tool.name)
+            .sort();
 
-        expect(writes).toEqual(['explain_vulnerability']);
+        // explain_vulnerability stores the model's prose; recon_scan queues a
+        // recon scan. Every other tool only reads. A new name here that is not
+        // one of these means a write tool slipped in unannounced.
+        expect(writes).toEqual(['explain_vulnerability', 'recon_scan']);
     });
 
     test('GET is refused: the endpoint is stateless', async () => {

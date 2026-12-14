@@ -1,0 +1,165 @@
+{
+  "_provenance": "Curated starter set of Google-dork templates in the style of the Google Hacking Database (Exploit-DB/OffSec) and public dork collections. Standalone dorks; domain scoping is appended at build time. Replace or extend with a fuller licensed snapshot per the spec's Open Decisions.",
+  "templates": [
+    {
+      "source": "ghdb-starter",
+      "externalId": "env-files",
+      "category": "FILES_PASSWORDS",
+      "title": "Exposed .env with credentials",
+      "dork": "filetype:env DB_PASSWORD",
+      "description": "Environment files indexed by the search engine, exposing database and service credentials.",
+      "severityHint": "CRITICAL",
+      "tags": ["secrets", "env"]
+    },
+    {
+      "source": "ghdb-starter",
+      "externalId": "wp-config",
+      "category": "FILES_PASSWORDS",
+      "title": "WordPress wp-config.php backup",
+      "dork": "inurl:wp-config filetype:bak",
+      "description": "Backup copies of wp-config.php that serve as plain text, revealing DB credentials and salts.",
+      "severityHint": "CRITICAL",
+      "tags": ["wordpress", "secrets"]
+    },
+    {
+      "source": "ghdb-starter",
+      "externalId": "private-key",
+      "category": "FILES_PASSWORDS",
+      "title": "Exposed private key",
+      "dork": "filetype:pem intext:\"PRIVATE KEY\"",
+      "description": "PEM private keys indexed publicly.",
+      "severityHint": "CRITICAL",
+      "tags": ["secrets", "tls", "ssh"]
+    },
+    {
+      "source": "ghdb-starter",
+      "externalId": "sql-dump",
+      "category": "FILES_JUICY_INFO",
+      "title": "SQL database dump",
+      "dork": "filetype:sql intext:INSERT INTO",
+      "description": "SQL dumps containing live data indexed by the search engine.",
+      "severityHint": "HIGH",
+      "tags": ["database", "dump"]
+    },
+    {
+      "source": "ghdb-starter",
+      "externalId": "backup-archives",
+      "category": "FILES_JUICY_INFO",
+      "title": "Backup archive files",
+      "dork": "intitle:\"index of\" (backup OR bak OR old) (zip OR tar OR gz)",
+      "description": "Directory listings offering backup archives for download.",
+      "severityHint": "HIGH",
+      "tags": ["backup"]
+    },
+    {
+      "source": "ghdb-starter",
+      "externalId": "git-config",
+      "category": "FILES_JUICY_INFO",
+      "title": "Exposed .git/config",
+      "dork": "inurl:\".git\" intitle:\"index of\"",
+      "description": "Publicly browsable .git directories that leak source history and sometimes credentials.",
+      "severityHint": "HIGH",
+      "tags": ["git", "source"]
+    },
+    {
+      "source": "ghdb-starter",
+      "externalId": "index-of",
+      "category": "SENSITIVE_DIRECTORIES",
+      "title": "Open directory listing",
+      "dork": "intitle:\"index of /\" \"parent directory\"",
+      "description": "Apache-style open directory listings that expose files not meant to be browsable.",
+      "severityHint": "MEDIUM",
+      "tags": ["listing"]
+    },
+    {
+      "source": "ghdb-starter",
+      "externalId": "admin-login",
+      "category": "LOGIN_PORTALS",
+      "title": "Admin login portal",
+      "dork": "inurl:admin intitle:login",
+      "description": "Administrative login pages reachable from the public internet.",
+      "severityHint": "MEDIUM",
+      "tags": ["admin", "login"]
+    },
+    {
+      "source": "ghdb-starter",
+      "externalId": "phpmyadmin",
+      "category": "LOGIN_PORTALS",
+      "title": "Exposed phpMyAdmin",
+      "dork": "inurl:phpmyadmin intitle:phpMyAdmin",
+      "description": "phpMyAdmin consoles exposed to the public internet.",
+      "severityHint": "MEDIUM",
+      "tags": ["phpmyadmin", "database"]
+    },
+    {
+      "source": "secops-collection",
+      "externalId": "php-info",
+      "category": "WEB_SERVER_DETECTION",
+      "title": "phpinfo() output",
+      "dork": "intitle:\"phpinfo()\" \"PHP Version\"",
+      "description": "phpinfo pages that disclose server configuration and loaded modules.",
+      "severityHint": "LOW",
+      "tags": ["phpinfo", "server"]
+    },
+    {
+      "source": "secops-collection",
+      "externalId": "server-status",
+      "category": "WEB_SERVER_DETECTION",
+      "title": "Apache server-status page",
+      "dork": "inurl:server-status intitle:\"Apache Status\"",
+      "description": "Apache server-status pages revealing live request and client details.",
+      "severityHint": "LOW",
+      "tags": ["apache", "server"]
+    },
+    {
+      "source": "secops-collection",
+      "externalId": "sql-errors",
+      "category": "ERROR_MESSAGES",
+      "title": "SQL error leakage",
+      "dork": "intext:\"SQL syntax\" intext:\"mysql_fetch\"",
+      "description": "Pages leaking SQL error messages that expose query structure and table names.",
+      "severityHint": "HIGH",
+      "tags": ["sql", "error"]
+    },
+    {
+      "source": "secops-collection",
+      "externalId": "stack-trace",
+      "category": "ERROR_MESSAGES",
+      "title": "Framework stack trace",
+      "dork": "intext:\"Whoops, looks like something went wrong\"",
+      "description": "Laravel debug stack traces exposing paths, environment and sometimes secrets.",
+      "severityHint": "HIGH",
+      "tags": ["laravel", "error"]
+    },
+    {
+      "source": "secops-collection",
+      "externalId": "swagger-ui",
+      "category": "FOOTHOLDS",
+      "title": "Exposed Swagger / OpenAPI UI",
+      "dork": "inurl:swagger intitle:\"Swagger UI\"",
+      "description": "Interactive API documentation that maps the attack surface and may allow live calls.",
+      "severityHint": "MEDIUM",
+      "tags": ["api", "swagger"]
+    },
+    {
+      "source": "secops-collection",
+      "externalId": "jenkins",
+      "category": "FOOTHOLDS",
+      "title": "Exposed Jenkins dashboard",
+      "dork": "intitle:\"Dashboard [Jenkins]\"",
+      "description": "Jenkins dashboards reachable publicly, a common CI foothold.",
+      "severityHint": "MEDIUM",
+      "tags": ["jenkins", "ci"]
+    },
+    {
+      "source": "secops-collection",
+      "externalId": "webcamxp",
+      "category": "ONLINE_DEVICES",
+      "title": "Exposed webcam (webcamXP)",
+      "dork": "intitle:\"webcamXP 5\"",
+      "description": "Network cameras served by webcamXP exposed to the public internet.",
+      "severityHint": "LOW",
+      "tags": ["camera", "iot"]
+    }
+  ]
+}

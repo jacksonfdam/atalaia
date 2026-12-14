@@ -34,6 +34,8 @@ export const QUEUES = {
     AUTH_SWEEP: 'auth.sweep',
     /** Query the enabled breach vendors for the monitored assets, match, raise incidents. */
     BREACH_COLLECT: 'breach.collect',
+    /** Run catalog dorks against the configured search providers for the monitored domains. */
+    RECON_SCAN: 'recon.scan',
 };
 
 /**
@@ -133,6 +135,14 @@ export const QUEUE_DEFINITIONS = [
         expireInSeconds: 900,
         why: 'One collection at a time: two would query every vendor for the same assets and spend the (metered) API quota twice. Retried once, late, because the usual failure is a vendor rate limit.',
     },
+    {
+        name: QUEUES.RECON_SCAN,
+        policy: 'exclusive',
+        retryLimit: 1,
+        retryDelay: 300,
+        expireInSeconds: 900,
+        why: 'One scan at a time: two would query every provider for the same domains and spend the metered search quota twice. Retried once, late, because the usual failure is a provider rate limit.',
+    },
 ];
 
 /**
@@ -153,5 +163,11 @@ export const SCHEDULES = [
         setting: 'breachMonitor.collectCron',
         fallback: '0 */6 * * *',
         enabledSetting: 'breachMonitor.enabled',
+    },
+    {
+        queue: QUEUES.RECON_SCAN,
+        setting: 'reconMonitor.scanCron',
+        fallback: '0 */12 * * *',
+        enabledSetting: 'reconMonitor.scanEnabled',
     },
 ];
