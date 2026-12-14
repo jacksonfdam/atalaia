@@ -98,6 +98,14 @@ export const WRITABLE_SETTINGS = [
         label: 'Recon scan query budget',
         help: 'The most provider queries one scan runs. Templates are walked least-recently-scanned first, so the budget rotates coverage across runs.',
     },
+    {
+        key: 'reconMonitor.notifyMinSeverity',
+        type: 'string',
+        env: 'RECON_NOTIFY_MIN_SEVERITY',
+        fallback: cfg => cfg.reconMonitor?.notifyMinSeverity ?? 'HIGH',
+        label: 'Recon alert threshold',
+        help: 'The lowest severity a newly found exposure must reach to raise an alert. Re-sightings never alert.',
+    },
 ];
 
 const BY_KEY = new Map(WRITABLE_SETTINGS.map(setting => [setting.key, setting]));
