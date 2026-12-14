@@ -18,6 +18,18 @@ import { listFindings as listReconFindings } from '../../infrastructure/recon/do
 import { enqueue, queueState } from '../../infrastructure/queue/boss.js';
 import { QUEUES } from '../../infrastructure/queue/jobs.js';
 import { DorkCategory } from '../../domain/enums/DorkCategory.js';
+import { getSetting } from '../../infrastructure/settings.js';
+
+/**
+ * Recon tools obey the same feature flag as the REST surface, so a disabled
+ * Recon Monitor is genuinely dormant on every surface, not merely hidden from
+ * the console. Throws when off — the MCP server turns it into an error result.
+ */
+async function requireReconEnabled() {
+    if (!(await getSetting('reconMonitor.enabled'))) {
+        throw new Error('Recon Monitor is disabled');
+    }
+}
 
 /**
  * The tools an agent gets over MCP.
@@ -404,6 +416,7 @@ export function createTools(cache) {
             },
             annotations: READ_ONLY,
             handler: async ({ category = null, search = null }) => {
+                await requireReconEnabled();
                 const templates = await listTemplates({ category, search, enabledOnly: false });
                 return {
                     count: templates.length,
@@ -429,6 +442,7 @@ export function createTools(cache) {
             },
             annotations: READ_ONLY,
             handler: async ({ domain }) => {
+                await requireReconEnabled();
                 const templates = await listTemplates({ enabledOnly: true });
                 return { domain, groups: generateReconChecklist(domain, templates) };
             },
@@ -450,6 +464,7 @@ export function createTools(cache) {
             annotations: READ_ONLY,
             handler: async args => {
                 const findings = await listReconFindings(args);
+                await requireReconEnabled();
                 return {
                     count: findings.length,
                     findings: findings.map(f => ({
@@ -478,6 +493,7 @@ export function createTools(cache) {
             annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
             handler: async () => {
                 const { accepted, jobId } = await enqueue(QUEUES.RECON_SCAN);
+                await requireReconEnabled();
                 if (!accepted) return { accepted: false, ...(await queueState(QUEUES.RECON_SCAN)) };
                 return { accepted: true, jobId };
             },

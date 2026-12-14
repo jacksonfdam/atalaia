@@ -156,4 +156,16 @@ describe('Recon Monitor active API', () => {
             expect(names).toContain(name);
         }
     });
+
+    test('the recon MCP tools honour the feature flag, like the REST surface', async () => {
+        process.env.RECON_MONITOR_ENABLED = 'false';
+        invalidateSettings();
+        const tools = createTools(cache);
+        const scan = tools.find(t => t.name === 'recon_scan');
+        const dorks = tools.find(t => t.name === 'recon_list_dorks');
+        await expect(scan.handler({})).rejects.toThrow(/disabled/i);
+        await expect(dorks.handler({})).rejects.toThrow(/disabled/i);
+        delete process.env.RECON_MONITOR_ENABLED;
+        invalidateSettings();
+    });
 });
