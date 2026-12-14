@@ -24,6 +24,7 @@ import { describeSource } from './breachSourceConfig.js';
  * @property {'premium'|'standard'} tier
  * @property {() => Promise<object>} load
  * @property {boolean} defaultEnabled
+ * @property {boolean} [requiresKey]
  * @property {string} [disabledReason]
  */
 
@@ -54,6 +55,24 @@ const REGISTRY = [
         load: () => import('./sources/hibp.js'),
         defaultEnabled: false,
         disabledReason: 'Requires an individual HIBP API key to enable.',
+    },
+    {
+        name: 'localdataset',
+        label: 'Local dataset',
+        kind: 'open',
+        tier: 'standard',
+        load: () => import('./sources/localDataset.js'),
+        defaultEnabled: false,
+        disabledReason: 'Set BREACH_LOCAL_DATASET_DIR to a directory of breach files to enable.',
+    },
+    {
+        name: 'disclosurefeed',
+        label: 'Public breach disclosures',
+        kind: 'open',
+        tier: 'standard',
+        load: () => import('./sources/disclosureFeed.js'),
+        defaultEnabled: false,
+        disabledReason: 'Deferred: no public disclosure feed wired yet.',
     },
     {
         name: 'spycloud',
