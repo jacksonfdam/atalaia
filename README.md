@@ -36,6 +36,7 @@ The rest of the difference is disposition. It is read-only by construction, it r
 - **Repository correlation** — which repository a CVE lands in, and through which manifest file
 - **Triage where you already are** — Slack Block Kit and Telegram, both with Acknowledge and Resolve buttons
 - **Breach Monitor** — watch your own domains, emails, usernames and credentials for exposure in breach dumps and licensed dark-web feeds; off by default ([docs](docs/breach-monitor.md))
+- **Recon Monitor** — Google-dork reconnaissance against your own domains: a passive, outbound-free checklist and an opt-in active scan through sanctioned search APIs ([docs](docs/recon-monitor.md))
 - **Weekly digest** — severity-grouped, by email and to a chat
 - **Plain-English explanations** — optional, from a local model (Ollama, LM Studio) or a hosted one
 - **Console and CLI** — a React console and an Ink terminal dashboard
