@@ -28,8 +28,11 @@ const cache = await import('#app/infrastructure/cache/postgresCache.js');
 const { initializeDatabase } = cache;
 const { createApp } = await import('#app/interface/http/createApp.js');
 const { invalidateSettings } = await import('#app/infrastructure/settings.js');
+const { createTools } = await import('#app/interface/mcp/tools.js');
+const { upsertFinding } = await import('#app/infrastructure/recon/dorkFindingStore.js');
+const { query } = await import('#app/infrastructure/db/pool.js');
 
-const ENV_KEYS = ['RECON_MONITOR_ENABLED'];
+const ENV_KEYS = ['RECON_MONITOR_ENABLED', 'SERPAPI_API_KEY'];
 for (const key of ENV_KEYS) delete process.env[key];
 
 const KEY = { 'X-API-Key': 'test-api-key' };
@@ -96,5 +99,61 @@ describe('Recon Monitor passive API', () => {
     test('400s a checklist with no domain', async () => {
         const res = await request(app).get(`${BASE}/checklist`).set(KEY);
         expect(res.status).toBe(400);
+    });
+});
+
+async function seedFinding() {
+    const a = await query(`INSERT INTO monitored_assets (kind, value) VALUES ('DOMAIN','ex.com') RETURNING id`);
+    const t = await query(
+        `INSERT INTO dork_templates (source, external_id, category, dork) VALUES ('t','e','FILES_PASSWORDS','d') RETURNING id`
+    );
+    const { finding } = await upsertFinding({
+        assetId: a.rows[0].id,
+        assetValue: 'ex.com',
+        templateId: t.rows[0].id,
+        category: 'FILES_PASSWORDS',
+        provider: 'serpapi',
+        url: 'https://ex.com/.env',
+        snippet: 'secret',
+        verdict: 'match',
+        severity: 'CRITICAL',
+    });
+    return finding.id;
+}
+
+describe('Recon Monitor active API', () => {
+    test('stores a provider key and returns it masked, never in the clear', async () => {
+        const res = await request(app).put(`${BASE}/providers/serpapi`).set(KEY).send({ apiKey: 'abc123secretxyz' });
+        expect(res.status).toBe(200);
+        expect(res.body.hasKey).toBe(true);
+        expect(JSON.stringify(res.body)).not.toContain('abc123secretxyz');
+    });
+
+    test('refuses to store a key the environment pins, and marks it read-only', async () => {
+        process.env.SERPAPI_API_KEY = 'pinned-key';
+        invalidateSettings();
+
+        const put = await request(app).put(`${BASE}/providers/serpapi`).set(KEY).send({ apiKey: 'other' });
+        expect(put.status).toBe(409);
+        expect(put.body.locked).toBe(true);
+
+        const list = await request(app).get(`${BASE}/providers`).set(KEY);
+        const serpapi = list.body.providers.find(p => p.name === 'serpapi');
+        expect(serpapi.envLocked).toBe(true);
+        expect(serpapi.editable).toBe(false);
+    });
+
+    test('acknowledges a finding: OPEN → ACKNOWLEDGED', async () => {
+        const id = await seedFinding();
+        const res = await request(app).post(`${BASE}/findings/${id}/acknowledge`).set(KEY);
+        expect(res.status).toBe(200);
+        expect(res.body.status).toBe('ACKNOWLEDGED');
+    });
+
+    test('the MCP tool list includes the four recon tools', () => {
+        const names = createTools(cache).map(t => t.name);
+        for (const name of ['recon_list_dorks', 'recon_checklist', 'recon_list_findings', 'recon_scan']) {
+            expect(names).toContain(name);
+        }
     });
 });

@@ -8,6 +8,17 @@ import {
 import { importDorkCatalog } from '../../application/importDorkCatalog.js';
 import { generateReconChecklist } from '../../application/generateReconChecklist.js';
 import { DorkCategory } from '../../domain/enums/DorkCategory.js';
+import {
+    listProviders,
+    getProvider,
+    describeProviderStatus,
+    setProviderEnabled,
+    resetProvider,
+} from '../../infrastructure/recon/searchProviderRegistry.js';
+import { saveProviderConfig, isEnvLocked } from '../../infrastructure/recon/searchProviderConfig.js';
+import { listFindings, getFinding, revealEvidence } from '../../infrastructure/recon/dorkFindingStore.js';
+import { acknowledgeReconFinding } from '../../application/acknowledgeReconFinding.js';
+import { resolveReconFinding } from '../../application/resolveReconFinding.js';
 import { enqueue, queueState } from '../../infrastructure/queue/boss.js';
 import { QUEUES } from '../../infrastructure/queue/jobs.js';
 import logger from '../../infrastructure/logger.js';
@@ -32,6 +43,26 @@ async function requireReconEnabled(_req, res, next) {
         error: 'feature_disabled',
         hint: 'Enable the recon monitor in settings, or set RECON_MONITOR_ENABLED.',
     });
+}
+
+function presentFinding(f) {
+    return {
+        id: f.id,
+        assetId: f.assetId,
+        assetValue: f.assetValue,
+        templateId: f.templateId,
+        category: f.category,
+        provider: f.provider,
+        url: f.url,
+        title: f.title,
+        evidenceHint: f.evidenceHint,
+        verdict: f.verdict,
+        reason: f.reason,
+        severity: f.severity,
+        status: f.status,
+        firstObservedAt: f.firstObservedAt,
+        observedAt: f.observedAt,
+    };
 }
 
 function presentTemplate(t) {
@@ -91,6 +122,103 @@ export function createReconRoutes() {
         const templates = await listTemplates({ enabledOnly: true });
         const groups = generateReconChecklist(domain, templates);
         res.json({ domain, groups });
+    });
+
+    // --- Search providers ---------------------------------------------------
+
+    router.get('/providers', async (_req, res) => {
+        const providers = await listProviders();
+        const described = await Promise.all(providers.map(describeProviderStatus));
+        res.json({ providers: described });
+    });
+
+    router.patch('/providers/:name', async (req, res) => {
+        const { enabled } = req.body ?? {};
+        if (typeof enabled !== 'boolean') {
+            return res.status(400).json({ error: 'enabled must be a boolean' });
+        }
+        try {
+            const provider = await setProviderEnabled(req.params.name, enabled, req.get('X-Actor') || 'api');
+            res.json(await describeProviderStatus(provider));
+        } catch (error) {
+            res.status(404).json({ error: error.message });
+        }
+    });
+
+    router.delete('/providers/:name/override', async (req, res) => {
+        try {
+            const provider = await resetProvider(req.params.name);
+            res.json(await describeProviderStatus(provider));
+        } catch (error) {
+            res.status(404).json({ error: error.message });
+        }
+    });
+
+    // Store (or clear) a provider API key. Refused with 409 when the
+    // environment pins the key, mirroring the breach source guard.
+    router.put('/providers/:name', async (req, res) => {
+        const name = req.params.name.toLowerCase();
+        const provider = await getProvider(name);
+        if (!provider) return res.status(404).json({ error: `Unknown search provider: ${name}` });
+
+        if (isEnvLocked(name)) {
+            return res.status(409).json({
+                error: 'This key is pinned by an environment variable',
+                locked: true,
+                hint: `Unset ${name.toUpperCase()}_API_KEY to manage it here.`,
+            });
+        }
+
+        const { apiKey, baseUrl } = req.body ?? {};
+        try {
+            const status = await saveProviderConfig(name, { apiKey, baseUrl }, req.get('X-Actor') || 'api');
+            res.json(status);
+        } catch (error) {
+            res.status(400).json({ error: error.message });
+        }
+    });
+
+    // --- Findings -----------------------------------------------------------
+
+    router.get('/findings', async (req, res) => {
+        const findings = await listFindings({
+            assetId: req.query.assetId ? Number(req.query.assetId) : null,
+            category: req.query.category ?? null,
+            severity: req.query.severity ?? null,
+            status: req.query.status ?? null,
+        });
+        res.json({ findings: findings.map(presentFinding) });
+    });
+
+    router.get('/findings/:id', async (req, res) => {
+        const finding = await getFinding(req.params.id);
+        if (!finding) return res.status(404).json({ error: 'Finding not found' });
+        res.json(presentFinding(finding));
+    });
+
+    // The one route that returns a decrypted snippet, for a deliberate reveal.
+    router.get('/findings/:id/evidence', async (req, res) => {
+        const evidence = await revealEvidence(req.params.id);
+        if (evidence === null) return res.status(404).json({ error: 'No evidence stored' });
+        res.json({ evidence });
+    });
+
+    router.post('/findings/:id/acknowledge', async (req, res) => {
+        try {
+            const finding = await acknowledgeReconFinding(req.params.id, req.get('X-Actor') || 'api:admin');
+            res.json(presentFinding(finding));
+        } catch (error) {
+            res.status(/not found/.test(error.message) ? 404 : 409).json({ error: error.message });
+        }
+    });
+
+    router.post('/findings/:id/resolve', async (req, res) => {
+        try {
+            const finding = await resolveReconFinding(req.params.id, req.get('X-Actor') || 'api:admin');
+            res.json(presentFinding(finding));
+        } catch (error) {
+            res.status(/not found/.test(error.message) ? 404 : 409).json({ error: error.message });
+        }
     });
 
     // --- Active scan (detached, like breach collection) ---------------------
