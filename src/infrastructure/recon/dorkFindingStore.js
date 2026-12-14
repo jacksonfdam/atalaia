@@ -1,0 +1,154 @@
+import { query, queryAll, queryOne } from '../db/pool.js';
+import { encrypt, decrypt, maskSecret, canEncrypt } from '../crypto.js';
+import { Status } from '../../domain/enums/Status.js';
+import DorkFinding from '../../domain/entities/DorkFinding.js';
+import logger from '../logger.js';
+
+/**
+ * Persistence for dork findings.
+ *
+ * A result snippet can be a plaintext credential, so it is encrypted at rest
+ * (evidence_cipher) and only ever returned decrypted through an explicit reveal
+ * call — never in a list, never in a log. The entity carries only the masked hint.
+ *
+ * Re-sightings upsert on (asset_id, template_id, url): a standing exposure seen
+ * again bumps observed_at and leaves status, acknowledged_at and resolved_at
+ * alone, so an operator's triage survives every scan and a RESOLVED finding does
+ * not reopen. `inserted` tells the caller whether this was a genuinely new
+ * exposure (worth an alert) or a repeat.
+ */
+
+function toEntity(row) {
+    if (!row) return null;
+    return new DorkFinding({
+        id: row.id,
+        assetId: row.asset_id,
+        assetValue: row.asset_value,
+        templateId: row.template_id,
+        category: row.category,
+        provider: row.provider,
+        url: row.url,
+        title: row.title,
+        evidenceHint: row.evidence_hint,
+        verdict: row.verdict,
+        reason: row.reason,
+        severity: row.severity,
+        status: row.status,
+        firstObservedAt: row.first_observed_at,
+        observedAt: row.observed_at,
+        createdAt: row.created_at,
+    });
+}
+
+/**
+ * Insert a finding, or record a re-sighting of an existing one.
+ *
+ * @param {object} input assetId, assetValue, templateId, category, provider, url,
+ *   title, snippet (raw, encrypted here), verdict, reason, severity
+ * @returns {Promise<{ finding: DorkFinding, inserted: boolean }>}
+ */
+export async function upsertFinding(input) {
+    let cipher = null;
+    let hint = null;
+    if (input.snippet) {
+        hint = maskSecret(input.snippet);
+        if (canEncrypt()) {
+            cipher = encrypt(input.snippet);
+        } else {
+            logger.warn({ provider: input.provider }, 'No encryption key: storing dork finding without encrypted evidence');
+        }
+    }
+
+    // xmax = 0 on a fresh INSERT, non-zero when ON CONFLICT took the UPDATE path:
+    // the one reliable way to tell a new exposure from a re-sighting. The UPDATE
+    // touches observed_at only — status and the audit timestamps are the
+    // operator's, and a repeat sighting must not disturb them.
+    const row = await queryOne(
+        `INSERT INTO dork_findings
+            (asset_id, asset_value, template_id, category, provider, url, title,
+             evidence_cipher, evidence_hint, verdict, reason, severity)
+         VALUES
+            (@assetId, @assetValue, @templateId, @category, @provider, @url, @title,
+             @cipher, @hint, @verdict, @reason, @severity)
+         ON CONFLICT (asset_id, template_id, url) DO UPDATE SET observed_at = now()
+         RETURNING *, (xmax = 0) AS inserted`,
+        {
+            assetId: input.assetId,
+            assetValue: input.assetValue,
+            templateId: input.templateId,
+            category: input.category ?? null,
+            provider: input.provider,
+            url: input.url,
+            title: input.title ?? null,
+            cipher,
+            hint,
+            verdict: input.verdict ?? 'match',
+            reason: input.reason ?? null,
+            severity: input.severity ?? 'UNKNOWN',
+        }
+    );
+
+    return { finding: toEntity(row), inserted: row.inserted === true };
+}
+
+/**
+ * @param {{ assetId?, category?, severity?, status?, limit? }} [options]
+ * @returns {Promise<DorkFinding[]>}
+ */
+export async function listFindings({ assetId = null, category = null, severity = null, status = null, limit = 200 } = {}) {
+    const clauses = [];
+    const params = { limit };
+    if (assetId !== null) { clauses.push('asset_id = @assetId'); params.assetId = assetId; }
+    if (category) { clauses.push('category = @category'); params.category = category; }
+    if (severity) { clauses.push('severity = @severity'); params.severity = severity; }
+    if (status) { clauses.push('status = @status'); params.status = status; }
+
+    const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
+    const rows = await queryAll(
+        `SELECT * FROM dork_findings ${where} ORDER BY observed_at DESC LIMIT @limit`,
+        params
+    );
+    return rows.map(toEntity);
+}
+
+/** @param {number|string} id @returns {Promise<DorkFinding|null>} */
+export async function getFinding(id) {
+    return toEntity(await queryOne('SELECT * FROM dork_findings WHERE id = @id', { id }));
+}
+
+/**
+ * Transition a finding's status, stamping the matching audit timestamp.
+ * @param {number|string} id @param {string} status @returns {Promise<DorkFinding|null>}
+ */
+export async function setStatus(id, status) {
+    const sets = ['status = @status'];
+    if (status === Status.ACKNOWLEDGED) sets.push('acknowledged_at = now()');
+    if (status === Status.RESOLVED) sets.push('resolved_at = now()');
+    const row = await queryOne(
+        `UPDATE dork_findings SET ${sets.join(', ')} WHERE id = @id RETURNING *`,
+        { id, status }
+    );
+    return toEntity(row);
+}
+
+/** Per-severity counts for the dashboard. @returns {Promise<Record<string, number>>} */
+export async function findingCountsBySeverity() {
+    const rows = await queryAll('SELECT severity, count(*)::int AS n FROM dork_findings GROUP BY severity');
+    return Object.fromEntries(rows.map(r => [r.severity, r.n]));
+}
+
+/**
+ * The decrypted snippet for one finding — the only path that returns a secret,
+ * for a deliberate operator reveal. Null when nothing is stored or the key changed.
+ * @param {number|string} id @returns {Promise<string|null>}
+ */
+export async function revealEvidence(id) {
+    const row = await queryOne('SELECT evidence_cipher FROM dork_findings WHERE id = @id', { id });
+    if (!row?.evidence_cipher) return null;
+    try {
+        return decrypt(row.evidence_cipher);
+    } catch (err) {
+        logger.error({ err, findingId: id }, 'Failed to decrypt dork finding evidence');
+        return null;
+    }
+}
