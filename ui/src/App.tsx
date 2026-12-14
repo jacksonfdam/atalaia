@@ -42,6 +42,8 @@ const BreachImport = page<AuthProps>(() => import('./pages/breach/BreachImport')
 
 const ReconOverview = page<AuthProps>(() => import('./pages/recon/ReconOverview'), 'ReconOverview');
 const ReconCatalog = page<AuthProps>(() => import('./pages/recon/ReconCatalog'), 'ReconCatalog');
+const ReconProviders = page<AuthProps>(() => import('./pages/recon/ReconProviders'), 'ReconProviders');
+const ReconFindings = page<AuthProps>(() => import('./pages/recon/ReconFindings'), 'ReconFindings');
 
 type NavItem = { to: string; label: string; end?: boolean; flag?: 'breach' | 'recon' };
 
@@ -201,6 +203,8 @@ function Shell({ onAuthLost, session }: { onAuthLost: () => void; session: Sessi
               <>
                 <Route path="/recon" element={<ReconOverview onAuthLost={onAuthLost} />} />
                 <Route path="/recon/catalog" element={<ReconCatalog onAuthLost={onAuthLost} />} />
+                <Route path="/recon/providers" element={<ReconProviders onAuthLost={onAuthLost} />} />
+                <Route path="/recon/findings" element={<ReconFindings onAuthLost={onAuthLost} />} />
               </>
             ) : null}
             {/* Organizations and owners are configuration: they live in Settings

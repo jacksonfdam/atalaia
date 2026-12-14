@@ -4,11 +4,13 @@ import { NavLink } from 'react-router-dom';
  * Sub-navigation shared by every Recon Monitor page. The section is one entry in
  * the main sidebar; these tabs move between its views without leaving it.
  *
- * Providers and Findings belong to active mode and are added with those pages.
+ * Providers and Findings are active mode; Overview and Catalog are passive.
  */
 const TABS = [
   { to: '/recon', label: 'Overview', end: true },
   { to: '/recon/catalog', label: 'Catalog' },
+  { to: '/recon/providers', label: 'Providers' },
+  { to: '/recon/findings', label: 'Findings' },
 ];
 
 export function ReconTabs() {
