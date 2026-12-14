@@ -144,11 +144,13 @@ describe('Breach Monitor API', () => {
         expect(res.body.locked).toBe(true);
     });
 
-    test('lists sources with the manual source and the four vendors', async () => {
+    test('lists sources with the manual source, the four open sources, and the four vendors', async () => {
         const res = await request(app).get(`${BASE}/sources`).set(KEY);
         expect(res.status).toBe(200);
         const names = res.body.sources.map(s => s.name);
-        expect(names).toEqual(expect.arrayContaining(['manual', 'spycloud', 'recordedfuture', 'flashpoint', 'intel471']));
+        expect(names.sort()).toEqual(
+            ['manual', 'pwnedpasswords', 'hibp', 'localdataset', 'disclosurefeed', 'spycloud', 'recordedfuture', 'flashpoint', 'intel471'].sort()
+        );
     });
 
     test('scan is detached: 202 then 409 while one is queued', async () => {

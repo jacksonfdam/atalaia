@@ -121,7 +121,7 @@ export function BreachSources({ onAuthLost }: { onAuthLost: () => void }) {
                     <span className="mono" style={{ fontSize: '0.62rem' }}>
                       {source.kind}
                     </span>
-                    {source.kind === 'vendor' ? (
+                    {source.requiresKey ?? source.kind === 'vendor' ? (
                       source.hasKey ? (
                         <span className="mono" style={{ fontSize: '0.62rem', color: 'var(--health-ok)' }}>
                           key {source.keyHint ?? 'configured'}
@@ -145,7 +145,7 @@ export function BreachSources({ onAuthLost }: { onAuthLost: () => void }) {
                     </p>
                   ) : null}
 
-                  {source.kind === 'vendor' ? (
+                  {source.requiresKey ?? source.kind === 'vendor' ? (
                     <div className="row" style={{ marginTop: '0.3rem', gap: '0.3rem' }}>
                       <button
                         disabled={busy === source.name || source.envLocked}

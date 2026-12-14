@@ -873,6 +873,7 @@ export interface BreachSource {
   overridden: boolean;
   disabledReason: string | null;
   unconfiguredReason: string | null;
+  requiresKey?: boolean;
   hasKey: boolean;
   keyHint: string | null;
   envLocked: boolean;

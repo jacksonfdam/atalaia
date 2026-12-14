@@ -68,6 +68,14 @@ export const WRITABLE_SETTINGS = [
         label: 'Breach collection schedule',
     },
     {
+        key: 'breachMonitor.localDatasetDir',
+        type: 'string',
+        env: 'BREACH_LOCAL_DATASET_DIR',
+        fallback: cfg => cfg.breachMonitor?.localDatasetDir ?? '',
+        label: 'Local breach dataset directory',
+        help: 'Directory of breach dump files scanned offline by the localdataset source.',
+    },
+    {
         key: 'reconMonitor.enabled',
         type: 'boolean',
         env: 'RECON_MONITOR_ENABLED',

@@ -9,6 +9,11 @@ It is off by default. Set `BREACH_MONITOR_ENABLED=true` (or switch it on in the 
 The Breach Monitor **does not** log into forums for you, drive a stealth browser, rotate accounts to survive bans, or crawl marketplaces behind a pool of proxies. That is automated circumvention of other platforms' access controls and bot detection, and Atalaia does not build it — the account ownership, the pacing or the browser library do not change what it is. Exposure is found two legitimate ways instead, and both fit the same registry the feeds use:
 
 - **Manual import** — you navigate in your own browser, to a thread or a paste you already have access to, and submit that page's text. Atalaia matches it. Your hands do the access; there is no crawler.
+- **Free & open sources** (no corporate licence required):
+  - **HIBP Pwned Passwords** (`pwnedpasswords`, on by default, no key) — checks `HASH` assets (SHA-1 and NTLM) against Troy Hunt's k-anonymity range API (`Add-Padding: true`); only the 5-char prefix leaves the host.
+  - **Have I Been Pwned** (`hibp`, off by default) — queries HIBP v3 breached-account and domain-search APIs with an individual API key (`HIBP_API_KEY`); reports breach mentions (`MEDIUM`), never passwords.
+  - **Local dataset** (`localdataset`, off by default) — streams breach dump files you already hold lawfully in `BREACH_LOCAL_DATASET_DIR` (walked recursively) line by line, offline, with no network or third party.
+  - **Public breach disclosures** (`disclosurefeed`, off by default) — placeholder for a free public disclosure feed; registered but not yet implemented, so it is listed with a clear reason and never collected.
 - **Licensed vendor APIs** — SpyCloud, Recorded Future, Flashpoint and Intel 471 run the restricted collection under their own compliance. Atalaia only queries their APIs for your assets.
 
 ## Monitored assets
@@ -91,6 +96,6 @@ A source is one file plus one registry line — the feed registry's pattern.
 1. Write `src/infrastructure/breach/sources/<name>.js` exporting:
    - `unconfiguredReason()` → a string when it cannot run (e.g. no key), or `null` when it is ready;
    - `fetch(assets)` → a `Promise` of content items `{ text, ref, recordCount }`, where `text` is a line the matcher reads (`email:password` for a credential). `queryableAssets`, `requestJson`, `recordToItem` and `pickSecret` in `sources/vendorClient.js` do the shared HTTP and mapping; a vendor with no key returns `[]` and never crashes the cycle.
-2. Add one entry to `REGISTRY` in `src/infrastructure/breach/breachSourceRegistry.js`: `{ name, label, kind: 'vendor', tier: 'premium', load: () => import('./sources/<name>.js'), defaultEnabled: false }`.
+2. Add one entry to `REGISTRY` in `src/infrastructure/breach/breachSourceRegistry.js`: `{ name, label, kind: 'open' | 'vendor', tier: 'standard' | 'premium', load: () => import('./sources/<name>.js'), defaultEnabled: false }`.
 
 That is all: it appears in `/sources`, takes a key through `/sources/<name>/config`, and the collection job queries it. The matcher, the severity classifier, the incident folding and the alerts are already shared, so a connector never re-implements any of them.
