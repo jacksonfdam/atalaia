@@ -78,6 +78,15 @@ describe('dorkFindingStore', () => {
         expect(await store.revealEvidence(finding.id)).toBe('DB_PASSWORD=hunter2');
     });
 
+    test('the hint never leaks the tail of a short credential snippet', async () => {
+        const assetId = await seedAsset();
+        const templateId = await seedTemplate();
+        const { finding } = await store.upsertFinding(proto(assetId, templateId, { snippet: 'root:toor' }));
+        // A short secret's last 4 chars ARE the secret; the hint must not reveal them.
+        expect(finding.evidenceHint).not.toContain('toor');
+        expect(finding.evidenceHint).not.toContain('oor');
+    });
+
     test('a re-sighting upserts: inserted=false, observed_at bumped, first_observed_at kept', async () => {
         const assetId = await seedAsset();
         const templateId = await seedTemplate();

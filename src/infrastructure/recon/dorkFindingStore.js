@@ -1,5 +1,5 @@
 import { query, queryAll, queryOne } from '../db/pool.js';
-import { encrypt, decrypt, maskSecret, canEncrypt } from '../crypto.js';
+import { encrypt, decrypt, canEncrypt } from '../crypto.js';
 import { Status } from '../../domain/enums/Status.js';
 import DorkFinding from '../../domain/entities/DorkFinding.js';
 import logger from '../logger.js';
@@ -17,6 +17,18 @@ import logger from '../logger.js';
  * not reopen. `inserted` tells the caller whether this was a genuinely new
  * exposure (worth an alert) or a repeat.
  */
+
+/**
+ * A content-free hint for a result snippet. Unlike maskSecret (last-4, safe for a
+ * long API key), a dork snippet's tail is often the secret value itself
+ * (`KEY=value`, `user:pass`), so revealing any of it would leak a short
+ * credential. The hint carries only the length, enough for an operator to tell
+ * two findings apart without exposing a single character of the match.
+ * @param {string} snippet
+ */
+function redactSnippet(snippet) {
+    return `•••• (${String(snippet).length} chars)`;
+}
 
 function toEntity(row) {
     if (!row) return null;
@@ -51,7 +63,7 @@ export async function upsertFinding(input) {
     let cipher = null;
     let hint = null;
     if (input.snippet) {
-        hint = maskSecret(input.snippet);
+        hint = redactSnippet(input.snippet);
         if (canEncrypt()) {
             cipher = encrypt(input.snippet);
         } else {
