@@ -12,6 +12,7 @@ The Breach Monitor **does not** log into forums for you, drive a stealth browser
 - **Free & open sources** (no corporate licence required):
   - **HIBP Pwned Passwords** (`pwnedpasswords`, on by default, no key) — checks `HASH` assets (SHA-1 and NTLM) against Troy Hunt's k-anonymity range API (`Add-Padding: true`); only the 5-char prefix leaves the host.
   - **Have I Been Pwned** (`hibp`, off by default) — queries HIBP v3 breached-account and domain-search APIs with an individual API key (`HIBP_API_KEY`); reports breach mentions (`MEDIUM`), never passwords.
+  - **Local dataset** (`localdataset`, off by default) — streams breach dump files you already hold lawfully in `BREACH_LOCAL_DATASET_DIR` (walked recursively) line by line, offline, with no network or third party.
 - **Licensed vendor APIs** — SpyCloud, Recorded Future, Flashpoint and Intel 471 run the restricted collection under their own compliance. Atalaia only queries their APIs for your assets.
 
 ## Monitored assets
