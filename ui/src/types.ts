@@ -877,6 +877,12 @@ export interface BreachSource {
   hasKey: boolean;
   keyHint: string | null;
   envLocked: boolean;
+  /** Browser (forum) sources: operator credentials, recipe and session. */
+  isBrowser?: boolean;
+  hasCredentials?: boolean;
+  credsEnvLocked?: boolean;
+  hasRecipe?: boolean;
+  hasSession?: boolean;
   updatedAt: string | null;
   updatedBy: string | null;
   /** Present on the overview payload only. */

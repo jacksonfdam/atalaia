@@ -144,12 +144,12 @@ describe('Breach Monitor API', () => {
         expect(res.body.locked).toBe(true);
     });
 
-    test('lists sources with the manual source, the four open sources, and the four vendors', async () => {
+    test('lists sources with the manual source, the four open sources, the four vendors, and the four browser forums', async () => {
         const res = await request(app).get(`${BASE}/sources`).set(KEY);
         expect(res.status).toBe(200);
         const names = res.body.sources.map(s => s.name);
         expect(names.sort()).toEqual(
-            ['manual', 'pwnedpasswords', 'hibp', 'localdataset', 'disclosurefeed', 'spycloud', 'recordedfuture', 'flashpoint', 'intel471'].sort()
+            ['manual', 'pwnedpasswords', 'hibp', 'localdataset', 'disclosurefeed', 'spycloud', 'recordedfuture', 'flashpoint', 'intel471', 'darkforums', 'breachforums', 'xss', 'exploit', 'playwright'].sort()
         );
     });
 

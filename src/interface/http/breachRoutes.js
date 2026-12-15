@@ -13,7 +13,16 @@ import {
     setSourceEnabled,
     resetSource,
 } from '../../infrastructure/breach/breachSourceRegistry.js';
-import { saveSourceConfig, isEnvLocked } from '../../infrastructure/breach/breachSourceConfig.js';
+import {
+    saveSourceConfig,
+    isEnvLocked,
+    saveBrowserCredentials,
+    saveBrowserRecipe,
+    saveStorageState,
+    isCredsEnvLocked,
+    envCredsFor,
+} from '../../infrastructure/breach/breachSourceConfig.js';
+import { isCompleteRecipe } from '../../infrastructure/breach/sources/forumRecipes.js';
 import { listFindings, findingCountsBySource } from '../../infrastructure/breach/breachFindingStore.js';
 import { listIncidents, getIncident, incidentCounts } from '../../infrastructure/breach/incidentStore.js';
 import { importBreachContent } from '../../application/importBreachContent.js';
@@ -205,6 +214,84 @@ export function createBreachRoutes() {
         const { apiKey, baseUrl } = req.body ?? {};
         try {
             const status = await saveSourceConfig(name, { apiKey, baseUrl }, req.get('X-Actor') || 'api');
+            res.json(status);
+        } catch (error) {
+            res.status(400).json({ error: error.message });
+        }
+    });
+
+    // --- Browser (forum) source: credentials, recipe, session ---------------
+    // The operator's own forum credentials, written write-only (masked back),
+    // refused with 409 when the environment pins them. The generic entry also
+    // takes a login/search recipe; any browser source may carry a session-state
+    // escape hatch for a forum behind a bot wall.
+    const requireBrowserSource = async (req, res) => {
+        const name = req.params.name.toLowerCase();
+        const source = await getSource(name);
+        if (!source) {
+            res.status(404).json({ error: `Unknown breach source: ${name}` });
+            return null;
+        }
+        if (source.kind !== 'browser') {
+            res.status(400).json({ error: `${name} is not a browser (forum) source` });
+            return null;
+        }
+        return name;
+    };
+
+    router.put('/sources/:name/credentials', async (req, res) => {
+        const name = await requireBrowserSource(req, res);
+        if (!name) return;
+
+        if (isCredsEnvLocked(name)) {
+            const { userVar, passVar } = envCredsFor(name);
+            return res.status(409).json({
+                error: 'These credentials are pinned by environment variables',
+                locked: true,
+                hint: `Unset ${userVar}/${passVar} to manage them here.`,
+            });
+        }
+
+        const { username, password } = req.body ?? {};
+        try {
+            const status = await saveBrowserCredentials(name, { username, password }, req.get('X-Actor') || 'api');
+            res.json(status);
+        } catch (error) {
+            res.status(400).json({ error: error.message });
+        }
+    });
+
+    router.put('/sources/:name/recipe', async (req, res) => {
+        const name = await requireBrowserSource(req, res);
+        if (!name) return;
+
+        const { recipe } = req.body ?? {};
+        if (!isCompleteRecipe(recipe)) {
+            return res.status(400).json({ error: 'Incomplete recipe: every field is required and the search template needs {asset}' });
+        }
+        const status = await saveBrowserRecipe(name, recipe, req.get('X-Actor') || 'api');
+        res.json(status);
+    });
+
+    router.put('/sources/:name/session', async (req, res) => {
+        const name = await requireBrowserSource(req, res);
+        if (!name) return;
+
+        const { storageState } = req.body ?? {};
+        // A non-empty session must be parseable JSON, or every later collect run
+        // would throw on JSON.parse and leave a silently dead session. Validate
+        // here so the operator gets immediate feedback, like /recipe does.
+        if (storageState) {
+            try {
+                JSON.parse(storageState);
+            } catch {
+                return res.status(400).json({
+                    error: 'storageState must be valid JSON (an exported Playwright storageState)',
+                });
+            }
+        }
+        try {
+            const status = await saveStorageState(name, storageState, req.get('X-Actor') || 'api');
             res.json(status);
         } catch (error) {
             res.status(400).json({ error: error.message });
