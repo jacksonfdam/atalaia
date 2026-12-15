@@ -8,6 +8,7 @@ import { NavLink } from 'react-router-dom';
  */
 const TABS = [
   { to: '/recon', label: 'Overview', end: true },
+  { to: '/recon/builder', label: 'Builder' },
   { to: '/recon/catalog', label: 'Catalog' },
   { to: '/recon/providers', label: 'Providers' },
   { to: '/recon/findings', label: 'Findings' },

@@ -41,6 +41,7 @@ const BreachSources = page<AuthProps>(() => import('./pages/breach/BreachSources
 const BreachImport = page<AuthProps>(() => import('./pages/breach/BreachImport'), 'BreachImport');
 
 const ReconOverview = page<AuthProps>(() => import('./pages/recon/ReconOverview'), 'ReconOverview');
+const ReconBuilder = page<AuthProps>(() => import('./pages/recon/ReconBuilder'), 'ReconBuilder');
 const ReconCatalog = page<AuthProps>(() => import('./pages/recon/ReconCatalog'), 'ReconCatalog');
 const ReconProviders = page<AuthProps>(() => import('./pages/recon/ReconProviders'), 'ReconProviders');
 const ReconFindings = page<AuthProps>(() => import('./pages/recon/ReconFindings'), 'ReconFindings');
@@ -202,6 +203,7 @@ function Shell({ onAuthLost, session }: { onAuthLost: () => void; session: Sessi
             {reconEnabled ? (
               <>
                 <Route path="/recon" element={<ReconOverview onAuthLost={onAuthLost} />} />
+                <Route path="/recon/builder" element={<ReconBuilder onAuthLost={onAuthLost} />} />
                 <Route path="/recon/catalog" element={<ReconCatalog onAuthLost={onAuthLost} />} />
                 <Route path="/recon/providers" element={<ReconProviders onAuthLost={onAuthLost} />} />
                 <Route path="/recon/findings" element={<ReconFindings onAuthLost={onAuthLost} />} />
