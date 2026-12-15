@@ -15,6 +15,14 @@ RUN corepack enable \
 FROM node:24-alpine
 WORKDIR /app
 
+# Chromium for the worker's Playwright forum collector (the browser breach
+# source). The API shares this image but never launches it. We use Alpine's
+# system Chromium — Playwright's own download is not Alpine-compatible — so the
+# install is skipped and the collector is pointed at the system binary.
+RUN apk add --no-cache chromium nss freetype harfbuzz ca-certificates ttf-freefont
+ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 \
+    PLAYWRIGHT_CHROMIUM_PATH=/usr/bin/chromium-browser
+
 COPY --from=builder /app/node_modules ./node_modules
 
 # The manifest ships too. It is what declares "type": "module" and the #app/*
