@@ -84,7 +84,7 @@ export function BreachIncidentDetail({ onAuthLost }: { onAuthLost: () => void })
 
           {incident ? (
             <>
-              <h2 style={{ margin: '0.2rem 0 0.6rem', fontSize: '1rem' }}>{incident.title}</h2>
+              <h3 style={{ margin: '0.2rem 0 0.6rem', fontSize: '1rem' }}>{incident.title}</h3>
 
               <div className="row" style={{ gap: '0.6rem', marginBottom: '0.6rem' }}>
                 <SeverityBadge severity={incident.severity} />

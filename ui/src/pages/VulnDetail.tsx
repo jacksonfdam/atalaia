@@ -90,7 +90,18 @@ export function VulnDetail({ onAuthLost }: { onAuthLost: () => void }) {
             <Link to="/vulnerabilities">← Back to list</Link>
           </div>
 
-          <h1 style={{ marginBottom: '0.5rem' }}>{vuln.title ?? vuln.cve_id}</h1>
+          {/* Sits under the panel's <h2> titlebar, so it is an <h3>; the inline
+              type keeps the prominent size the detail title had as an <h1>. */}
+          <h3
+            style={{
+              marginBottom: '0.5rem',
+              fontSize: 'clamp(1.3rem, 2.2vw, 2rem)',
+              fontWeight: 900,
+              lineHeight: 0.95,
+            }}
+          >
+            {vuln.title ?? vuln.cve_id}
+          </h3>
 
           {message ? <Notice kind="ok">{message}</Notice> : null}
 
