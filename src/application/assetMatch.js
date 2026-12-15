@@ -96,6 +96,13 @@ function exactMatcher(asset) {
             const domain = value.replace(/^\*?@/, '');
             return new RegExp(`([a-z0-9._%+-]+@${escapeRegExp(domain)})(?![a-z0-9._%+-])`, 'i');
         }
+        case AssetKind.IP_ADDRESS: {
+            // Exact address, never a prefix: 192.168.1.1 must not match
+            // 192.168.1.10, and ::1 must not match ::10. IPv6 carries colons,
+            // so its boundary admits hex and colon; IPv4's admits digits and dot.
+            const boundary = value.includes(':') ? '0-9a-f:' : '0-9.';
+            return new RegExp(`(?:^|[^${boundary}])(${escapeRegExp(value)})(?![${boundary}])`, 'i');
+        }
         case AssetKind.HASH:
             return new RegExp(`(?:^|[^0-9a-f])(${escapeRegExp(value)})(?![0-9a-f])`, 'i');
         case AssetKind.USERNAME:
