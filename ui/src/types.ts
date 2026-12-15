@@ -801,7 +801,7 @@ export interface DependencyReport {
 
 // --- Breach Monitor --------------------------------------------------------
 
-export type AssetKind = 'DOMAIN' | 'EMAIL' | 'EMAIL_PATTERN' | 'USERNAME' | 'KEYWORD' | 'HASH';
+export type AssetKind = 'DOMAIN' | 'EMAIL' | 'EMAIL_PATTERN' | 'IP_ADDRESS' | 'USERNAME' | 'KEYWORD' | 'HASH';
 
 export interface MonitoredAsset {
   id: number;
