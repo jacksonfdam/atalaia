@@ -20,7 +20,7 @@ import { describeSource } from './breachSourceConfig.js';
  * @typedef {object} BreachSourceDescriptor
  * @property {string} name
  * @property {string} label
- * @property {'manual'|'open'|'vendor'} kind
+ * @property {'manual'|'open'|'vendor'|'browser'} kind
  * @property {'premium'|'standard'} tier
  * @property {() => Promise<object>} load
  * @property {boolean} defaultEnabled
@@ -110,6 +110,42 @@ const REGISTRY = [
         defaultEnabled: false,
         disabledReason: 'Licensed vendor. Set an Intel 471 API key to enable.',
     },
+    {
+        name: 'breachforums',
+        label: 'BreachForums',
+        kind: 'browser',
+        tier: 'standard',
+        load: () => import('./sources/breachforums.js'),
+        defaultEnabled: false,
+        disabledReason: 'Operator-authorized Playwright login. Set your forum credentials to enable.',
+    },
+    {
+        name: 'xss',
+        label: 'XSS.is',
+        kind: 'browser',
+        tier: 'standard',
+        load: () => import('./sources/xss.js'),
+        defaultEnabled: false,
+        disabledReason: 'Operator-authorized Playwright login. Set your forum credentials to enable.',
+    },
+    {
+        name: 'exploit',
+        label: 'Exploit.in',
+        kind: 'browser',
+        tier: 'standard',
+        load: () => import('./sources/exploit.js'),
+        defaultEnabled: false,
+        disabledReason: 'Operator-authorized Playwright login. Set your forum credentials to enable.',
+    },
+    {
+        name: 'playwright',
+        label: 'Custom forum (Playwright)',
+        kind: 'browser',
+        tier: 'standard',
+        load: () => import('./sources/playwrightForum.js'),
+        defaultEnabled: false,
+        disabledReason: 'Operator-authorized Playwright login. Set credentials and a login/search recipe to enable.',
+    },
 ];
 
 /**
@@ -160,7 +196,7 @@ export async function enabledSources() {
  */
 export async function collectableSources() {
     const sources = (await enabledSources()).filter(
-        source => source.kind === 'vendor' || source.kind === 'open'
+        source => source.kind === 'vendor' || source.kind === 'open' || source.kind === 'browser'
     );
     const ready = [];
     for (const source of sources) {
@@ -192,6 +228,12 @@ export async function describeSourceStatus(source) {
         hasKey: config.hasKey,
         keyHint: config.hint,
         envLocked: config.envLocked,
+        // Browser (forum) sources authenticate with operator credentials, not a key.
+        isBrowser: source.kind === 'browser',
+        hasCredentials: config.hasCredentials ?? false,
+        credsEnvLocked: config.credsEnvLocked ?? false,
+        hasRecipe: config.hasRecipe ?? false,
+        hasSession: config.hasSession ?? false,
         updatedAt: source.updatedAt,
         updatedBy: source.updatedBy,
     };
