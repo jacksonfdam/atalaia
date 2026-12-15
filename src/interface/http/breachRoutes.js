@@ -278,6 +278,18 @@ export function createBreachRoutes() {
         if (!name) return;
 
         const { storageState } = req.body ?? {};
+        // A non-empty session must be parseable JSON, or every later collect run
+        // would throw on JSON.parse and leave a silently dead session. Validate
+        // here so the operator gets immediate feedback, like /recipe does.
+        if (storageState) {
+            try {
+                JSON.parse(storageState);
+            } catch {
+                return res.status(400).json({
+                    error: 'storageState must be valid JSON (an exported Playwright storageState)',
+                });
+            }
+        }
         try {
             const status = await saveStorageState(name, storageState, req.get('X-Actor') || 'api');
             res.json(status);

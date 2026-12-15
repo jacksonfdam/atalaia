@@ -116,4 +116,19 @@ describe('breach browser-source routes', () => {
         expect(good.status).toBe(200);
         expect((await sourceStatus('playwright')).hasRecipe).toBe(true);
     });
+
+    test('session upload rejects unparseable JSON before storing a dead session', async () => {
+        const bad = await request(app)
+            .put(`${BASE}/sources/breachforums/session`)
+            .set(KEY)
+            .send({ storageState: 'not-json{' });
+        expect(bad.status).toBe(400);
+
+        const good = await request(app)
+            .put(`${BASE}/sources/breachforums/session`)
+            .set(KEY)
+            .send({ storageState: '{"cookies":[],"origins":[]}' });
+        expect(good.status).toBe(200);
+        expect((await sourceStatus('breachforums')).hasSession).toBe(true);
+    });
 });
