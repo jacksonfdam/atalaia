@@ -78,6 +78,18 @@ function titleFor(pathname: string): string {
   return parts.filter(Boolean).join(' · ');
 }
 
+/**
+ * The current section's name, used for the page's single `<h1>`. Each page is
+ * built from panels (each an `<h2>`), so without this the outline would have no
+ * top level. It is visually hidden because the active nav item already names
+ * the section on screen.
+ */
+function sectionLabel(pathname: string): string {
+  const [section] = pathname.split('/').filter(Boolean);
+  const entry = NAV.find(item => (item.to === '/' ? !section : item.to === `/${section}`));
+  return entry?.label ?? APP_TITLE;
+}
+
 function Shell({ onAuthLost, session }: { onAuthLost: () => void; session: SessionInfo }) {
   const { pathname } = useLocation();
   useEffect(() => {
@@ -174,6 +186,7 @@ function Shell({ onAuthLost, session }: { onAuthLost: () => void; session: Sessi
       </aside>
 
       <main className="main" id="main" tabIndex={-1}>
+        <h1 className="visually-hidden">{sectionLabel(pathname)}</h1>
         <Suspense fallback={<Loading what="page" />}>
           <Routes>
             <Route path="/" element={<Overview onAuthLost={onAuthLost} />} />
