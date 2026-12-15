@@ -15,6 +15,7 @@ The Breach Monitor **does not** log into forums for you, drive a stealth browser
   - **Local dataset** (`localdataset`, off by default) — streams breach dump files you already hold lawfully in `BREACH_LOCAL_DATASET_DIR` (walked recursively) line by line, offline, with no network or third party.
   - **Public breach disclosures** (`disclosurefeed`, off by default) — placeholder for a free public disclosure feed; registered but not yet implemented, so it is listed with a clear reason and never collected.
 - **Licensed vendor APIs** — SpyCloud, Recorded Future, Flashpoint and Intel 471 run the restricted collection under their own compliance. Atalaia only queries their APIs for your assets.
+- **Forum collectors** (`breachforums`, `xss`, `exploit`, and a generic `playwright`, all off by default) — an operator-authorized, credentialed Playwright login into a forum **you have your own account on**. The opt-in, automated extension of manual import. See [Forum collector (Playwright)](#forum-collector-playwright).
 
 ## Monitored assets
 
@@ -67,6 +68,31 @@ curl -X POST -H "X-API-Key: $API_KEY" http://localhost:3000/api/v1/breach-monito
 curl       -H "X-API-Key: $API_KEY" http://localhost:3000/api/v1/breach-monitor/scan   # progress
 ```
 
+## Forum collector (Playwright)
+
+The forum sources (`breachforums`, `xss`, `exploit`, and a generic `playwright`) are the opt-in, automated extension of manual import: instead of pasting pages by hand, a worker-side Playwright session logs into a forum **you already have your own account on**, searches your monitored assets, and feeds the result pages into the same matcher. Everything else — matching, incident folding, severity, alerts — is unchanged.
+
+**You are the operator, and the responsibility is yours.** Atalaia supplies no forum access: you provide your own account, and you accept each forum's terms of service and the legal footing of accessing and scraping it in your jurisdiction. Every forum source is **off by default** and inert until you store credentials. Collection is polite and bounded — one session, serial navigation, at most `BREACH_BROWSER_MAX_PAGES` assets a run. There is no CAPTCHA solving and no anti-bot evasion: a login that does not authenticate fails cleanly, and a stale selector yields zero items rather than a crash.
+
+- **Auth.** Store your forum username and password (encrypted at rest, masked hint only, never returned). Environment variables `<NAME>_FORUM_USER` / `<NAME>_FORUM_PASSWORD` (e.g. `BREACHFORUMS_FORUM_USER`) pin them and make the console fields read-only — a write then answers `409`.
+- **Recipe.** The three named forums carry a best-effort login/search recipe in code (selectors against third-party markup that moves, so expect maintenance). The generic `playwright` entry takes an operator-supplied recipe: `loginUrl`, `usernameSelector`, `passwordSelector`, `submitSelector`, `loggedInSelector`, `searchUrlTemplate` (must contain `{asset}`) and `resultSelector`.
+- **Session escape hatch.** A forum behind Cloudflare/CAPTCHA can't be auto-logged-in. Export a Playwright `storageState` after signing in by hand and store it (`PUT …/session`): the collector replays that session and skips the password login, until it expires — Atalaia never tries to defeat the wall.
+- **Infrastructure.** Playwright and a Chromium build live in the **worker** image; the API never launches a browser. In the container Chromium is the system package, pointed at by `PLAYWRIGHT_CHROMIUM_PATH`.
+
+```bash
+# store forum credentials (write-only; 409 if pinned by env)
+curl -X PUT -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
+  -d '{"username":"your-account","password":"your-password"}' \
+  http://localhost:3000/api/v1/breach-monitor/sources/breachforums/credentials
+
+# the generic entry also needs a recipe
+curl -X PUT -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
+  -d '{"recipe":{"loginUrl":"https://forum/login","usernameSelector":"#u","passwordSelector":"#p","submitSelector":"#go","loggedInSelector":"#me","searchUrlTemplate":"https://forum/search?q={asset}","resultSelector":".result"}}' \
+  http://localhost:3000/api/v1/breach-monitor/sources/playwright/recipe
+```
+
+Once enabled and configured, a forum source is collected by the same `breach.collect` job as the vendors.
+
 ## Endpoints
 
 All under `/api/v1/breach-monitor`, all behind the API key and the feature flag.
@@ -79,6 +105,9 @@ All under `/api/v1/breach-monitor`, all behind the API key and the feature flag.
 | `GET` | `/sources` | every source with its status and key state |
 | `PATCH` | `/sources/:name` | enable / disable |
 | `PUT` | `/sources/:name/config` | store a vendor API key (409 if env-pinned) |
+| `PUT` | `/sources/:name/credentials` | store forum credentials for a browser source (409 if env-pinned) |
+| `PUT` | `/sources/:name/recipe` | store the login/search recipe for the generic Playwright entry |
+| `PUT` | `/sources/:name/session` | store a Playwright session-state escape hatch |
 | `POST` | `/import` | manual import of a page or dump |
 | `GET` | `/findings` | findings (masked evidence only) |
 | `GET` | `/incidents`, `/incidents/:id` | incidents |
@@ -87,7 +116,7 @@ All under `/api/v1/breach-monitor`, all behind the API key and the feature flag.
 
 ## Console
 
-The management console has a **Breach Monitor** section (shown only while the feature flag is on, the same gate the API applies). Its tabs cover the whole surface above: an overview dashboard (asset and incident counts, recent incidents, per-source coverage, collection state with a *Collect now* trigger), monitored-asset CRUD, an incident list and detail with the acknowledge/resolve actions, source enable/disable and vendor-key entry, and the manual-import form. Every call goes through the console's BFF so the API key never reaches the browser, and evidence stays masked throughout.
+The management console has a **Breach Monitor** section (shown only while the feature flag is on, the same gate the API applies). Its tabs cover the whole surface above: an overview dashboard (asset and incident counts, recent incidents, per-source coverage, collection state with a *Collect now* trigger), monitored-asset CRUD, an incident list and detail with the acknowledge/resolve actions, source enable/disable, vendor-key entry and forum-login credentials (with a recipe editor for the generic Playwright entry), and the manual-import form. Every call goes through the console's BFF so the API key never reaches the browser, and evidence stays masked throughout.
 
 ## Adding a connector
 
@@ -96,6 +125,6 @@ A source is one file plus one registry line — the feed registry's pattern.
 1. Write `src/infrastructure/breach/sources/<name>.js` exporting:
    - `unconfiguredReason()` → a string when it cannot run (e.g. no key), or `null` when it is ready;
    - `fetch(assets)` → a `Promise` of content items `{ text, ref, recordCount }`, where `text` is a line the matcher reads (`email:password` for a credential). `queryableAssets`, `requestJson`, `recordToItem` and `pickSecret` in `sources/vendorClient.js` do the shared HTTP and mapping; a vendor with no key returns `[]` and never crashes the cycle.
-2. Add one entry to `REGISTRY` in `src/infrastructure/breach/breachSourceRegistry.js`: `{ name, label, kind: 'open' | 'vendor', tier: 'standard' | 'premium', load: () => import('./sources/<name>.js'), defaultEnabled: false }`.
+2. Add one entry to `REGISTRY` in `src/infrastructure/breach/breachSourceRegistry.js`: `{ name, label, kind: 'open' | 'vendor' | 'browser', tier: 'standard' | 'premium', load: () => import('./sources/<name>.js'), defaultEnabled: false }`. A `browser` source authenticates with operator credentials over Playwright (see [Forum collector](#forum-collector-playwright)) rather than a key.
 
 That is all: it appears in `/sources`, takes a key through `/sources/<name>/config`, and the collection job queries it. The matcher, the severity classifier, the incident folding and the alerts are already shared, so a connector never re-implements any of them.
