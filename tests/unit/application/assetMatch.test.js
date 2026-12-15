@@ -39,6 +39,24 @@ describe('email and pattern', () => {
     });
 });
 
+describe('ip address', () => {
+    test('exact IPv4 matches', () => {
+        expect(evaluateAssetMatch({ kind: 'IP_ADDRESS', value: '192.168.1.1' }, 'login from 192.168.1.1 flagged').verdict).toBe('match');
+    });
+
+    test('IPv4 does not match a longer prefix', () => {
+        const asset = { kind: 'IP_ADDRESS', value: '192.168.1.1' };
+        expect(evaluateAssetMatch(asset, 'range 192.168.1.10 scanned').verdict).toBe('no_match');
+        expect(evaluateAssetMatch(asset, 'octet 10.192.168.1.1 noise').verdict).toBe('no_match');
+    });
+
+    test('exact IPv6 matches and ignores a longer prefix', () => {
+        const asset = { kind: 'IP_ADDRESS', value: '2001:db8::1' };
+        expect(evaluateAssetMatch(asset, 'host 2001:db8::1 seen').verdict).toBe('match');
+        expect(evaluateAssetMatch(asset, 'host 2001:db8::1a seen').verdict).toBe('no_match');
+    });
+});
+
 describe('hash and username', () => {
     test('hash matches case-insensitively, bounded', () => {
         const hash = '5f4dcc3b5aa765d61d8327deb882cf99';

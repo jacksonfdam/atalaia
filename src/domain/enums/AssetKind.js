@@ -5,6 +5,7 @@
  *   DOMAIN         — a domain the operator owns (matches it and its subdomains)
  *   EMAIL          — one exact address
  *   EMAIL_PATTERN  — every address at a domain, written "*@company.com"
+ *   IP_ADDRESS     — an IPv4 or IPv6 address (matched exactly, not as a prefix)
  *   USERNAME       — a handle used on forums / services
  *   KEYWORD        — a free-text term (project name, internal codename)
  *   HASH           — a password hash to spot in a credential dump
@@ -13,6 +14,7 @@ export const AssetKind = Object.freeze({
   DOMAIN: 'DOMAIN',
   EMAIL: 'EMAIL',
   EMAIL_PATTERN: 'EMAIL_PATTERN',
+  IP_ADDRESS: 'IP_ADDRESS',
   USERNAME: 'USERNAME',
   KEYWORD: 'KEYWORD',
   HASH: 'HASH',
