@@ -43,6 +43,45 @@ export function extractCveId(...texts) {
     return null;
 }
 
+/** A CVSS score spelled out in prose: "a CVSS rating of 5.4". */
+const CVSS_IN_TEXT = /CVSS[^\d]{0,40}(\d{1,2}(?:\.\d)?)/i;
+
+/**
+ * Severity word in the headline.
+ *
+ * The title only, and on word boundaries: advisory bodies are full of prose
+ * like "a low-privileged attacker", which has nothing to do with how bad the
+ * vulnerability is.
+ */
+const SEVERITY_WORDS = [
+    [/\b(critical|critique)\b/i, 'Critical'],
+    [/\b(high|élevée?)\b/i, 'High'],
+    [/\b(medium|moderate|moyenne?)\b/i, 'Medium'],
+    [/\b(low|faible)\b/i, 'Low'],
+];
+
+/**
+ * Severity for an advisory from its prose, preferring a spelled-out CVSS score
+ * over a severity word in the title; `Unknown` when neither is present.
+ *
+ * Shared by every RSS-style source (ZDI, CERT-FR, Reddit) so they all read
+ * severity the same way.
+ *
+ * @param {string|null|undefined} title
+ * @param {string|null|undefined} body
+ * @returns {{ severity: string, score: number|null }}
+ */
+export function severityFromText(title, body) {
+    const scored = String(body ?? '').match(CVSS_IN_TEXT);
+    if (scored) return { severity: cvssToSeverity(scored[1]), score: Number(scored[1]) };
+
+    for (const [pattern, severity] of SEVERITY_WORDS) {
+        if (pattern.test(String(title ?? ''))) return { severity, score: null };
+    }
+
+    return { severity: 'Unknown', score: null };
+}
+
 /**
  * Execute a fetch function with retry logic.
  * @param {string} feedName - Name for logging

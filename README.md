@@ -7,7 +7,7 @@
 
 **Atalaia tells you whether a CVE actually reaches you.**
 
-For maintainers with more repositories than attention. It watches fifteen public vulnerability feeds, filters them against the technologies you ship, works out which of your repositories each finding lands in and through which manifest file, and tells the person who owns it — in Slack, Teams, Discord, Telegram or email.
+For maintainers with more repositories than attention. It watches sixteen public vulnerability feeds, filters them against the technologies you ship, works out which of your repositories each finding lands in and through which manifest file, and tells the person who owns it — in Slack, Teams, Discord, Telegram or email.
 
 It reads. It never opens a pull request, never edits a manifest, never gates a build, and never phones home.
 

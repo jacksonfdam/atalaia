@@ -1,7 +1,7 @@
 import Parser from 'rss-parser';
 import Vulnerability from '../../domain/entities/Vulnerability.js';
 import logger from '../logger.js';
-import { FEED_TIMEOUT_MS, USER_AGENT, cvssToSeverity, extractCveId, withRetry } from './feedUtils.js';
+import { FEED_TIMEOUT_MS, USER_AGENT, extractCveId, severityFromText, withRetry } from './feedUtils.js';
 
 /**
  * Advisory sources that publish plain RSS.
@@ -16,34 +16,6 @@ const parser = new Parser({
     timeout: FEED_TIMEOUT_MS,
     headers: { 'User-Agent': USER_AGENT },
 });
-
-/** ZDI states the score in prose: "The ZDI has assigned a CVSS rating of 5.4." */
-const CVSS_IN_TEXT = /CVSS[^\d]{0,40}(\d{1,2}(?:\.\d)?)/i;
-
-/**
- * Severity word in the headline.
- *
- * The title only, and on word boundaries: advisory bodies are full of prose
- * like "a low-privileged attacker", which has nothing to do with how bad the
- * vulnerability is.
- */
-const SEVERITY_WORDS = [
-    [/\b(critical|critique)\b/i, 'Critical'],
-    [/\b(high|élevée?)\b/i, 'High'],
-    [/\b(medium|moderate|moyenne?)\b/i, 'Medium'],
-    [/\b(low|faible)\b/i, 'Low'],
-];
-
-function severityFor(title, body) {
-    const scored = String(body ?? '').match(CVSS_IN_TEXT);
-    if (scored) return { severity: cvssToSeverity(scored[1]), score: Number(scored[1]) };
-
-    for (const [pattern, severity] of SEVERITY_WORDS) {
-        if (pattern.test(String(title ?? ''))) return { severity, score: null };
-    }
-
-    return { severity: 'Unknown', score: null };
-}
 
 /**
  * @param {{ name: string, url: string, label: string }} descriptor
@@ -69,7 +41,7 @@ export function createRssAdvisoryFeed({ name, url, label }) {
                 const cveId = extractCveId(item.title, body);
                 if (!cveId) continue;
 
-                const { severity, score } = severityFor(item.title, body);
+                const { severity, score } = severityFromText(item.title, body);
 
                 vulns.push(
                     new Vulnerability({
