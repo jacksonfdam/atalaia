@@ -57,15 +57,40 @@ Active mode needs at least one **search provider** with a key. All three ship of
 | Bing | `medium` | runs most operators |
 | Google CSE | `low` | cheap but drops many operators — findings are `unverified` |
 
-Fidelity decides a finding's **verdict**, not its severity. A high-fidelity provider ran the dork faithfully, so an on-domain hit is a confirmed `match`; a low-fidelity provider ran it degraded, so the hit is surfaced as `unverified` with a reason and never counted as confirmed. Store a key over the API (write-only — only a masked hint is ever returned):
+Fidelity decides a finding's **verdict**, not its severity. A high-fidelity provider ran the dork faithfully, so an on-domain hit is a confirmed `match`; a low-fidelity provider ran it degraded, so the hit is surfaced as `unverified` with a reason and never counted as confirmed. A key is write-only over the API — only a masked hint is ever returned.
+
+A key pinned by an environment variable (`SERPAPI_API_KEY`, `BING_API_KEY`, `GOOGLECSE_API_KEY`) makes the console field read-only and a write returns `409`, the same guard the rest of Atalaia uses. Google CSE needs its search-engine id (`cx`) alongside the key; it is carried in the provider's base-URL field.
+
+### Where to get a provider key
+
+You only need one provider for active mode; SerpAPI is the simplest high-fidelity choice.
+
+**SerpAPI** (`serpapi`, high fidelity)
+1. Sign up at <https://serpapi.com/users/sign_up>.
+2. Open the dashboard at <https://serpapi.com/manage-api-key> and copy **Your Private API Key**.
+3. Store it as the provider's `apiKey`. The free plan allows 100 searches/month; paid plans lift the quota.
+
+**Google Custom Search** (`googlecse`, low fidelity — needs two values: an API key *and* a `cx`)
+1. In the [Google Cloud console](https://console.cloud.google.com/), pick or create a project and enable the **Custom Search API** (<https://console.cloud.google.com/apis/library/customsearch.googleapis.com>).
+2. Under **APIs & Services → Credentials**, create an **API key** — that is the `apiKey`.
+3. Create a search engine at the [Programmable Search Engine control panel](https://programmablesearchengine.google.com/controlpanel/create), turn on **Search the entire web**, and copy its **Search engine ID** — that is the `cx`.
+4. Store the `apiKey`, and put the `cx` in the provider's **base-URL** field (over the API, send `cx` as `baseUrl`). Free tier is 100 queries/day, then metered.
+
+**Bing Web Search** (`bing`, medium fidelity) — **retired.** Microsoft decommissioned the Bing Search APIs (Web and Custom Search v7) on **2025-08-11**, and new keys can no longer be created; the connector stays for anyone who still holds a pre-retirement Azure *Bing Search v7* resource key, or who points `baseUrl` at a drop-in gateway that exposes the `/v7.0/search` shape. For a fresh setup, use SerpAPI or Google CSE instead.
+
+Store a provider key with a `PUT` (the Google CSE `cx` rides in `baseUrl`):
 
 ```bash
+# SerpAPI
 curl -X PUT -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
   -d '{"apiKey":"<serpapi-key>"}' \
   http://localhost:3000/api/v1/recon-monitor/providers/serpapi
-```
 
-A key pinned by an environment variable (`SERPAPI_API_KEY`, `BING_API_KEY`, `GOOGLECSE_API_KEY`) makes the console field read-only and a write returns `409`, the same guard the rest of Atalaia uses. Google CSE needs its search-engine id (`cx`) alongside the key; it is carried in the provider's base-URL field.
+# Google CSE — key plus cx
+curl -X PUT -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
+  -d '{"apiKey":"<google-api-key>","baseUrl":"<cx>"}' \
+  http://localhost:3000/api/v1/recon-monitor/providers/googlecse
+```
 
 Run a scan — detached, like every long job:
 
