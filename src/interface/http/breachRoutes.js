@@ -15,6 +15,7 @@ import {
 } from '../../infrastructure/breach/breachSourceRegistry.js';
 import {
     saveSourceConfig,
+    saveSourceSettings,
     isEnvLocked,
     saveBrowserCredentials,
     saveBrowserRecipe,
@@ -218,6 +219,27 @@ export function createBreachRoutes() {
         } catch (error) {
             res.status(400).json({ error: error.message });
         }
+    });
+
+    // Non-secret per-source settings: the Reddit source's subreddit list. One
+    // entry per bare subreddit (`netsec`, `r/netsec`), a combined listing, a
+    // saved search, or a full RSS URL. Stored in config_json; no key.
+    router.put('/sources/:name/settings', async (req, res) => {
+        const name = req.params.name.toLowerCase();
+        const source = await getSource(name);
+        if (!source) return res.status(404).json({ error: `Unknown breach source: ${name}` });
+
+        const raw = req.body?.subreddits;
+        if (!Array.isArray(raw)) {
+            return res.status(400).json({ error: 'subreddits must be an array' });
+        }
+        const subreddits = raw.map(entry => String(entry ?? '').trim()).filter(Boolean);
+        if (subreddits.length === 0) {
+            return res.status(400).json({ error: 'Provide at least one subreddit' });
+        }
+
+        const status = await saveSourceSettings(name, { subreddits }, req.get('X-Actor') || 'api');
+        res.json(status);
     });
 
     // --- Browser (forum) source: credentials, recipe, session ---------------
