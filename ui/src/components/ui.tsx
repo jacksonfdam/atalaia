@@ -23,7 +23,7 @@ export function Window({
   return (
     <section className="window" style={{ ['--accent' as string]: accent }}>
       <div className="titlebar">
-        <span className="grow">{title}</span>
+        <h2 className="grow">{title}</h2>
         {note ? <span className="titlebar-note">{note}</span> : null}
         {actions}
       </div>

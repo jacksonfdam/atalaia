@@ -66,6 +66,20 @@ body {
   outline: none;
 }
 
+/* Keeps content in the accessibility tree without rendering it — used for the
+   per-page <h1> that names the current section for screen readers. */
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
 .sidebar {
   position: sticky;
   top: clamp(0.75rem, 1.6vw, 1.5rem);
@@ -205,8 +219,15 @@ body {
   line-height: 1;
 }
 
+/* The title is an <h2> so each panel is a real heading in the page outline.
+   Reset the heading's own font/margin so it inherits the titlebar's type. */
 .window > .titlebar .grow {
   flex: 1;
+  margin: 0;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  color: inherit;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

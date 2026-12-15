@@ -144,7 +144,7 @@ export function ReconCatalog({ onAuthLost }: { onAuthLost: () => void }) {
             ) : (
               checklist.groups.map(group => (
                 <div key={group.category}>
-                  <h4>{group.category}</h4>
+                  <h3>{group.category}</h3>
                   <ul className="plain-list">
                     {group.items.map(item => (
                       <li key={item.id}>
