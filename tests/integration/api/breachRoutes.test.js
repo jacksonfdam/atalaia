@@ -144,13 +144,38 @@ describe('Breach Monitor API', () => {
         expect(res.body.locked).toBe(true);
     });
 
-    test('lists sources with the manual source, the four open sources, the four vendors, and the four browser forums', async () => {
+    test('lists sources with the manual source, the open sources, the four vendors, and the four browser forums', async () => {
         const res = await request(app).get(`${BASE}/sources`).set(KEY);
         expect(res.status).toBe(200);
         const names = res.body.sources.map(s => s.name);
         expect(names.sort()).toEqual(
-            ['manual', 'pwnedpasswords', 'hibp', 'localdataset', 'disclosurefeed', 'spycloud', 'recordedfuture', 'flashpoint', 'intel471', 'darkforums', 'breachforums', 'xss', 'exploit', 'playwright'].sort()
+            ['manual', 'pwnedpasswords', 'hibp', 'reddit', 'localdataset', 'disclosurefeed', 'spycloud', 'recordedfuture', 'flashpoint', 'intel471', 'darkforums', 'breachforums', 'xss', 'exploit', 'playwright'].sort()
         );
+    });
+
+    test('the Reddit source persists a subreddit list and validates it', async () => {
+        const bad = await request(app).put(`${BASE}/sources/reddit/settings`).set(KEY).send({ subreddits: [] });
+        expect(bad.status).toBe(400);
+
+        const notArray = await request(app).put(`${BASE}/sources/reddit/settings`).set(KEY).send({ subreddits: 'netsec' });
+        expect(notArray.status).toBe(400);
+
+        const ok = await request(app)
+            .put(`${BASE}/sources/reddit/settings`)
+            .set(KEY)
+            .send({ subreddits: [' netsec ', '', 'r/cybersecurity'] });
+        expect(ok.status).toBe(200);
+        expect(ok.body.settings.subreddits).toEqual(['netsec', 'r/cybersecurity']);
+
+        const list = await request(app).get(`${BASE}/sources`).set(KEY);
+        const reddit = list.body.sources.find(s => s.name === 'reddit');
+        expect(reddit.subreddits).toEqual(['netsec', 'r/cybersecurity']);
+        expect(reddit.unconfiguredReason).toBeNull();
+    });
+
+    test('settings on an unknown source is a 404', async () => {
+        const res = await request(app).put(`${BASE}/sources/nope/settings`).set(KEY).send({ subreddits: ['netsec'] });
+        expect(res.status).toBe(404);
     });
 
     test('scan is detached: 202 then 409 while one is queued', async () => {

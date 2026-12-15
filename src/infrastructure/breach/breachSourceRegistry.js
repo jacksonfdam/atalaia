@@ -57,6 +57,15 @@ const REGISTRY = [
         disabledReason: 'Requires an individual HIBP API key to enable.',
     },
     {
+        name: 'reddit',
+        label: 'Reddit (breach chatter)',
+        kind: 'open',
+        tier: 'standard',
+        load: () => import('./sources/reddit.js'),
+        defaultEnabled: false,
+        disabledReason: 'Add at least one subreddit in the console to enable.',
+    },
+    {
         name: 'localdataset',
         label: 'Local dataset',
         kind: 'open',
@@ -243,6 +252,9 @@ export async function describeSourceStatus(source) {
         credsEnvLocked: config.credsEnvLocked ?? false,
         hasRecipe: config.hasRecipe ?? false,
         hasSession: config.hasSession ?? false,
+        // Open sources with a non-secret settings object (the Reddit source's
+        // subreddit list) surface it so the console can edit and show it back.
+        subreddits: Array.isArray(config.settings?.subreddits) ? config.settings.subreddits : [],
         updatedAt: source.updatedAt,
         updatedBy: source.updatedBy,
     };

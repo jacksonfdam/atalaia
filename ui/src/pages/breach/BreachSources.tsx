@@ -30,6 +30,7 @@ export function BreachSources({ onAuthLost }: { onAuthLost: () => void }) {
   const [passDraft, setPassDraft] = useState('');
   const [recipeDraft, setRecipeDraft] = useState('');
   const [sessionDraft, setSessionDraft] = useState('');
+  const [subsDraft, setSubsDraft] = useState('');
   const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
 
   async function run(name: string, action: () => Promise<string>) {
@@ -64,6 +65,7 @@ export function BreachSources({ onAuthLost }: { onAuthLost: () => void }) {
     setPassDraft('');
     setRecipeDraft('');
     setSessionDraft('');
+    setSubsDraft((source.subreddits ?? []).join('\n'));
   }
 
   async function saveKey(source: BreachSource, event: FormEvent) {
@@ -119,6 +121,19 @@ export function BreachSources({ onAuthLost }: { onAuthLost: () => void }) {
       }
       await api.put(`/breach-monitor/sources/${source.name}/recipe`, { recipe });
       return `${source.label} recipe saved`;
+    });
+  }
+
+  async function saveSubs(source: BreachSource) {
+    await run(source.name, async () => {
+      const subreddits = subsDraft
+        .split(/[\n,]/)
+        .map(s => s.trim())
+        .filter(Boolean);
+      if (subreddits.length === 0) throw new Error('Add at least one subreddit');
+      await api.put(`/breach-monitor/sources/${source.name}/settings`, { subreddits });
+      setExpanded(null);
+      return `${source.label} subreddits saved`;
     });
   }
 
@@ -268,6 +283,55 @@ export function BreachSources({ onAuthLost }: { onAuthLost: () => void }) {
                         Save key
                       </button>
                     </form>
+                  ) : null}
+
+                  {source.name === 'reddit' ? (
+                    <>
+                      <div className="row" style={{ marginTop: '0.3rem', gap: '0.6rem' }}>
+                        <span
+                          className="mono"
+                          style={{
+                            fontSize: '0.62rem',
+                            color: source.subreddits?.length ? 'var(--health-ok)' : undefined,
+                          }}
+                        >
+                          {source.subreddits?.length
+                            ? `${source.subreddits.length} subreddit${source.subreddits.length === 1 ? '' : 's'}`
+                            : 'no subreddits'}
+                        </span>
+                        <span className="spacer" />
+                        <button disabled={busy === source.name} onClick={() => openConfig(source)}>
+                          {expanded === source.name
+                            ? 'Cancel'
+                            : source.subreddits?.length
+                              ? 'Edit subreddits'
+                              : 'Add subreddits'}
+                        </button>
+                      </div>
+
+                      {expanded === source.name ? (
+                        <div style={{ marginTop: '0.4rem' }}>
+                          <label style={{ display: 'block' }}>
+                            Subreddits (one per line or comma-separated)
+                            <textarea
+                              value={subsDraft}
+                              onChange={e => setSubsDraft(e.target.value)}
+                              placeholder={'netsec\nr/cybersecurity\nhttps://www.reddit.com/r/a+b/new/.rss'}
+                              rows={4}
+                              style={{ width: '100%' }}
+                            />
+                          </label>
+                          <button
+                            className="primary"
+                            disabled={busy === source.name || !subsDraft.trim()}
+                            onClick={() => saveSubs(source)}
+                            style={{ marginTop: '0.3rem' }}
+                          >
+                            Save subreddits
+                          </button>
+                        </div>
+                      ) : null}
+                    </>
                   ) : null}
 
                   {source.isBrowser ? (

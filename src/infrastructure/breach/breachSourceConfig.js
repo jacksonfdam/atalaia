@@ -87,6 +87,10 @@ export async function describeSource(name) {
         credsEnvLocked,
         hasRecipe: Boolean(row?.config_json),
         hasSession: Boolean(row?.storage_state_cipher),
+        // Non-secret per-source settings (e.g. the Reddit source's subreddit
+        // list). Stored in config_json alongside the browser recipe; returned
+        // parsed (jsonb).
+        settings: row?.config_json ?? null,
         updatedAt: row?.updated_at ?? null,
         updatedBy: row?.updated_by ?? null,
     };
@@ -236,6 +240,33 @@ export async function saveBrowserRecipe(name, recipe, changedBy) {
 
 /** The stored recipe, or null. Returned parsed (jsonb). */
 export async function resolveBrowserRecipe(name) {
+    const row = await readRow(name);
+    return row?.config_json ?? null;
+}
+
+/**
+ * Store (or clear) an open source's non-secret settings object (e.g. the Reddit
+ * source's subreddit list). Shares the config_json column with the browser
+ * recipe — a given source uses one or the other, never both. Pass null to clear.
+ *
+ * @param {string} name @param {object|null} settings @param {string} [changedBy]
+ */
+export async function saveSourceSettings(name, settings, changedBy) {
+    await query(
+        `INSERT INTO breach_source_config (name, config_json, updated_at, updated_by)
+         VALUES (@name, @settings::jsonb, now(), @changedBy)
+         ON CONFLICT (name) DO UPDATE SET
+            config_json = excluded.config_json,
+            updated_at = excluded.updated_at,
+            updated_by = excluded.updated_by`,
+        { name, settings: settings == null ? null : JSON.stringify(settings), changedBy: changedBy ?? null }
+    );
+    logger.info({ source: name, changedBy }, 'Breach source settings saved');
+    return describeSource(name);
+}
+
+/** The stored settings object, or null. Returned parsed (jsonb). */
+export async function resolveSourceSettings(name) {
     const row = await readRow(name);
     return row?.config_json ?? null;
 }

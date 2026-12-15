@@ -883,6 +883,8 @@ export interface BreachSource {
   credsEnvLocked?: boolean;
   hasRecipe?: boolean;
   hasSession?: boolean;
+  /** Open sources with a non-secret settings object: the Reddit subreddit list. */
+  subreddits?: string[];
   updatedAt: string | null;
   updatedBy: string | null;
   /** Present on the overview payload only. */
