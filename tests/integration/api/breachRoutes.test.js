@@ -149,7 +149,7 @@ describe('Breach Monitor API', () => {
         expect(res.status).toBe(200);
         const names = res.body.sources.map(s => s.name);
         expect(names.sort()).toEqual(
-            ['manual', 'pwnedpasswords', 'hibp', 'localdataset', 'disclosurefeed', 'spycloud', 'recordedfuture', 'flashpoint', 'intel471', 'breachforums', 'xss', 'exploit', 'playwright'].sort()
+            ['manual', 'pwnedpasswords', 'hibp', 'localdataset', 'disclosurefeed', 'spycloud', 'recordedfuture', 'flashpoint', 'intel471', 'darkforums', 'breachforums', 'xss', 'exploit', 'playwright'].sort()
         );
     });
 

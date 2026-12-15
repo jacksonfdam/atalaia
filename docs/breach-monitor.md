@@ -15,7 +15,7 @@ The Breach Monitor **does not** log into forums for you, drive a stealth browser
   - **Local dataset** (`localdataset`, off by default) — streams breach dump files you already hold lawfully in `BREACH_LOCAL_DATASET_DIR` (walked recursively) line by line, offline, with no network or third party.
   - **Public breach disclosures** (`disclosurefeed`, off by default) — placeholder for a free public disclosure feed; registered but not yet implemented, so it is listed with a clear reason and never collected.
 - **Licensed vendor APIs** — SpyCloud, Recorded Future, Flashpoint and Intel 471 run the restricted collection under their own compliance. Atalaia only queries their APIs for your assets.
-- **Forum collectors** (`breachforums`, `xss`, `exploit`, and a generic `playwright`, all off by default) — an operator-authorized, credentialed Playwright login into a forum **you have your own account on**. The opt-in, automated extension of manual import. See [Forum collector (Playwright)](#forum-collector-playwright).
+- **Forum collectors** (`darkforums`, `xss`, `exploit`, the seized-and-likely-defunct `breachforums`, and a generic `playwright`, all off by default) — an operator-authorized, credentialed Playwright login into a forum **you have your own account on**. The opt-in, automated extension of manual import. See [Forum collector (Playwright)](#forum-collector-playwright).
 
 ## Monitored assets
 
@@ -70,7 +70,7 @@ curl       -H "X-API-Key: $API_KEY" http://localhost:3000/api/v1/breach-monitor/
 
 ## Forum collector (Playwright)
 
-The forum sources (`breachforums`, `xss`, `exploit`, and a generic `playwright`) are the opt-in, automated extension of manual import: instead of pasting pages by hand, a worker-side Playwright session logs into a forum **you already have your own account on**, searches your monitored assets, and feeds the result pages into the same matcher. Everything else — matching, incident folding, severity, alerts — is unchanged.
+The forum sources (`darkforums`, `xss`, `exploit`, the seized `breachforums`, and a generic `playwright`) are the opt-in, automated extension of manual import: instead of pasting pages by hand, a worker-side Playwright session logs into a forum **you already have your own account on**, searches your monitored assets, and feeds the result pages into the same matcher. Everything else — matching, incident folding, severity, alerts — is unchanged.
 
 **You are the operator, and the responsibility is yours.** Atalaia supplies no forum access: you provide your own account, and you accept each forum's terms of service and the legal footing of accessing and scraping it in your jurisdiction. Every forum source is **off by default** and inert until you store credentials. Collection is polite and bounded — one session, serial navigation, at most `BREACH_BROWSER_MAX_PAGES` assets a run. There is no CAPTCHA solving and no anti-bot evasion: a login that does not authenticate fails cleanly, and a stale selector yields zero items rather than a crash.
 

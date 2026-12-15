@@ -47,6 +47,24 @@ export function isCompleteRecipe(recipe) {
  * expected to need maintenance.
  */
 const RECIPES = {
+    // DarkForums — Europol's 2026 assessment names it the successor of
+    // BreachForums and the place a company's data is most likely offered now.
+    // XenForo-style; surface-web domains move, so verify or override via the
+    // generic 'playwright' entry.
+    darkforums: {
+        loginUrl: 'https://darkforums.st/login/',
+        usernameSelector: 'input[name="login"]',
+        passwordSelector: 'input[name="password"]',
+        submitSelector: 'button[type="submit"]',
+        loggedInSelector: 'a[href*="logout"]',
+        searchUrlTemplate: 'https://darkforums.st/search/search?q={asset}',
+        resultSelector: '.block-row, .contentRow',
+    },
+    // BreachForums — SEIZED. A seizure notice replaced a revived address in
+    // October 2025 and no official source names a current operator, so treat any
+    // site using the name as unverified. Kept for an operator who still has
+    // authorized access to a revived instance, but DarkForums is the live
+    // successor above.
     breachforums: {
         loginUrl: 'https://breachforums.st/member.php?action=login',
         usernameSelector: 'input[name="username"]',

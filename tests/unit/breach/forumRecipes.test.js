@@ -11,7 +11,7 @@ import {
 } from '#app/infrastructure/breach/sources/forumRecipes.js';
 
 describe('forumRecipes', () => {
-    test.each(['breachforums', 'xss', 'exploit'])('%s preset is a complete recipe', name => {
+    test.each(['breachforums', 'xss', 'exploit', 'darkforums'])('%s preset is a complete recipe', name => {
         const recipe = getRecipe(name);
         expect(recipe).not.toBeNull();
         for (const field of REQUIRED_RECIPE_FIELDS) {
