@@ -47,6 +47,12 @@ curl -H "X-API-Key: $API_KEY" \
 
 A dork that pins a foreign `site:` comes back `skipped` with a reason instead of a link.
 
+## Advanced Dork Builder
+
+The console carries an **Advanced Dork Builder** (Recon → Builder) for composing a one-off Google query by hand, outside the catalog. It assembles the query from labelled operator fields — `site`, free terms, an exact `"phrase"`, `filetype`, `intitle`, `inurl`, `intext`, an `exclude` term, and `after`/`before` dates — in the narrowing order Google recommends: scope first, then shape, then content, then subtraction, then dates. Values that contain spaces are quoted automatically.
+
+It is **outbound-free, like the rest of the Recon Monitor**: the query is built entirely in the browser and nothing is sent anywhere until the operator clicks **Run on Google** and runs it themselves. Each operator carries a status badge taken from Google's own position — only six operators are `DOCUMENTED`; the rest work today but are `UNDOCUMENTED` and may be removed without notice — so you know what you are relying on.
+
 ## The active scan
 
 Active mode needs at least one **search provider** with a key. All three ship off:
