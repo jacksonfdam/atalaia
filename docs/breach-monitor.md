@@ -35,6 +35,7 @@ curl -X POST -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
 | `USERNAME` | a handle, on a word boundary; one shorter than four characters is reported as `unverified`, never claimed |
 | `KEYWORD` | a term (a project name, an internal codename) |
 | `HASH` | a password hash to spot in a dump |
+| `IP_ADDRESS` | an IPv4 or IPv6 address, matched **exactly** and never as a prefix — `192.168.1.1` does not match `192.168.1.10`, and `::1` does not match `::10` |
 
 Assets are soft-deleted, like repositories: removing one keeps its row so an import never silently resurrects it, and re-adding the same value revives it rather than colliding. Values are stored lower-cased; matching is case-insensitive.
 
