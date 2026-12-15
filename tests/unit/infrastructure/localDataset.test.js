@@ -75,4 +75,31 @@ describe('localDataset connector', () => {
         expect(logged).not.toContain('SuperSecretPass!');
         expect(logged).not.toContain('AnotherSecret99');
     });
+
+    test('walks subdirectories recursively and keeps the relative path in the ref', async () => {
+        await fs.mkdir(path.join(tmpDir, 'nested', 'deep'), { recursive: true });
+        await fs.writeFile(
+            path.join(tmpDir, 'nested', 'deep', 'leak.txt'),
+            'noise\nalice@acme.com:NestedSecret\n'
+        );
+
+        process.env.BREACH_LOCAL_DATASET_DIR = tmpDir;
+        const items = await fetchLocal([{ id: 1, kind: 'EMAIL', value: 'alice@acme.com' }]);
+
+        expect(items).toHaveLength(1);
+        expect(items[0].ref).toBe(`local://${path.join('nested', 'deep', 'leak.txt')}`);
+    });
+
+    test('stamps the whole file line count as recordCount, so a bulk dump is not collapsed to 1', async () => {
+        const lines = [];
+        for (let i = 0; i < 1199; i += 1) lines.push(`filler-${i}@nomatch.example`);
+        lines.push('alice@acme.com is mentioned here'); // 1200th non-empty line, a mention (no secret)
+        await fs.writeFile(path.join(tmpDir, 'bulk.txt'), `${lines.join('\n')}\n`);
+
+        process.env.BREACH_LOCAL_DATASET_DIR = tmpDir;
+        const items = await fetchLocal([{ id: 1, kind: 'EMAIL', value: 'alice@acme.com' }]);
+
+        expect(items).toHaveLength(1);
+        expect(items[0].recordCount).toBe(1200);
+    });
 });

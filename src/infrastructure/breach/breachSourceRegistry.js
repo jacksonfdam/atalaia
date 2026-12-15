@@ -20,10 +20,11 @@ import { describeSource } from './breachSourceConfig.js';
  * @typedef {object} BreachSourceDescriptor
  * @property {string} name
  * @property {string} label
- * @property {'manual'|'open'|'vendor'} kind
+ * @property {'manual'|'open'|'vendor'|'browser'} kind
  * @property {'premium'|'standard'} tier
  * @property {() => Promise<object>} load
  * @property {boolean} defaultEnabled
+ * @property {boolean} [requiresKey]
  * @property {string} [disabledReason]
  */
 
@@ -38,6 +39,24 @@ const REGISTRY = [
         defaultEnabled: true,
     },
     {
+        name: 'pwnedpasswords',
+        label: 'HIBP Pwned Passwords',
+        kind: 'open',
+        tier: 'standard',
+        load: () => import('./sources/pwnedPasswords.js'),
+        defaultEnabled: true,
+    },
+    {
+        name: 'hibp',
+        label: 'Have I Been Pwned',
+        kind: 'open',
+        tier: 'standard',
+        requiresKey: true,
+        load: () => import('./sources/hibp.js'),
+        defaultEnabled: false,
+        disabledReason: 'Requires an individual HIBP API key to enable.',
+    },
+    {
         name: 'localdataset',
         label: 'Local dataset',
         kind: 'open',
@@ -45,6 +64,15 @@ const REGISTRY = [
         load: () => import('./sources/localDataset.js'),
         defaultEnabled: false,
         disabledReason: 'Set BREACH_LOCAL_DATASET_DIR to a directory of breach files to enable.',
+    },
+    {
+        name: 'disclosurefeed',
+        label: 'Public breach disclosures',
+        kind: 'open',
+        tier: 'standard',
+        load: () => import('./sources/disclosureFeed.js'),
+        defaultEnabled: false,
+        disabledReason: 'Deferred: no public disclosure feed wired yet.',
     },
     {
         name: 'spycloud',
@@ -81,6 +109,51 @@ const REGISTRY = [
         load: () => import('./sources/intel471.js'),
         defaultEnabled: false,
         disabledReason: 'Licensed vendor. Set an Intel 471 API key to enable.',
+    },
+    {
+        name: 'darkforums',
+        label: 'DarkForums',
+        kind: 'browser',
+        tier: 'standard',
+        load: () => import('./sources/darkforums.js'),
+        defaultEnabled: false,
+        disabledReason: 'Operator-authorized Playwright login. Set your forum credentials to enable.',
+    },
+    {
+        name: 'breachforums',
+        label: 'BreachForums (seized — likely defunct)',
+        kind: 'browser',
+        tier: 'standard',
+        load: () => import('./sources/breachforums.js'),
+        defaultEnabled: false,
+        disabledReason: 'Seized Oct 2025; no verified current site — DarkForums is the live successor. Enable only if you have authorized access to a revived instance.',
+    },
+    {
+        name: 'xss',
+        label: 'XSS.is',
+        kind: 'browser',
+        tier: 'standard',
+        load: () => import('./sources/xss.js'),
+        defaultEnabled: false,
+        disabledReason: 'Operator-authorized Playwright login. Set your forum credentials to enable.',
+    },
+    {
+        name: 'exploit',
+        label: 'Exploit.in',
+        kind: 'browser',
+        tier: 'standard',
+        load: () => import('./sources/exploit.js'),
+        defaultEnabled: false,
+        disabledReason: 'Operator-authorized Playwright login. Set your forum credentials to enable.',
+    },
+    {
+        name: 'playwright',
+        label: 'Custom forum (Playwright)',
+        kind: 'browser',
+        tier: 'standard',
+        load: () => import('./sources/playwrightForum.js'),
+        defaultEnabled: false,
+        disabledReason: 'Operator-authorized Playwright login. Set credentials and a login/search recipe to enable.',
     },
 ];
 
@@ -126,12 +199,13 @@ export async function enabledSources() {
 
 /**
  * Enabled autonomous sources (open and vendor) that are actually configured,
- * ready for the collect job. Keyed sources with no key are listed but never fetched.
+ * ready for the collect job. Keyless sources (e.g. Pwned Passwords) are ready
+ * whenever enabled; keyed sources with no key are listed but never fetched.
  * @returns {Promise<Array<object & { tier: string }>>}
  */
 export async function collectableSources() {
     const sources = (await enabledSources()).filter(
-        source => source.kind === 'vendor' || source.kind === 'open'
+        source => source.kind === 'vendor' || source.kind === 'open' || source.kind === 'browser'
     );
     const ready = [];
     for (const source of sources) {
@@ -159,9 +233,16 @@ export async function describeSourceStatus(source) {
         overridden: source.overridden,
         disabledReason: source.disabledReason ?? null,
         unconfiguredReason: reason,
+        requiresKey: Boolean(source.requiresKey ?? source.kind === 'vendor'),
         hasKey: config.hasKey,
         keyHint: config.hint,
         envLocked: config.envLocked,
+        // Browser (forum) sources authenticate with operator credentials, not a key.
+        isBrowser: source.kind === 'browser',
+        hasCredentials: config.hasCredentials ?? false,
+        credsEnvLocked: config.credsEnvLocked ?? false,
+        hasRecipe: config.hasRecipe ?? false,
+        hasSession: config.hasSession ?? false,
         updatedAt: source.updatedAt,
         updatedBy: source.updatedBy,
     };

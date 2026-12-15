@@ -18,6 +18,7 @@ const KINDS: { value: AssetKind; label: string; hint: string }[] = [
   { value: 'DOMAIN', label: 'Domain', hint: 'acme.com — matches it and its subdomains' },
   { value: 'EMAIL', label: 'Email', hint: 'one exact address' },
   { value: 'EMAIL_PATTERN', label: 'Email pattern', hint: 'every address at a domain, e.g. *@acme.com' },
+  { value: 'IP_ADDRESS', label: 'IP address', hint: 'an IPv4 or IPv6 address, e.g. 192.168.1.1 — matched exactly' },
   { value: 'USERNAME', label: 'Username', hint: 'a handle used on forums / services' },
   { value: 'KEYWORD', label: 'Keyword', hint: 'a project name or internal codename' },
   { value: 'HASH', label: 'Hash', hint: 'a password hash to spot in a dump' },
@@ -125,7 +126,13 @@ export function BreachAssets({ onAuthLost }: { onAuthLost: () => void }) {
                 {...identifierProps}
                 value={form.value}
                 onChange={e => setForm({ ...form, value: e.target.value })}
-                placeholder={form.kind === 'EMAIL_PATTERN' ? '*@acme.com' : 'acme.com'}
+                placeholder={
+                  form.kind === 'EMAIL_PATTERN'
+                    ? '*@acme.com'
+                    : form.kind === 'IP_ADDRESS'
+                      ? '192.168.1.1'
+                      : 'acme.com'
+                }
                 required
                 size={22}
               />

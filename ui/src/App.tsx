@@ -40,7 +40,13 @@ const BreachIncidentDetail = page<AuthProps>(
 const BreachSources = page<AuthProps>(() => import('./pages/breach/BreachSources'), 'BreachSources');
 const BreachImport = page<AuthProps>(() => import('./pages/breach/BreachImport'), 'BreachImport');
 
-type NavItem = { to: string; label: string; end?: boolean; flag?: 'breach' };
+const ReconOverview = page<AuthProps>(() => import('./pages/recon/ReconOverview'), 'ReconOverview');
+const ReconBuilder = page<AuthProps>(() => import('./pages/recon/ReconBuilder'), 'ReconBuilder');
+const ReconCatalog = page<AuthProps>(() => import('./pages/recon/ReconCatalog'), 'ReconCatalog');
+const ReconProviders = page<AuthProps>(() => import('./pages/recon/ReconProviders'), 'ReconProviders');
+const ReconFindings = page<AuthProps>(() => import('./pages/recon/ReconFindings'), 'ReconFindings');
+
+type NavItem = { to: string; label: string; end?: boolean; flag?: 'breach' | 'recon' };
 
 const NAV: NavItem[] = [
   { to: '/', label: 'Overview', end: true },
@@ -49,6 +55,7 @@ const NAV: NavItem[] = [
   { to: '/feeds', label: 'Sources' },
   { to: '/repositories', label: 'Repositories' },
   { to: '/breach', label: 'Breach Monitor', flag: 'breach' },
+  { to: '/recon', label: 'Recon Monitor', flag: 'recon' },
   { to: '/settings', label: 'Settings' },
 ];
 
@@ -71,6 +78,18 @@ function titleFor(pathname: string): string {
   return parts.filter(Boolean).join(' · ');
 }
 
+/**
+ * The current section's name, used for the page's single `<h1>`. Each page is
+ * built from panels (each an `<h2>`), so without this the outline would have no
+ * top level. It is visually hidden because the active nav item already names
+ * the section on screen.
+ */
+function sectionLabel(pathname: string): string {
+  const [section] = pathname.split('/').filter(Boolean);
+  const entry = NAV.find(item => (item.to === '/' ? !section : item.to === `/${section}`));
+  return entry?.label ?? APP_TITLE;
+}
+
 function Shell({ onAuthLost, session }: { onAuthLost: () => void; session: SessionInfo }) {
   const { pathname } = useLocation();
   useEffect(() => {
@@ -86,6 +105,13 @@ function Shell({ onAuthLost, session }: { onAuthLost: () => void; session: Sessi
   // off.
   const breachEnabled =
     settings.data?.settings.find(item => item.key === 'breachMonitor.enabled')?.value === true;
+
+  // The Recon Monitor is on by default, so its nav entry and routes show unless
+  // the flag is explicitly off — matching the API, which defaults enabled.
+  const reconEnabled =
+    settings.data?.settings.find(item => item.key === 'reconMonitor.enabled')?.value !== false;
+
+  const flags: Record<'breach' | 'recon', boolean> = { breach: breachEnabled, recon: reconEnabled };
 
   // Runs wherever the operator is in the console, not only on the
   // notifications page.
@@ -121,7 +147,7 @@ function Shell({ onAuthLost, session }: { onAuthLost: () => void; session: Sessi
         </span>
 
         <nav className="nav">
-          {NAV.filter(item => item.flag !== 'breach' || breachEnabled).map(item => (
+          {NAV.filter(item => !item.flag || flags[item.flag]).map(item => (
             <NavLink
               key={item.to}
               to={item.to}
@@ -160,6 +186,7 @@ function Shell({ onAuthLost, session }: { onAuthLost: () => void; session: Sessi
       </aside>
 
       <main className="main" id="main" tabIndex={-1}>
+        <h1 className="visually-hidden">{sectionLabel(pathname)}</h1>
         <Suspense fallback={<Loading what="page" />}>
           <Routes>
             <Route path="/" element={<Overview onAuthLost={onAuthLost} />} />
@@ -182,6 +209,17 @@ function Shell({ onAuthLost, session }: { onAuthLost: () => void; session: Sessi
                 />
                 <Route path="/breach/sources" element={<BreachSources onAuthLost={onAuthLost} />} />
                 <Route path="/breach/import" element={<BreachImport onAuthLost={onAuthLost} />} />
+              </>
+            ) : null}
+            {/* The recon section is feature-flagged like breach: when off, the
+                routes are not mounted and the catch-all sends deep links home. */}
+            {reconEnabled ? (
+              <>
+                <Route path="/recon" element={<ReconOverview onAuthLost={onAuthLost} />} />
+                <Route path="/recon/builder" element={<ReconBuilder onAuthLost={onAuthLost} />} />
+                <Route path="/recon/catalog" element={<ReconCatalog onAuthLost={onAuthLost} />} />
+                <Route path="/recon/providers" element={<ReconProviders onAuthLost={onAuthLost} />} />
+                <Route path="/recon/findings" element={<ReconFindings onAuthLost={onAuthLost} />} />
               </>
             ) : null}
             {/* Organizations and owners are configuration: they live in Settings

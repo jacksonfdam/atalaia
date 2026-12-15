@@ -100,6 +100,7 @@ Cloudflare's quick tunnel needs no account and no token, and downloads its binar
 | `MITRE_MAX_RECORDS` | `25` | CVE records fetched per cycle from the MITRE delta — one request each. |
 | `REDHAT_PAGE_SIZE` | `100` | CVEs per Red Hat Security Data page. |
 | `DEBIAN_LIMIT` | `10` | Debian advisories read per list, newest first. One kernel advisory can name three hundred CVEs. |
+| `REDDIT_FEEDS` | `https://www.reddit.com/r/HackerAlerts/new/.rss` | Comma- or newline-separated list of Reddit RSS listings for the `reddit` source. A bare `netsec` or `r/netsec` expands to that subreddit's `new` listing; a full `https://…` entry is used verbatim, so combined `r/a+b+c/new/.rss`, `search.rss?q=…` and thread `comments/<id>/.rss` URLs all work. Only CVE-bearing posts are kept. |
 | `USN_LIMIT` | `10` | Ubuntu notices per cycle. A single kernel notice can carry hundreds of CVEs. |
 | `REGISTRY_CONCURRENCY` | `6` | Registry lookups at once during a freshness check. |
 | `SCAN_CONCURRENCY` | `10` | Repositories scanned at once — by a fleet sweep and by one-off scan jobs alike. Parallelism does not reduce the number of GitHub requests, only the rate, and a token allows 5000 an hour: raise it for a fleet in the tens, lower it if GitHub starts refusing. |

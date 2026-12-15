@@ -66,6 +66,20 @@ body {
   outline: none;
 }
 
+/* Keeps content in the accessibility tree without rendering it — used for the
+   per-page <h1> that names the current section for screen readers. */
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
 .sidebar {
   position: sticky;
   top: clamp(0.75rem, 1.6vw, 1.5rem);
@@ -205,8 +219,15 @@ body {
   line-height: 1;
 }
 
+/* The title is an <h2> so each panel is a real heading in the page outline.
+   Reset the heading's own font/margin so it inherits the titlebar's type. */
 .window > .titlebar .grow {
   flex: 1;
+  margin: 0;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  color: inherit;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1085,4 +1106,104 @@ a {
     .loading {
         display: none;
     }
+}
+
+/* ------------------------------------------------------ dork builder */
+
+/* A dork string, rendered as a monospace block wherever it appears. */
+.dork {
+    display: block;
+    margin-top: 0.3rem;
+    padding: 0.3rem 0.45rem;
+    background: var(--paper-cool);
+    border: 1px solid var(--win-dark);
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    word-break: break-all;
+}
+
+.dork-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 0.75rem 1rem;
+}
+
+.dork-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.dork-field-head {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.78rem;
+}
+
+.dork-field-head code {
+    font-family: var(--font-mono);
+    font-weight: 700;
+}
+
+.dork-field-hint {
+    color: #3d3d3d;
+    font-size: 0.66rem;
+    line-height: 1.4;
+}
+
+.op-status {
+    font-family: var(--font-mono);
+    font-size: 0.54rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    padding: 0.08rem 0.3rem;
+    color: #fff;
+    background: var(--win-mid);
+}
+
+.op-status[data-status='DOCUMENTED'] {
+    background: var(--ink-ok);
+}
+
+.op-status[data-status='UNDOCUMENTED'] {
+    background: var(--ink-behind);
+}
+
+/* The assembled query, shown as a dark terminal line like the reference. */
+.dork-output {
+    margin-top: 1rem;
+    padding: 0.75rem 0.85rem;
+    min-height: 2.6rem;
+    background: #10121c;
+    color: #e8e8ea;
+    border: 2px solid var(--win-dark);
+    font-family: var(--font-mono);
+    font-size: 0.82rem;
+    line-height: 1.5;
+    word-break: break-all;
+}
+
+.dork-output .muted {
+    color: #8a8a93;
+}
+
+.dork-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
+}
+
+.library-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 1rem;
+}
+
+.library-row-actions {
+    display: flex;
+    gap: 0.4rem;
+    flex-shrink: 0;
 }

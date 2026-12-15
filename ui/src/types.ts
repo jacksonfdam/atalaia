@@ -801,7 +801,7 @@ export interface DependencyReport {
 
 // --- Breach Monitor --------------------------------------------------------
 
-export type AssetKind = 'DOMAIN' | 'EMAIL' | 'EMAIL_PATTERN' | 'USERNAME' | 'KEYWORD' | 'HASH';
+export type AssetKind = 'DOMAIN' | 'EMAIL' | 'EMAIL_PATTERN' | 'IP_ADDRESS' | 'USERNAME' | 'KEYWORD' | 'HASH';
 
 export interface MonitoredAsset {
   id: number;
@@ -873,9 +873,16 @@ export interface BreachSource {
   overridden: boolean;
   disabledReason: string | null;
   unconfiguredReason: string | null;
+  requiresKey?: boolean;
   hasKey: boolean;
   keyHint: string | null;
   envLocked: boolean;
+  /** Browser (forum) sources: operator credentials, recipe and session. */
+  isBrowser?: boolean;
+  hasCredentials?: boolean;
+  credsEnvLocked?: boolean;
+  hasRecipe?: boolean;
+  hasSession?: boolean;
   updatedAt: string | null;
   updatedBy: string | null;
   /** Present on the overview payload only. */

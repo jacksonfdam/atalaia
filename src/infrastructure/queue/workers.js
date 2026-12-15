@@ -18,6 +18,7 @@ import { providerForOrg } from '../../application/manageOrganization.js';
 import { sweepChallenges } from '../auth/challengeStore.js';
 import { sweepSessions } from '../auth/sessionStore.js';
 import { collectBreachData } from '../../application/collectBreachData.js';
+import { runReconScan } from '../../application/runReconScan.js';
 
 /**
  * Who does the work.
@@ -261,6 +262,21 @@ export async function registerWorkers() {
                 onProgress: progress => writeProgress(job.id, QUEUES.BREACH_COLLECT, progress),
             });
             logger.info({ jobId: job.id, ...result }, 'Breach collection finished');
+            return result;
+        })
+    );
+
+    // Recon scan: run catalog dorks against the configured search providers for
+    // the monitored domains. Exclusive, so two never spend the search quota twice.
+    await boss.work(
+        QUEUES.RECON_SCAN,
+        { batchSize: 1 },
+        one(async job => {
+            logger.info({ jobId: job.id }, 'Recon scan started');
+            const result = await runReconScan({
+                onProgress: progress => writeProgress(job.id, QUEUES.RECON_SCAN, progress),
+            });
+            logger.info({ jobId: job.id, ...result }, 'Recon scan finished');
             return result;
         })
     );

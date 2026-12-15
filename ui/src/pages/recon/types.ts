@@ -1,0 +1,80 @@
+/** Shared view types for the Recon Monitor console pages. */
+
+export interface DorkTemplateView {
+  id: number;
+  source: string;
+  externalId: string;
+  category: string;
+  title: string | null;
+  dork: string;
+  description: string | null;
+  severityHint: string | null;
+  tags: string[];
+  enabled: boolean;
+  lastScannedAt: string | null;
+}
+
+export interface CatalogPayload {
+  templates: DorkTemplateView[];
+}
+
+export interface ChecklistItem {
+  id: number;
+  title: string | null;
+  query: string | null;
+  url: string | null;
+  skipped: boolean;
+  reason?: string;
+}
+
+export interface ChecklistGroup {
+  category: string;
+  items: ChecklistItem[];
+}
+
+export interface ChecklistPayload {
+  domain: string;
+  groups: ChecklistGroup[];
+}
+
+export interface SearchProviderView {
+  name: string;
+  label: string;
+  fidelity: 'high' | 'medium' | 'low';
+  enabled: boolean;
+  defaultEnabled: boolean;
+  overridden: boolean;
+  disabledReason: string | null;
+  unconfiguredReason: string | null;
+  hasKey: boolean;
+  keyHint: string | null;
+  envLocked: boolean;
+  editable: boolean;
+  updatedAt: string | null;
+  updatedBy: string | null;
+}
+
+export interface DorkFindingView {
+  id: number;
+  assetId: number;
+  assetValue: string;
+  templateId: number;
+  category: string | null;
+  provider: string;
+  url: string;
+  title: string | null;
+  evidenceHint: string | null;
+  verdict: string;
+  reason: string | null;
+  severity: string;
+  status: string;
+  firstObservedAt: string | null;
+  observedAt: string | null;
+}
+
+export interface ScanState {
+  state?: string;
+  jobId?: string | null;
+  startedAt?: string | null;
+  progress?: Record<string, unknown> | null;
+}

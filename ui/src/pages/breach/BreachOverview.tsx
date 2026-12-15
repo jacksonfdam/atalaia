@@ -208,7 +208,7 @@ export function BreachOverview({ onAuthLost }: { onAuthLost: () => void }) {
                       <td className="tight">
                         {source.hasKey ? (
                           <span className="mono">{source.keyHint ?? 'configured'}</span>
-                        ) : source.kind === 'vendor' ? (
+                        ) : (source.requiresKey ?? source.kind === 'vendor') ? (
                           <span className="muted">not set</span>
                         ) : (
                           <span className="muted">—</span>

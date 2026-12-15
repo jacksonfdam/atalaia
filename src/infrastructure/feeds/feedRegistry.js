@@ -83,6 +83,14 @@ const REGISTRY = [
         disabledReason: 'Regional source; advisories are in French and rarely name the CVE in the title.',
     },
     {
+        name: 'reddit',
+        label: 'Reddit (r/HackerAlerts + configured subs)',
+        load: () => import('./redditFeed.js'),
+        defaultEnabled: false,
+        disabledReason:
+            'Community source. Reads REDDIT_FEEDS (default r/HackerAlerts/new). Only CVE-bearing posts are kept; most are dropped. Low fidelity.',
+    },
+    {
         name: 'cvedetails',
         label: 'CVE Details',
         load: () => import('./cveDetailsFeed.js'),

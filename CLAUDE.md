@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Atalaia monitors public vulnerability feeds, filters findings against the technologies the user ships, correlates them with imported GitHub repositories, and alerts through Slack, Microsoft Teams, Discord, Telegram and email.
+Atalaia monitors public vulnerability feeds, filters findings against the technologies the user ships, correlates them with imported GitHub repositories, and alerts through Slack, Microsoft Teams, Discord, Telegram and email. Two inward-facing monitors share the same collect → match → notify shape: the **Breach Monitor** (`src/infrastructure/breach/`, `BREACH_MONITOR_ENABLED`) watches for leaked credentials, and the **Recon Monitor** (`src/infrastructure/recon/`, `RECON_MONITOR_ENABLED`) runs Google-dork reconnaissance against the user's own domains — a passive checklist on by default, an opt-in active scan through sanctioned search APIs.
 
 **Three processes, one Postgres.** The **API** (`src/interface/index.js`, Express, port 3000) serves requests and enqueues work. The **worker** (`src/interface/worker.js`, no port) takes jobs off the queue and does it. The **console** (`ui/`, React + a BFF, port 3001) talks only to the API. The database is any Postgres 13+, reached through `DATABASE_URL`, and it also holds the queue (pg-boss) and the schedules. Nothing host-specific is used, so a container, a managed instance or a local Supabase all work the same.
 
