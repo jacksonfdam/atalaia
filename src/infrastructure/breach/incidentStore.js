@@ -120,10 +120,11 @@ export async function getIncident(id) {
  * @param {{ status?: string, limit?: number }} [options]
  * @returns {Promise<Incident[]>}
  */
-export async function listIncidents({ status = null, limit = 200 } = {}) {
+export async function listIncidents({ status = null, limit = 200, firstSeenSince = null } = {}) {
     const clauses = [];
     const params = { limit };
     if (status !== null) { clauses.push('status = @status'); params.status = status; }
+    if (firstSeenSince !== null) { clauses.push('first_seen_at >= @firstSeenSince'); params.firstSeenSince = firstSeenSince; }
 
     const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
     const rows = await queryAll(
