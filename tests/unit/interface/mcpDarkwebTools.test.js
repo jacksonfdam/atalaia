@@ -13,6 +13,8 @@ const store = {
     create: jest.fn(async input => ({ id: 11, status: 'queued', ...input })),
     get: jest.fn(async id => (id === 11 ? { id: 11, query: 'acme', preset: 'corporate', status: 'ok', report_md: '## Key Insights\n- x', results: [{ url: 'http://a.onion/', title: 't' }], pivots: ['acme dump'], engine_stats: [], followups: [] } : null)),
 };
+// The module's whole surface: tools.js also reaches it through buildReport.
+Object.assign(store, { list: jest.fn(async () => []), update: jest.fn(), softDelete: jest.fn(), followup: jest.fn() });
 jest.unstable_mockModule('#app/infrastructure/darkweb/investigationStore.js', () => store);
 
 const { createTools } = await import('#app/interface/mcp/tools.js');
