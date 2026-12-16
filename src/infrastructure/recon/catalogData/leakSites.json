@@ -13,7 +13,8 @@
       "tags": [
         "leak-site",
         "term"
-      ]
+      ],
+      "remediation": "Ask the site to remove the content (use its report or takedown form), then treat the exposed term as compromised: rotate credentials and review who had access."
     },
     {
       "source": "leak-sites",
@@ -27,7 +28,8 @@
       "tags": [
         "leak-site",
         "term"
-      ]
+      ],
+      "remediation": "Ask the site to remove the content (use its report or takedown form), then treat the exposed term as compromised: rotate credentials and review who had access."
     },
     {
       "source": "leak-sites",
@@ -41,7 +43,8 @@
       "tags": [
         "leak-site",
         "term"
-      ]
+      ],
+      "remediation": "Ask the site to remove the content (use its report or takedown form), then treat the exposed term as compromised: rotate credentials and review who had access."
     },
     {
       "source": "leak-sites",
@@ -55,7 +58,8 @@
       "tags": [
         "leak-site",
         "term"
-      ]
+      ],
+      "remediation": "Ask the site to remove the content (use its report or takedown form), then treat the exposed term as compromised: rotate credentials and review who had access."
     },
     {
       "source": "leak-sites",
@@ -69,7 +73,8 @@
       "tags": [
         "leak-site",
         "term"
-      ]
+      ],
+      "remediation": "Remove the content and purge it from history, not just the latest commit. Revoke and rotate any exposed secret, because forks and caches keep copies."
     },
     {
       "source": "leak-sites",
@@ -83,7 +88,8 @@
       "tags": [
         "leak-site",
         "term"
-      ]
+      ],
+      "remediation": "Remove the content and purge it from history, not just the latest commit. Revoke and rotate any exposed secret, because forks and caches keep copies."
     },
     {
       "source": "leak-sites",
@@ -97,7 +103,8 @@
       "tags": [
         "leak-site",
         "term"
-      ]
+      ],
+      "remediation": "Ask the site to remove the content (use its report or takedown form), then treat the exposed term as compromised: rotate credentials and review who had access."
     },
     {
       "source": "leak-sites",
@@ -111,7 +118,8 @@
       "tags": [
         "leak-site",
         "term"
-      ]
+      ],
+      "remediation": "Restrict sharing to named people and turn off \"anyone with the link\". Rotate any credential the document held."
     },
     {
       "source": "leak-sites",
@@ -125,7 +133,8 @@
       "tags": [
         "leak-site",
         "term"
-      ]
+      ],
+      "remediation": "Restrict sharing to named people and turn off \"anyone with the link\". Rotate any credential the file held."
     },
     {
       "source": "leak-sites",
@@ -139,7 +148,8 @@
       "tags": [
         "leak-site",
         "term"
-      ]
+      ],
+      "remediation": "Make the bucket private with Block Public Access, remove public ACLs and policies, and rotate any credential it held."
     },
     {
       "source": "leak-sites",
@@ -153,7 +163,8 @@
       "tags": [
         "leak-site",
         "term"
-      ]
+      ],
+      "remediation": "Ask the site to remove the content (use its report or takedown form), then treat the exposed term as compromised: rotate credentials and review who had access."
     },
     {
       "source": "leak-sites",
@@ -167,7 +178,8 @@
       "tags": [
         "own-domain",
         "term"
-      ]
+      ],
+      "remediation": "Find the page on your own site that shows the term, then remove it or put it behind authentication. If it is a secret, rotate it."
     }
   ]
 }

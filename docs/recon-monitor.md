@@ -21,7 +21,7 @@ A dork is one query template with a category. The catalog ships as a bundled sna
 
 ```bash
 curl -X POST -H "X-API-Key: $API_KEY" http://localhost:3000/api/v1/recon-monitor/catalog/refresh
-# → { "imported": 16, "total": 16 }
+# → { "imported": 43, "total": 43 }
 ```
 
 Re-importing never clobbers your enable/disable choices: the upsert touches the template text, never the `enabled` flag. Categories group the catalog the way the Google Hacking Database does:
@@ -35,6 +35,18 @@ Re-importing never clobbers your enable/disable choices: the upsert touches the 
 | `ERROR_MESSAGES` | stack traces and SQL errors |
 | `VULNERABLE_FILES` / `ADVISORIES_VULNS` | known-risky files and version strings |
 | `NETWORK_VULN_DATA` / `FOOTHOLDS` / `ONLINE_DEVICES` | infrastructure and device exposure |
+| `BACKUPS` | `.bak`, `.old`, `.swp` and archive leftovers |
+| `CONFIGURATION` | ini, yaml, compose and `.htpasswd` files holding secrets |
+| `LOGS_DEBUG` | application and server logs reachable by URL |
+| `DOCUMENTS` | internal documents and spreadsheets that are indexed |
+| `SOURCE_CONTROL` | exposed `.git`, `.svn` and `.hg` metadata |
+| `CLOUD_STORAGE` | public buckets and pages that point at them |
+
+Severity follows the category: `BACKUPS`, `CONFIGURATION` and `SOURCE_CONTROL` are `CRITICAL`, `LOGS_DEBUG` and `CLOUD_STORAGE` `HIGH`, `DOCUMENTS` `MEDIUM`.
+
+### Remediation
+
+Every bundled dork carries a **remediation**: what to do about the exposure it finds, in a sentence or two. It is shown under each checklist item and catalog row ("How to fix"), on the finding's detail panel, as a `Fix:` line in the alert, and as `remediation` on the API and MCP responses. A finding reads it from its template when it is shown, so improving the text improves every open finding. A dork you add by hand may leave it empty.
 
 ## The passive checklist
 
@@ -61,7 +73,7 @@ The catalog carries the verdict on every template (`relevant`, `relevanceReason`
 
 The console carries an **Advanced Dork Builder** (Recon → Builder) for composing a one-off Google query by hand, outside the catalog. It assembles the query from labelled operator fields — `site`, free terms, an exact `"phrase"`, `filetype`, `intitle`, `inurl`, `intext`, an `exclude` term, and `after`/`before` dates — in the narrowing order Google recommends: scope first, then shape, then content, then subtraction, then dates. Values that contain spaces are quoted automatically.
 
-It is **outbound-free, like the rest of the Recon Monitor**: the query is built entirely in the browser and nothing is sent anywhere until the operator clicks **Run on Google** and runs it themselves. Each operator carries a status badge taken from Google's own position — only six operators are `DOCUMENTED`; the rest work today but are `UNDOCUMENTED` and may be removed without notice — so you know what you are relying on.
+It is **outbound-free, like the rest of the Recon Monitor**: the query is built entirely in the browser and nothing is sent anywhere until the operator clicks **Run on Google** and runs it themselves. Each operator carries a status badge taken from Google's own position — only six operators are `DOCUMENTED`; most of the rest work today but are `UNDOCUMENTED` and may be removed without notice, and a few are `UNRELIABLE`, `DEGRADED` or `RETIRED` — so you know what you are relying on. An **Operator reference** table on the same page lists all 22 operators with their state, including the retired ones (`cache:`, `link:`, `+term`) the builder deliberately has no field for. Besides the operators above, the builder offers `ext:` and a comma-separated **a OR b** field that is parenthesised for you.
 
 ## The active scan
 

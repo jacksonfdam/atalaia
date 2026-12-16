@@ -431,6 +431,7 @@ export function createTools(cache) {
                         dork: t.dork,
                         target: t.target,
                         enabled: t.enabled,
+                        remediation: t.remediation,
                     })),
                 };
             },
@@ -489,6 +490,7 @@ export function createTools(cache) {
                         verdict: f.verdict,
                         severity: f.severity,
                         status: f.status,
+                        remediation: f.remediation ?? null,
                         assessment: f.assessment ?? null,
                         observedAt: f.observedAt,
                     })),

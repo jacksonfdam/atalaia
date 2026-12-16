@@ -33,6 +33,7 @@ export function generateReconChecklist(domain, templates) {
             query,
             url: skipped ? null : `https://www.google.com/search?q=${encodeURIComponent(query)}`,
             skipped,
+            ...(t.remediation ? { remediation: t.remediation } : {}),
             ...(reason ? { reason } : {}),
         };
         if (!groups.has(t.category)) groups.set(t.category, []);

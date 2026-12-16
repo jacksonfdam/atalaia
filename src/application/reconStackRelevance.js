@@ -30,6 +30,9 @@ export const STACK_TAGS = Object.freeze({
     apache: ['httpd', 'apache2'],
     laravel: ['laravel'],
     swagger: ['swagger', 'openapi', 'springfox', 'springdoc', 'flasgger', 'fastapi'],
+    docker: ['docker', 'dockerfile', 'compose'],
+    aws: ['aws', 's3', 'boto3', 'amazon'],
+    azure: ['azure'],
     camera: ['camera', 'webcam', 'rtsp'],
     iot: ['iot', 'mqtt', 'embedded'],
 });
