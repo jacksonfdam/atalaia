@@ -1,4 +1,6 @@
 import express from 'express';
+import { enqueueAssessment } from '../../application/assessAndNotify.js';
+import { assessmentAvailable } from '../../application/assessFinding.js';
 import { getSetting } from '../../infrastructure/settings.js';
 import {
     listAssets,
@@ -83,6 +85,7 @@ function presentIncident(incident) {
         sourceName: incident.sourceName,
         recordCount: incident.recordCount,
         evidence: incident.evidence,
+        assessment: incident.assessment ?? null,
         firstSeenAt: incident.firstSeenAt,
         lastSeenAt: incident.lastSeenAt,
         statusChangedBy: incident.statusChangedBy,
@@ -404,6 +407,21 @@ export function createBreachRoutes() {
             const status = /not found/.test(error.message) ? 404 : 409;
             res.status(status).json({ error: error.message });
         }
+    });
+
+    // Regenerate the model's assessment (e.g. after switching models). Never
+    // re-sends the alert.
+    router.post('/incidents/:id/assessment', async (req, res) => {
+        const row = await getIncident(req.params.id);
+        if (!row) return res.status(404).json({ error: 'Incident not found' });
+        if (!(await assessmentAvailable())) {
+            return res.status(409).json({
+                error: 'assessment_unavailable',
+                hint: 'Configure a model and switch AI assessment on.',
+            });
+        }
+        await enqueueAssessment({ kind: 'breach', id: req.params.id, notify: false, force: true });
+        res.status(202).json({ queued: true });
     });
 
     // --- Vendor collection (detached, like the monitoring cycle) ------------

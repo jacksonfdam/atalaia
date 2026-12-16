@@ -90,6 +90,16 @@ export function parseAssessment(text) {
 }
 
 /**
+ * Whether an assessment can be generated right now: switched on, and a model
+ * configured and ready. The regenerate routes answer 409 when it cannot.
+ * @returns {Promise<boolean>}
+ */
+export async function assessmentAvailable() {
+    if ((await getSetting('aiAssessment.enabled')) === false) return false;
+    return (await resolveLlmConfig()).ready === true;
+}
+
+/**
  * Ask the configured model for an assessment.
  *
  * @param {'breach'|'recon'} kind

@@ -11,6 +11,10 @@ import { jest } from '@jest/globals';
 
 const post = jest.fn();
 jest.unstable_mockModule('axios', () => ({ default: { post, get: jest.fn() } }));
+const enqueueAssessment = jest.fn(async () => ({ accepted: true, jobId: 'j' }));
+jest.unstable_mockModule('#app/application/assessAndNotify.js', () => ({ enqueueAssessment, assessAndNotify: jest.fn() }));
+const assessmentAvailable = jest.fn(async () => true);
+jest.unstable_mockModule('#app/application/assessFinding.js', () => ({ assessmentAvailable, generateAssessment: jest.fn() }));
 
 const { test, expect, beforeAll, afterAll, beforeEach } = await import('@jest/globals');
 const request = (await import('supertest')).default;
@@ -276,5 +280,28 @@ describe('Breach Monitor API', () => {
         await make({ kind: 'domain', value: 'acme.com' });
 
         expect((await reconTermAssets()).map(a => a.value)).toEqual(['acme-internal']);
+    });
+
+    test('an incident carries its assessment, and regenerate queues a forced, silent job', async () => {
+        const { upsertIncident, setAssessment } = await import('#app/infrastructure/breach/incidentStore.js');
+        const { incident } = await upsertIncident({ fingerprint: 'fp-a', title: 't', severity: 'HIGH' });
+        await setAssessment(incident.id, { summary: 's', risk: 'LOW' });
+
+        const got = await request(app).get(`${BASE}/incidents/${incident.id}`).set(KEY);
+        expect(got.body.assessment).toEqual({ summary: 's', risk: 'LOW' });
+
+        enqueueAssessment.mockClear();
+        const res = await request(app).post(`${BASE}/incidents/${incident.id}/assessment`).set(KEY);
+        expect(res.status).toBe(202);
+        expect(enqueueAssessment).toHaveBeenCalledWith({
+            kind: 'breach',
+            id: String(incident.id),
+            notify: false,
+            force: true,
+        });
+
+        assessmentAvailable.mockResolvedValueOnce(false);
+        expect((await request(app).post(`${BASE}/incidents/${incident.id}/assessment`).set(KEY)).status).toBe(409);
+        expect((await request(app).post(`${BASE}/incidents/999999/assessment`).set(KEY)).status).toBe(404);
     });
 });

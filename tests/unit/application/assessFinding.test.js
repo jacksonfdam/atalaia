@@ -17,7 +17,7 @@ jest.unstable_mockModule('../../../src/infrastructure/llm/llmAdapter.js', () => 
 jest.unstable_mockModule('../../../src/infrastructure/llm/llmConfig.js', () => ({ resolveLlmConfig }));
 jest.unstable_mockModule('../../../src/infrastructure/settings.js', () => ({ getSetting }));
 
-const { buildAssessmentInput, parseAssessment, generateAssessment } = await import(
+const { buildAssessmentInput, parseAssessment, generateAssessment, assessmentAvailable } = await import(
     '../../../src/application/assessFinding.js'
 );
 
@@ -129,5 +129,16 @@ describe('generateAssessment', () => {
         resolveLlmConfig.mockResolvedValue({ ready: false, reason: 'No model configured' });
         expect(await generateAssessment('recon', reconRow, null, { timeoutMs: 1000 })).toBeNull();
         expect(complete).not.toHaveBeenCalled();
+    });
+});
+
+describe('assessmentAvailable', () => {
+    test('only when switched on and a model is ready', async () => {
+        expect(await assessmentAvailable()).toBe(true);
+        settings.set('aiAssessment.enabled', false);
+        expect(await assessmentAvailable()).toBe(false);
+        settings.set('aiAssessment.enabled', true);
+        resolveLlmConfig.mockResolvedValue({ ready: false });
+        expect(await assessmentAvailable()).toBe(false);
     });
 });
