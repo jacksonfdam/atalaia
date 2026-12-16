@@ -76,6 +76,14 @@ export const WRITABLE_SETTINGS = [
         help: 'Directory of breach dump files scanned offline by the localdataset source.',
     },
     {
+        key: 'darkweb.investigationsEnabled',
+        type: 'boolean',
+        env: 'DARKWEB_INVESTIGATIONS_ENABLED',
+        fallback: cfg => cfg.darkweb?.investigationsEnabled === true,
+        label: 'Dark-web investigations',
+        help: 'Off by default. When on, operators can run on-demand dark-web investigations: the query and the pages read are sent to the configured model provider.',
+    },
+    {
         key: 'reconMonitor.enabled',
         type: 'boolean',
         env: 'RECON_MONITOR_ENABLED',
