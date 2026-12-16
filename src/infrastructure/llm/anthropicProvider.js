@@ -16,7 +16,7 @@ export class AnthropicProvider {
         this.timeoutMs = timeoutMs;
     }
 
-    async complete(prompt, { signal } = {}) {
+    async complete(prompt, { signal, maxTokens = 300 } = {}) {
         const start = Date.now();
 
         try {
@@ -24,7 +24,7 @@ export class AnthropicProvider {
                 `${this.baseUrl}/messages`,
                 {
                     model: this.model,
-                    max_tokens: 300,
+                    max_tokens: maxTokens,
                     temperature: 0.3,
                     messages: [{ role: 'user', content: prompt }],
                 },

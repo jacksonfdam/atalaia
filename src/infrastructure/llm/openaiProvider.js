@@ -18,7 +18,7 @@ export class OpenAIProvider {
         this.baseUrl = normalizeVersionedBaseUrl(baseUrl) || 'https://api.openai.com/v1';
     }
 
-    async complete(prompt, { signal } = {}) {
+    async complete(prompt, { signal, maxTokens = 150 } = {}) {
         const start = Date.now();
 
         try {
@@ -29,7 +29,7 @@ export class OpenAIProvider {
                         model: this.model,
                         messages: [{ role: 'user', content: prompt }],
                         temperature: 0.3,
-                        max_tokens: 150,
+                        max_tokens: maxTokens,
                     },
                     {
                         // A local server needs no key, and sending an empty bearer

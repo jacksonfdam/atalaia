@@ -113,6 +113,13 @@ describe('generateAssessment', () => {
         expect(renderPrompt.mock.calls.at(-1)[0]).toBe('assessReconFinding.txt');
     });
 
+    test('asks for a reply long enough to hold a full assessment', async () => {
+        complete.mockResolvedValue(JSON.stringify(VALID));
+        await generateAssessment('recon', reconRow, null, { timeoutMs: 1000 });
+        // Capped text (600 + 300 + 5 × 200 characters) plus the JSON around it.
+        expect(complete.mock.calls[0][1].maxTokens).toBeGreaterThanOrEqual(800);
+    });
+
     test('an unparseable reply becomes a stored error', async () => {
         complete.mockResolvedValue('I think it is bad.');
         const a = await generateAssessment('breach', breachRow, null, { timeoutMs: 1000 });

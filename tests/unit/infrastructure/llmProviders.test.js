@@ -117,3 +117,21 @@ describe('cancellation', () => {
         expect(post.mock.calls[0][2].signal).toBe(controller.signal);
     });
 });
+
+describe('reply length', () => {
+    test('OpenAI-compatible keeps its default and takes a caller\'s longer limit', async () => {
+        post.mockResolvedValue({ data: { choices: [{ message: { content: 'yes' } }] } });
+        await new OpenAIProvider('key', 'gpt-4o-mini').complete('hi');
+        await new OpenAIProvider('key', 'gpt-4o-mini').complete('hi', { maxTokens: 800 });
+        expect(post.mock.calls[0][1].max_tokens).toBe(150);
+        expect(post.mock.calls[1][1].max_tokens).toBe(800);
+    });
+
+    test('Anthropic keeps its default and takes a caller\'s longer limit', async () => {
+        post.mockResolvedValue({ data: { content: [{ type: 'text', text: 'yes' }] } });
+        await new AnthropicProvider({ apiKey: 'k', model: 'claude-x' }).complete('hi');
+        await new AnthropicProvider({ apiKey: 'k', model: 'claude-x' }).complete('hi', { maxTokens: 800 });
+        expect(post.mock.calls[0][1].max_tokens).toBe(300);
+        expect(post.mock.calls[1][1].max_tokens).toBe(800);
+    });
+});

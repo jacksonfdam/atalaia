@@ -98,6 +98,11 @@ export function parseAssessment(text) {
 
 const LIMITS = Object.freeze({ summary: 600, reasoning: 300, steps: 5, step: 200 });
 
+// Room for a full assessment: the capped text above (about 1,900 characters)
+// plus its JSON. The providers' defaults (150 and 300 tokens) are sized for a
+// CVE explanation and cut an assessment off mid-object, which then fails to parse.
+const REPLY_TOKENS = 800;
+
 function cap(text, max) {
     const t = text.trim();
     return t.length > max ? `${t.slice(0, max - 1)}…` : t;
@@ -142,7 +147,7 @@ export async function generateAssessment(kind, row, asset, { timeoutMs }) {
         const controller = new AbortController();
         try {
             const llm = await createLLMAdapter();
-            reply = await withTimeout(llm.complete(prompt, { signal: controller.signal }), remaining, controller);
+            reply = await withTimeout(llm.complete(prompt, { signal: controller.signal, maxTokens: REPLY_TOKENS }), remaining, controller);
         } catch (err) {
             lastError = err;
             if (err?.timedOut) break;
