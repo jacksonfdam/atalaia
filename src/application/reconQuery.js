@@ -13,7 +13,10 @@
  * query a domain the operator does not own.
  */
 
+import { isLeakSite } from '../infrastructure/recon/leakSites.js';
+
 const SITE_RE = /\bsite:([^\s]+)/i;
+const SITE_RE_ALL = /\bsite:([^\s]+)/gi;
 
 /**
  * @param {string} dork
@@ -35,4 +38,51 @@ export function scopeDork(dork, domain) {
     }
 
     return { query: `site:${d} ${dork}`, skipped: false };
+}
+
+/**
+ * Build the outbound query for a template and one work unit.
+ *
+ * `domain` templates are scoped by `scopeDork`, unchanged. `term` templates carry
+ * placeholders: `{term}` becomes the operator's term as one quoted phrase (any
+ * `"` stripped, so a term can never close the phrase and add operators of its
+ * own), and `{domain}` becomes the monitored domain. The `site:` check runs on
+ * the template with only `{domain}` filled in — never on the term — so a term
+ * containing `site:` stays inert text inside its quotes. Every pinned host must be
+ * the unit's own domain or a listed leak site; a term template with no `site:`
+ * at all would search the open web, which the spec rules out, so it is skipped.
+ *
+ * @param {{ dork: string, target?: string }} template
+ * @param {{ domain?: string, term?: string }} unit
+ * @returns {{ query: string|null, skipped: boolean, reason?: string, pinnedHost?: string }}
+ */
+export function buildQuery(template, { domain, term } = {}) {
+    if (template?.target !== 'term') return scopeDork(template?.dork, domain);
+
+    const dork = String(template.dork ?? '');
+    const d = String(domain ?? '').trim().toLowerCase();
+    const needsDomain = dork.includes('{domain}');
+
+    if (!dork.includes('{term}')) return skip('term template has no {term}');
+    const phrase = String(term ?? '').replace(/"/g, '').trim();
+    if (!phrase) return skip('missing {term}');
+    if (needsDomain && !d) return skip('missing {domain}');
+
+    const scoped = needsDomain ? dork.replaceAll('{domain}', d) : dork;
+    const hosts = [...scoped.matchAll(SITE_RE_ALL)].map(m => m[1].toLowerCase());
+    if (hosts.length === 0) return skip('term template pins no site:');
+
+    let pinnedHost;
+    for (const host of hosts) {
+        if (needsDomain && host === d) continue;
+        if (!isLeakSite(host)) return skip('term template pins a site outside the leak-site list');
+        pinnedHost = host;
+    }
+
+    const query = scoped.replaceAll('{term}', `"${phrase}"`);
+    return pinnedHost ? { query, skipped: false, pinnedHost } : { query, skipped: false };
+}
+
+function skip(reason) {
+    return { query: null, skipped: true, reason };
 }
