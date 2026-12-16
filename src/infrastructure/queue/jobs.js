@@ -124,13 +124,13 @@ export const QUEUE_DEFINITIONS = [
     {
         name: QUEUES.INTEL_ASSESS_AND_NOTIFY,
         policy: 'singleton',
-        retryLimit: 0,
-        retryDelay: 0,
+        retryLimit: 2,
+        retryDelay: 10,
         // One model call plus one alert, bounded by aiAssessment.timeoutSeconds.
         // Kept short because a singleton holds the next job while an expired
         // one is still counted active (see VULN_EXPLAIN).
         expireInSeconds: 300,
-        why: 'Singleton: one model call at a time, the same reason as vuln.explain — a local Ollama cannot take parallel calls and a hosted model rate-limits. Jobs queue rather than being refused, and a backed-up queue sends alerts without waiting (aiAssessment.maxAlertDelaySeconds). No pg-boss retry: a replay after the alert went out would send it twice; transient model errors are retried inside the handler, and notified_at guards the send.',
+        why: 'Singleton: one model call at a time, the same reason as vuln.explain — a local Ollama cannot take parallel calls and a hosted model rate-limits. Jobs queue rather than being refused; jobs that alert carry a higher priority than console-only ones, and a job older than aiAssessment.maxAlertDelaySeconds alerts at once and defers its assessment to a low-priority job. Retried twice, soon: a failure before the alert (a database blip) would otherwise lose it, and notified_at makes a replay after the alert send nothing.',
     },
     {
         name: QUEUES.AUTH_SWEEP,

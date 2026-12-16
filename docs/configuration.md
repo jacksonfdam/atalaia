@@ -125,7 +125,7 @@ Uses the model configured under **LLM summaries**. Each is also a console settin
 |----------|---------|-------------|
 | `AI_ASSESSMENT_ENABLED` | `true` | Assess every new breach incident and recon finding. Does nothing until a model is configured. Never changes severity or who is alerted. |
 | `AI_ASSESSMENT_TIMEOUT_SECONDS` | `20` | How long one assessment may take before the alert goes out without it. |
-| `AI_ASSESSMENT_MAX_ALERT_DELAY_SECONDS` | `60` | When assessments queue up behind a burst, an alert older than this is sent without waiting and assessed afterwards. |
+| `AI_ASSESSMENT_MAX_ALERT_DELAY_SECONDS` | `60` | When assessments queue up behind a burst, an alert older than this is sent without waiting; its assessment is queued behind the remaining alerts. |
 
 ## Weekly email report
 

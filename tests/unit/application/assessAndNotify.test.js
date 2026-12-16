@@ -27,10 +27,11 @@ const store = kind => ({
 const breachStore = store('breach');
 const reconStore = store('recon');
 
-const generateAssessment = jest.fn(async () => {
+const answer = async () => {
     calls.push('generate');
     return { summary: 's', risk: 'HIGH', reasoning: 'r', nextSteps: [], model: 'm', generatedAt: 'now' };
-});
+};
+const generateAssessment = jest.fn(answer);
 const notifyBreachIncident = jest.fn(async () => calls.push('notifyBreach'));
 const notifyReconFinding = jest.fn(async () => calls.push('notifyRecon'));
 const getAsset = jest.fn(async () => ({ id: 1, kind: 'EMAIL', value: 'a@acme.com' }));
@@ -68,6 +69,7 @@ beforeEach(() => {
     settings.set('aiAssessment.timeoutSeconds', 20);
     settings.set('aiAssessment.maxAlertDelaySeconds', 60);
     jest.clearAllMocks();
+    generateAssessment.mockImplementation(answer);
     rows.recon.set(5, { id: 5, assetId: 1, severity: 'HIGH', assessment: null, notifiedAt: null });
     rows.breach.set(9, { id: 9, assetId: 1, severity: 'CRITICAL', assessment: null, notifiedAt: null });
 });
@@ -91,13 +93,39 @@ describe('assessAndNotify', () => {
         expect(notifyBreachIncident).not.toHaveBeenCalled();
     });
 
-    test('a job older than the max alert delay announces first, then assesses', async () => {
+    test('a job older than the max alert delay announces at once and hands assessment to a later job', async () => {
         const result = await assessAndNotify(
             { kind: 'breach', id: 9, notify: true, enqueuedAt: NOW - 61_000 },
             { now }
         );
-        expect(result).toEqual({ assessed: true, notified: true });
-        expect(calls).toEqual(['notifyBreach', 'breach.markNotified', 'generate', 'breach.setAssessment']);
+        expect(result).toEqual({ assessed: false, notified: true });
+        expect(calls).toEqual(['notifyBreach', 'breach.markNotified']);
+        expect(generateAssessment).not.toHaveBeenCalled();
+        expect(enqueue).toHaveBeenCalledWith(
+            'intel.assessAndNotify',
+            expect.objectContaining({ kind: 'breach', id: 9, notify: false }),
+            expect.objectContaining({ priority: 0 })
+        );
+    });
+
+    test('a burst of late jobs with a model that never answers alerts every hit without calling it', async () => {
+        generateAssessment.mockImplementation(() => new Promise(() => {}));
+        for (let id = 100; id < 110; id += 1) {
+            rows.recon.set(id, { id, assetId: 1, severity: 'HIGH', assessment: null, notifiedAt: null });
+        }
+        for (let id = 100; id < 110; id += 1) {
+            await assessAndNotify({ kind: 'recon', id, notify: true, enqueuedAt: NOW - 120_000 }, { now });
+        }
+        expect(notifyReconFinding).toHaveBeenCalledTimes(10);
+        expect(generateAssessment).not.toHaveBeenCalled();
+    });
+
+    test('a store error while assessing still sends the alert', async () => {
+        reconStore.setAssessment.mockRejectedValueOnce(new Error('db blip'));
+        const result = await assessAndNotify({ kind: 'recon', id: 5, notify: true, enqueuedAt: NOW }, { now });
+        expect(result.notified).toBe(true);
+        expect(notifyReconFinding).toHaveBeenCalled();
+        expect(calls).toContain('recon.markNotified');
     });
 
     test('assessment switched off still announces, and stores nothing', async () => {
@@ -151,5 +179,17 @@ describe('enqueueAssessment', () => {
         expect(queue).toBe('intel.assessAndNotify');
         expect(data).toMatchObject({ kind: 'recon', id: 5, notify: true, force: false });
         expect(typeof data.enqueuedAt).toBe('number');
+    });
+
+    test('jobs that alert go ahead of console-only assessments', async () => {
+        await enqueueAssessment({ kind: 'recon', id: 5, notify: true });
+        await enqueueAssessment({ kind: 'recon', id: 6, notify: false });
+        const [alerting, quiet] = enqueue.mock.calls.map(c => c[2].priority);
+        expect(alerting).toBeGreaterThan(quiet);
+    });
+
+    test('a refused job is treated as a failure, not silently dropped', async () => {
+        enqueue.mockResolvedValueOnce({ accepted: false, jobId: null });
+        await expect(enqueueAssessment({ kind: 'recon', id: 5, notify: true })).rejects.toThrow(/refused/);
     });
 });
