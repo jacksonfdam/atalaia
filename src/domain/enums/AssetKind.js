@@ -21,6 +21,13 @@ export const AssetKind = Object.freeze({
 });
 
 /**
+ * The kinds the active recon scan can search for as a quoted term, when the
+ * operator opts the asset in. The rest stay breach-only: a pattern, a hash or an
+ * IP address does not make a useful search query.
+ */
+export const RECON_TERM_KINDS = Object.freeze([AssetKind.KEYWORD, AssetKind.EMAIL, AssetKind.USERNAME]);
+
+/**
  * @param {string} kind
  * @returns {boolean}
  */

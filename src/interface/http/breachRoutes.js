@@ -5,6 +5,7 @@ import {
     createAsset,
     updateAsset,
     deleteAsset,
+    isReconTermKind,
 } from '../../infrastructure/breach/monitoredAssetStore.js';
 import {
     listSources,
@@ -65,6 +66,7 @@ function presentAsset(asset) {
         pattern: asset.pattern,
         label: asset.label,
         enabled: asset.enabled,
+        reconEnabled: asset.reconEnabled,
         createdAt: asset.createdAt,
         updatedAt: asset.updatedAt,
     };
@@ -144,12 +146,12 @@ export function createBreachRoutes() {
     });
 
     router.post('/assets', async (req, res) => {
-        const { kind, value, pattern, label } = req.body ?? {};
+        const { kind, value, pattern, label, reconEnabled } = req.body ?? {};
         if (!kind || !value) {
             return res.status(400).json({ error: 'kind and value are required' });
         }
         try {
-            const asset = await createAsset({ kind, value, pattern, label });
+            const asset = await createAsset({ kind, value, pattern, label, reconEnabled });
             res.status(201).json(presentAsset(asset));
         } catch (error) {
             res.status(400).json({ error: error.message });
@@ -162,7 +164,7 @@ export function createBreachRoutes() {
     // value. Each entry runs through the same create path, so stored duplicates
     // are skipped and soft-deleted assets are revived.
     router.post('/assets/bulk', async (req, res) => {
-        const { text, kind } = req.body ?? {};
+        const { text, kind, reconEnabled } = req.body ?? {};
         if (!text || !String(text).trim()) {
             return res.status(400).json({ error: 'text is required' });
         }
@@ -180,7 +182,10 @@ export function createBreachRoutes() {
         const failed = [];
         for (const entry of entries) {
             try {
-                created.push(presentAsset(await createAsset(entry)));
+                // The opt-in applies to the term kinds in the list; a domain or an
+                // IP in the same paste is still added, just not as a recon term.
+                const optIn = reconEnabled === true && isReconTermKind(normalizeAssetKind(entry.kind));
+                created.push(presentAsset(await createAsset({ ...entry, reconEnabled: optIn })));
             } catch (error) {
                 if (/already monitored/i.test(error.message)) duplicates.push(entry.value);
                 else failed.push({ value: entry.value, error: error.message });
@@ -191,8 +196,13 @@ export function createBreachRoutes() {
     });
 
     router.patch('/assets/:id', async (req, res) => {
-        const { label, pattern, enabled } = req.body ?? {};
-        const asset = await updateAsset(req.params.id, { label, pattern, enabled });
+        const { label, pattern, enabled, reconEnabled } = req.body ?? {};
+        let asset;
+        try {
+            asset = await updateAsset(req.params.id, { label, pattern, enabled, reconEnabled });
+        } catch (error) {
+            return res.status(400).json({ error: error.message });
+        }
         if (!asset) return res.status(404).json({ error: 'Asset not found' });
         res.json(presentAsset(asset));
     });

@@ -227,4 +227,54 @@ describe('Breach Monitor API', () => {
         const second = await request(app).post(`${BASE}/scan`).set(KEY);
         expect(second.status).toBe(409);
     });
+    test('a term asset can opt in to recon searches', async () => {
+        const created = await request(app)
+            .post(`${BASE}/assets`)
+            .set(KEY)
+            .send({ kind: 'email', value: 'a@acme.com', reconEnabled: true });
+        expect(created.status).toBe(201);
+        expect(created.body.reconEnabled).toBe(true);
+
+        const off = await request(app).patch(`${BASE}/assets/${created.body.id}`).set(KEY).send({ reconEnabled: false });
+        expect(off.status).toBe(200);
+        expect(off.body.reconEnabled).toBe(false);
+    });
+
+    test('recon opt-in is refused for a kind that cannot be searched', async () => {
+        const res = await request(app)
+            .post(`${BASE}/assets`)
+            .set(KEY)
+            .send({ kind: 'hash', value: '5f4dcc3b5aa765d61d8327deb882cf99', reconEnabled: true });
+        expect(res.status).toBe(400);
+        expect(res.body.error).toBe('recon_not_applicable');
+
+        const domain = await request(app).post(`${BASE}/assets`).set(KEY).send({ kind: 'domain', value: 'acme.com' });
+        const patched = await request(app).patch(`${BASE}/assets/${domain.body.id}`).set(KEY).send({ reconEnabled: true });
+        expect(patched.status).toBe(400);
+        expect(patched.body.error).toBe('recon_not_applicable');
+    });
+
+    test('bulk import opts every term entry in, and leaves non-term kinds alone', async () => {
+        const res = await request(app)
+            .post(`${BASE}/assets/bulk`)
+            .set(KEY)
+            .send({ text: 'a@acme.com, b@acme.com, acme.com', reconEnabled: true });
+        expect(res.status).toBe(201);
+        const byValue = Object.fromEntries(res.body.created.map(a => [a.value, a.reconEnabled]));
+        expect(byValue).toEqual({ 'a@acme.com': true, 'b@acme.com': true, 'acme.com': false });
+    });
+
+    test('reconTermAssets returns only opted-in, enabled, live term assets', async () => {
+        const { reconTermAssets } = await import('#app/infrastructure/breach/monitoredAssetStore.js');
+        const make = body => request(app).post(`${BASE}/assets`).set(KEY).send(body);
+        await make({ kind: 'keyword', value: 'acme-internal', reconEnabled: true });
+        await make({ kind: 'email', value: 'quiet@acme.com' });
+        const disabled = await make({ kind: 'username', value: 'jdoe', reconEnabled: true });
+        await request(app).patch(`${BASE}/assets/${disabled.body.id}`).set(KEY).send({ enabled: false });
+        const gone = await make({ kind: 'email', value: 'gone@acme.com', reconEnabled: true });
+        await request(app).delete(`${BASE}/assets/${gone.body.id}`).set(KEY);
+        await make({ kind: 'domain', value: 'acme.com' });
+
+        expect((await reconTermAssets()).map(a => a.value)).toEqual(['acme-internal']);
+    });
 });

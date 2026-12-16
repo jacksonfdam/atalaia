@@ -1,6 +1,6 @@
 import { query, queryAll, queryOne } from '../db/pool.js';
 import MonitoredAsset from '../../domain/entities/MonitoredAsset.js';
-import { normalizeAssetKind } from '../../domain/enums/AssetKind.js';
+import { normalizeAssetKind, RECON_TERM_KINDS } from '../../domain/enums/AssetKind.js';
 
 /**
  * Persistence for the assets the Breach Monitor watches.
@@ -53,6 +53,27 @@ export async function enabledAssets() {
     return listAssets({ enabledOnly: true });
 }
 
+/** Whether an asset kind can be searched as a recon term. @param {string} kind */
+export function isReconTermKind(kind) {
+    return RECON_TERM_KINDS.includes(kind);
+}
+
+/**
+ * The term assets the active recon scan searches: live, enabled, of a term kind,
+ * and opted in by the operator. Nothing else is ever sent to a search provider.
+ * @returns {Promise<MonitoredAsset[]>}
+ */
+export async function reconTermAssets() {
+    const rows = await queryAll(
+        `SELECT * FROM monitored_assets
+          WHERE deleted_at IS NULL AND enabled = true AND recon_enabled = true
+            AND kind = ANY(@kinds)
+          ORDER BY id`,
+        { kinds: [...RECON_TERM_KINDS] }
+    );
+    return rows.map(toEntity);
+}
+
 /** @param {number|string} id @returns {Promise<MonitoredAsset|null>} */
 export async function getAsset(id) {
     const row = await queryOne('SELECT * FROM monitored_assets WHERE id = @id', { id });
@@ -63,7 +84,7 @@ export async function getAsset(id) {
  * Add an asset, or revive a previously-deleted one with the same (kind, value)
  * rather than colliding with its leftover row.
  *
- * @param {{ kind: string, value: string, pattern?: string, label?: string }} input
+ * @param {{ kind: string, value: string, pattern?: string, label?: string, reconEnabled?: boolean }} input
  * @returns {Promise<MonitoredAsset>}
  * @throws {Error} on an unknown kind, or when the live asset already exists
  */
@@ -80,6 +101,9 @@ export async function createAsset(input) {
     );
     if (existingLive) throw new Error('Asset already monitored');
 
+    const reconEnabled = input.reconEnabled === true;
+    if (reconEnabled && !isReconTermKind(kind)) throw new Error('recon_not_applicable');
+
     // A prior deleted row with the same key blocks the insert's partial unique
     // index path only if it were live; it is not, but the key may still exist —
     // revive it so we never accumulate duplicates.
@@ -92,19 +116,19 @@ export async function createAsset(input) {
         const row = await queryOne(
             `UPDATE monitored_assets
                 SET pattern = @pattern, label = @label, enabled = true,
-                    deleted_at = NULL, updated_at = now()
+                    recon_enabled = @reconEnabled, deleted_at = NULL, updated_at = now()
               WHERE id = @id
               RETURNING *`,
-            { id: deleted.id, pattern: input.pattern ?? null, label: input.label ?? null }
+            { id: deleted.id, pattern: input.pattern ?? null, label: input.label ?? null, reconEnabled }
         );
         return toEntity(row);
     }
 
     const row = await queryOne(
-        `INSERT INTO monitored_assets (kind, value, pattern, label)
-         VALUES (@kind, @value, @pattern, @label)
+        `INSERT INTO monitored_assets (kind, value, pattern, label, recon_enabled)
+         VALUES (@kind, @value, @pattern, @label, @reconEnabled)
          RETURNING *`,
-        { kind, value, pattern: input.pattern ?? null, label: input.label ?? null }
+        { kind, value, pattern: input.pattern ?? null, label: input.label ?? null, reconEnabled }
     );
     return toEntity(row);
 }
@@ -112,7 +136,7 @@ export async function createAsset(input) {
 /**
  * Patch an asset's mutable fields. Only provided keys change.
  * @param {number|string} id
- * @param {{ label?: string, pattern?: string, enabled?: boolean }} patch
+ * @param {{ label?: string, pattern?: string, enabled?: boolean, reconEnabled?: boolean }} patch
  * @returns {Promise<MonitoredAsset|null>}
  */
 export async function updateAsset(id, patch) {
@@ -122,6 +146,14 @@ export async function updateAsset(id, patch) {
     if (patch.label !== undefined) { sets.push('label = @label'); params.label = patch.label; }
     if (patch.pattern !== undefined) { sets.push('pattern = @pattern'); params.pattern = patch.pattern; }
     if (patch.enabled !== undefined) { sets.push('enabled = @enabled'); params.enabled = Boolean(patch.enabled); }
+    if (patch.reconEnabled !== undefined) {
+        if (patch.reconEnabled === true) {
+            const current = await getAsset(id);
+            if (current && !isReconTermKind(current.kind)) throw new Error('recon_not_applicable');
+        }
+        sets.push('recon_enabled = @reconEnabled');
+        params.reconEnabled = patch.reconEnabled === true;
+    }
 
     if (sets.length === 0) return getAsset(id);
 
