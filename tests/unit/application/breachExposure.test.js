@@ -41,3 +41,13 @@ describe('evaluateExposure', () => {
         expect(evaluateExposure(assets, [{ text: 'totally unrelated' }], { sourceName: 'manual' })).toHaveLength(0);
     });
 });
+
+describe('evaluateExposure with a ransomware listing', () => {
+    test('passes the signal and the asset ownership to the severity rule', () => {
+        const item = { text: 'ACME Corp supplier.com listed by Akira', signal: 'ransomware_listing', incidentKey: 'ransomware:akira' };
+        const [owned] = evaluateExposure([{ id: 1, kind: 'DOMAIN', value: 'supplier.com', ownership: 'owned' }], [item], { sourceName: 'ransomlook' });
+        const [third] = evaluateExposure([{ id: 1, kind: 'DOMAIN', value: 'supplier.com', ownership: 'third_party' }], [item], { sourceName: 'ransomlook' });
+        expect(owned.severity).toBe('CRITICAL');
+        expect(third.severity).toBe('HIGH');
+    });
+});
