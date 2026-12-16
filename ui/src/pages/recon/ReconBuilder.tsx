@@ -159,6 +159,36 @@ export function ReconBuilder({ onAuthLost }: { onAuthLost: () => void }) {
     [templates],
   );
 
+  // Selection is over what is on screen: All/None act on the filtered list, and a
+  // filter change never leaves a hidden row selected.
+  const [picked, setPicked] = useState<Set<number>>(new Set());
+  const [onlyStack, setOnlyStack] = useState(false);
+  const stack = catalog.data?.stack;
+  const shown = onlyStack ? templates.filter(t => t.relevant) : templates;
+  const chosen = shown.filter(t => picked.has(t.id));
+
+  function togglePick(id: number, on: boolean) {
+    setPicked(prev => {
+      const next = new Set(prev);
+      if (on) next.add(id); else next.delete(id);
+      return next;
+    });
+  }
+
+  const [copiedMany, setCopiedMany] = useState(false);
+
+  /** One query per line, scoped with the builder's site: when it is filled in. */
+  async function copySelected() {
+    const site = f.site.trim();
+    const lines = chosen.map(t => (site && !/\bsite:/i.test(t.dork) ? `site:${site} ${t.dork}` : t.dork));
+    try {
+      await navigator.clipboard.writeText(lines.join('\n'));
+      setCopiedMany(true);
+    } catch {
+      setCopiedMany(false);
+    }
+  }
+
   /** Drop a catalog dork into the free-text field as an editable starting point. */
   function load(dork: string) {
     setF({ ...EMPTY, terms: dork });
@@ -262,21 +292,43 @@ export function ReconBuilder({ onAuthLost }: { onAuthLost: () => void }) {
               <option value="">All categories</option>
               {categories.map(c => <option key={c} value={c}>{c}</option>)}
             </select>
+            {stack?.filtered ? (
+              <label>
+                <input type="checkbox" checked={onlyStack} onChange={e => setOnlyStack(e.target.checked)} /> Only my stack
+              </label>
+            ) : null}
+          </div>
+
+          <div className="filters">
+            <button onClick={() => { setPicked(new Set(shown.map(t => t.id))); setCopiedMany(false); }}
+              disabled={shown.length === 0 || chosen.length === shown.length}>
+              Select all
+            </button>
+            <button onClick={() => { setPicked(new Set()); setCopiedMany(false); }} disabled={picked.size === 0}>
+              Select none
+            </button>
+            <button className="primary" onClick={copySelected} disabled={chosen.length === 0}>
+              {copiedMany ? 'Copied' : `Copy selected (${chosen.length})`}
+            </button>
+            {f.site.trim() ? <span className="muted">scoped to site:{f.site.trim()}</span> : null}
           </div>
 
           {catalog.error ? <Notice kind="error">{catalog.error}</Notice> : null}
 
           {catalog.loading ? (
             <Loading what="library" />
-          ) : templates.length === 0 ? (
+          ) : shown.length === 0 ? (
             <Empty>No dorks match. Seed the catalog from the Catalog tab.</Empty>
           ) : (
             <ul className="plain-list">
-              {templates.map(t => (
+              {shown.map(t => (
                 <li key={t.id} className="library-row">
+                  <input type="checkbox" aria-label={`Select ${t.title ?? t.externalId}`}
+                    checked={picked.has(t.id)} onChange={e => { togglePick(t.id, e.target.checked); setCopiedMany(false); }} />
                   <div>
                     <strong>{t.title ?? t.externalId}</strong>{' '}
                     <span className="muted">[{t.category}]</span>
+                    {!t.relevant ? <span className="muted"> — not in your stack</span> : null}
                     <code className="dork">{t.dork}</code>
                   </div>
                   <div className="library-row-actions">

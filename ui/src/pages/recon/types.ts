@@ -15,9 +15,19 @@ export interface DorkTemplateView {
   enabled: boolean;
   target: 'domain' | 'term';
   lastScannedAt: string | null;
+  /** False when the dork targets technology none of the repositories use. */
+  relevant: boolean;
+  relevanceReason: string | null;
+}
+
+export interface StackView {
+  filtered: boolean;
+  source: 'repositories' | 'config' | 'none';
+  repositories: number;
 }
 
 export interface CatalogPayload {
+  stack: StackView;
   templates: DorkTemplateView[];
 }
 
@@ -36,8 +46,9 @@ export interface ChecklistGroup {
 }
 
 export interface ChecklistPayload {
-  domain: string;
-  groups: ChecklistGroup[];
+  stack: StackView & { omitted: Array<{ id: number; title: string | null; reason: string }> };
+  domains: Array<{ domain: string; groups: ChecklistGroup[] }>;
+  invalid: string[];
 }
 
 export interface SearchProviderView {
