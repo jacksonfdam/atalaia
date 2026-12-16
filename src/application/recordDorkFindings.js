@@ -1,15 +1,18 @@
 import { upsertFinding } from '../infrastructure/recon/dorkFindingStore.js';
 import { notifyReconFinding } from '../infrastructure/notifiers/reconNotify.js';
+import { enqueueAssessment } from './assessAndNotify.js';
 import { getSetting } from '../infrastructure/settings.js';
 import logger from '../infrastructure/logger.js';
 
 /**
  * Persist a batch of proto findings and alert on the genuinely new exposures.
  *
- * Alerts fire only on an inserted finding (a new (asset, template, url)) at or
- * above the configured severity threshold — never on a re-sighting, so a scan of
- * an unchanged surface sends nothing. The store encrypts the snippet; only the
- * masked hint reaches the alert.
+ * Every inserted finding (a new (asset, template, url)) is queued for the
+ * assess-and-notify job, so the console gets the model's assessment; only those
+ * at or above the configured severity threshold are announced — never a
+ * re-sighting, so a scan of an unchanged surface sends nothing. If the queue
+ * cannot take the job, an announced finding alerts directly. The store encrypts
+ * the snippet; only the masked hint reaches the alert.
  *
  * @param {Array<object>} protoFindings
  * @returns {Promise<{ findings: number, inserted: number, notified: number }>}
@@ -28,10 +31,14 @@ export async function recordDorkFindings(protoFindings) {
         const { finding, inserted: isNew } = await upsertFinding(p);
         if (!isNew) continue;
         inserted += 1;
-        if ((RANK[finding.severity] ?? 0) >= threshold) {
-            await notifyReconFinding(finding);
-            notified += 1;
+        const notify = (RANK[finding.severity] ?? 0) >= threshold;
+        try {
+            await enqueueAssessment({ kind: 'recon', id: finding.id, notify });
+        } catch (err) {
+            logger.warn({ err, finding: finding.id }, 'Could not queue the recon alert');
+            if (notify) await notifyReconFinding(finding);
         }
+        if (notify) notified += 1;
     }
 
     logger.info({ findings: proto.length, inserted, notified }, 'Recorded dork findings');
