@@ -18,6 +18,7 @@ class DorkTemplate {
         title = null,
         dork,
         description = null,
+        remediation = null,
         severityHint = null,
         tags = [],
         enabled = true,
@@ -35,6 +36,8 @@ class DorkTemplate {
         this.title = title;
         this.dork = dork;
         this.description = description;
+        // How to fix what this dork finds; plain text, shown with every hit.
+        this.remediation = remediation;
         this.severityHint = severityHint;
         this.tags = Array.isArray(tags) ? tags : [];
         this.enabled = enabled === true || enabled === 1;

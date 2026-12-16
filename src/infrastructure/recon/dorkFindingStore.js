@@ -30,6 +30,10 @@ function redactSnippet(snippet) {
     return `•••• (${String(snippet).length} chars)`;
 }
 
+// The template's fix, read through the finding's template so it is never copied
+// into (and never goes stale in) the findings table.
+const WITH_REMEDIATION = '(SELECT t.remediation FROM dork_templates t WHERE t.id = f.template_id) AS remediation';
+
 function toEntity(row) {
     if (!row) return null;
     return new DorkFinding({
@@ -50,6 +54,7 @@ function toEntity(row) {
         observedAt: row.observed_at,
         assessment: row.assessment,
         notifiedAt: row.notified_at,
+        remediation: row.remediation,
         createdAt: row.created_at,
     });
 }
@@ -112,14 +117,14 @@ export async function upsertFinding(input) {
 export async function listFindings({ assetId = null, category = null, severity = null, status = null, limit = 200 } = {}) {
     const clauses = [];
     const params = { limit };
-    if (assetId !== null) { clauses.push('asset_id = @assetId'); params.assetId = assetId; }
-    if (category) { clauses.push('category = @category'); params.category = category; }
-    if (severity) { clauses.push('severity = @severity'); params.severity = severity; }
-    if (status) { clauses.push('status = @status'); params.status = status; }
+    if (assetId !== null) { clauses.push('f.asset_id = @assetId'); params.assetId = assetId; }
+    if (category) { clauses.push('f.category = @category'); params.category = category; }
+    if (severity) { clauses.push('f.severity = @severity'); params.severity = severity; }
+    if (status) { clauses.push('f.status = @status'); params.status = status; }
 
     const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
     const rows = await queryAll(
-        `SELECT * FROM dork_findings ${where} ORDER BY observed_at DESC LIMIT @limit`,
+        `SELECT f.*, ${WITH_REMEDIATION} FROM dork_findings f ${where} ORDER BY f.observed_at DESC LIMIT @limit`,
         params
     );
     return rows.map(toEntity);
@@ -127,7 +132,7 @@ export async function listFindings({ assetId = null, category = null, severity =
 
 /** @param {number|string} id @returns {Promise<DorkFinding|null>} */
 export async function getFinding(id) {
-    return toEntity(await queryOne('SELECT * FROM dork_findings WHERE id = @id', { id }));
+    return toEntity(await queryOne(`SELECT f.*, ${WITH_REMEDIATION} FROM dork_findings f WHERE f.id = @id`, { id }));
 }
 
 /**

@@ -124,6 +124,15 @@ describe('Recon Monitor passive API', () => {
         expect(all.body.domains[0].groups.flatMap(g => g.items).some(i => /jenkins/i.test(i.title))).toBe(true);
     });
 
+    test('carries a remediation on catalog entries and checklist items', async () => {
+        await request(app).post(`${BASE}/catalog/refresh`).set(KEY);
+        const { templates } = (await request(app).get(`${BASE}/catalog`).set(KEY)).body;
+        expect(templates.every(t => typeof t.remediation === 'string' && t.remediation.length > 0)).toBe(true);
+        const res = await request(app).get(`${BASE}/checklist?domain=example.com`).set(KEY);
+        const items = res.body.domains[0].groups.flatMap(g => g.items).filter(i => !i.skipped);
+        expect(items.every(i => i.remediation)).toBe(true);
+    });
+
     test('switches many catalog dorks at once', async () => {
         await request(app).post(`${BASE}/catalog/refresh`).set(KEY);
         const { templates } = (await request(app).get(`${BASE}/catalog`).set(KEY)).body;
@@ -187,6 +196,14 @@ describe('Recon Monitor active API', () => {
         const res = await request(app).post(`${BASE}/findings/${id}/acknowledge`).set(KEY);
         expect(res.status).toBe(200);
         expect(res.body.status).toBe('ACKNOWLEDGED');
+    });
+
+    test('a finding carries the fix of the template that found it, in the list and the detail', async () => {
+        const id = await seedFinding();
+        await query(`UPDATE dork_templates SET remediation = 'Delete the file.' WHERE external_id = 'e'`);
+        expect((await request(app).get(`${BASE}/findings/${id}`).set(KEY)).body.remediation).toBe('Delete the file.');
+        const list = await request(app).get(`${BASE}/findings?category=FILES_PASSWORDS`).set(KEY);
+        expect(list.body.findings.find(f => f.id === id).remediation).toBe('Delete the file.');
     });
 
     test('the MCP tool list includes the four recon tools', () => {
