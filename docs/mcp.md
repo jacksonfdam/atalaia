@@ -67,6 +67,8 @@ The transport is **stateless**: one MCP server per request, no session to keep. 
 | `list_owners` | The people alerts route to, and what each of them owns. |
 | `get_weekly_report` | The digest the weekly email sends. |
 | `list_technologies` | The static stack filter in `config/technologies.json`. |
+| `darkweb_investigate` | Queue a dark-web investigation (`query`, `preset`) and return its id. Writes: it starts a run that sends the query and the pages read to the configured model. Refused while `DARKWEB_INVESTIGATIONS_ENABLED` is off. |
+| `darkweb_investigation_get` | One investigation: status, report in Markdown, results, engines and pivot queries. |
 
 Repositories are addressed by numeric id or by URL — `"repository": "42"` and `"repository": "https://github.com/acme/api"` reach the same one.
 
@@ -74,7 +76,7 @@ Adding a tool is one entry in `src/interface/mcp/tools.js`; the server, the test
 
 ## What it will not do
 
-Everything except `explain_vulnerability` is declared `readOnlyHint`, and nothing here changes the state of a finding. Acknowledging, resolving, importing an organization and queueing a scan stay with the operator, in the console or the REST API — an agent that can close a finding is an agent that can close it for the wrong reason.
+Everything except `explain_vulnerability`, `recon_scan` and `darkweb_investigate` is declared `readOnlyHint`, and nothing here changes the state of a finding. Acknowledging, resolving, importing an organization and queueing a scan stay with the operator, in the console or the REST API — an agent that can close a finding is an agent that can close it for the wrong reason.
 
 The honesty rules of the rest of Atalaia hold at this boundary too: a repository that has never been scanned reports `lastScannedAt: null` rather than reading as clean, a version that cannot be compared is `unknown` with a reason, and an unknown CVE comes back as a tool error the agent can act on rather than a protocol failure it cannot.
 
