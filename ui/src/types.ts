@@ -949,3 +949,35 @@ export interface BreachImportResult {
   findings: BreachFinding[];
   incidents: BreachIncident[];
 }
+
+export type DarkwebEntryStatus = 'ONLINE' | 'OFFLINE' | 'UNKNOWN';
+
+export interface DarkwebCatalogEntry {
+  id: number;
+  category: string;
+  name: string;
+  url: string;
+  host: string | null;
+  isOnion: boolean;
+  status: DarkwebEntryStatus;
+  rssUrl: string | null;
+  extra: Record<string, string>;
+  guardRejection: string | null;
+  removed: boolean;
+  firstSeen: string;
+  lastSeen: string;
+}
+
+export interface DarkwebCatalogPayload {
+  source: { url: string; license: string; note: string };
+  categories: { category: string; use: string }[];
+  entries: DarkwebCatalogEntry[];
+}
+
+export interface DarkwebCatalogState {
+  category: string;
+  state: 'ok' | 'EMPTY' | 'failed';
+  etag: string | null;
+  error: string | null;
+  refreshedAt: string;
+}
