@@ -1,4 +1,4 @@
-# Three services, no database.
+# Three services, plus an opt-in Tor proxy, no database.
 #
 # Postgres is not here on purpose: bring your own — a container, a managed
 # instance, anything speaking 13 or later — and reach it through DATABASE_URL.
@@ -21,6 +21,9 @@ services:
       # Left to env_file, an exported PORT moves those two while the app keeps
       # listening on the one in .env, and the health check never connects.
       - PORT=${PORT:-3000}
+      # Set by the launcher when Tor is started (`up --tor`); empty otherwise,
+      # which leaves every Tor-based source inert.
+      - TOR_SOCKS_URL=${TOR_SOCKS_URL:-}
       # Required, and it has to be reachable *from inside a container*: a local
       # A database on 127.0.0.1 is the container itself in here. The launcher
       # translates loopback to host.docker.internal for you; running compose by
@@ -50,6 +53,7 @@ services:
       - .env
     environment:
       - NODE_ENV=production
+      - TOR_SOCKS_URL=${TOR_SOCKS_URL:-}
       - DATABASE_URL=${DATABASE_URL:?set it to a URL a container can reach, or run ./scripts/atalaia.sh up}
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -88,3 +92,14 @@ services:
       timeout: 5s
       retries: 3
       start_period: 10s
+
+  # Tor, for the dark-web sources that read onion addresses. Opt-in: the `tor`
+  # profile keeps it out of a plain `up`; `./scripts/atalaia.sh up --tor` (or
+  # TOR_ENABLED=true) starts it and points TOR_SOCKS_URL at it. No published
+  # port: only the other containers on this network reach it.
+  atalaia-tor:
+    profiles: ["tor"]
+    build:
+      context: .
+      dockerfile: docker/tor/Dockerfile
+    restart: unless-stopped

@@ -1,0 +1,20 @@
+# Tor for Atalaia: a SOCKS proxy for the worker and the API, nothing else.
+#
+# Not a relay, not an exit, no hidden service. The SOCKS port listens on the
+# container network so the other Atalaia containers can reach it; it is never
+# published to the host, and the policy below refuses anything outside private
+# address space, so even a mistaken port mapping does not make it an open proxy.
+SocksPort 0.0.0.0:9050
+SocksPolicy accept 10.0.0.0/8
+SocksPolicy accept 172.16.0.0/12
+SocksPolicy accept 192.168.0.0/16
+SocksPolicy accept 127.0.0.0/8
+SocksPolicy reject *
+
+ORPort 0
+ExitRelay 0
+ExitPolicy reject *:*
+ClientOnly 1
+
+DataDirectory /var/lib/tor
+Log notice stdout
