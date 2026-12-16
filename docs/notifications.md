@@ -235,7 +235,7 @@ Summary: what leaked, and where
 What it is and is not:
 
 - **Context only.** The rule severity, the alert threshold and the decision to alert are unchanged; the console shows the model's risk as an outlined *AI* badge beside the severity, never in its place.
-- **Masked input.** The model sees the masked evidence hint, the source, the matched item and the rule severity — never the encrypted evidence or a raw snippet.
+- **Masked input.** The model sees the masked evidence hint, the source, the matched item and the rule severity — never the encrypted evidence or a raw snippet. The matched item is your watched keyword, email or username itself, so with a hosted model it leaves your network; use a local model, or set `AI_ASSESSMENT_ENABLED=false`, if it must not.
 - **Never in the way.** No model, `AI_ASSESSMENT_ENABLED=false`, a timeout (`AI_ASSESSMENT_TIMEOUT_SECONDS`, default 20) or a reply that does not parse — the alert goes out without the two lines, and the console says why.
 - **Bounded wait.** The job runs one model call at a time. When a burst of hits queues up, an alert that has waited longer than `AI_ASSESSMENT_MAX_ALERT_DELAY_SECONDS` (default 60) is sent at once and its assessment is queued behind the remaining alerts, for the console. Alerting jobs also go ahead of console-only ones. The worst-case delay is roughly that plus one timeout.
 - **Sent once.** `notified_at` on the incident or finding guards the send, so a job replayed after a worker dies does not announce twice. An escalating breach incident alerts once more and keeps its existing assessment.
