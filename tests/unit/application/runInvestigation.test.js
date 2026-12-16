@@ -64,6 +64,25 @@ describe('runInvestigation', () => {
         expect((await runInvestigation(7, { store, llm: stubModel({ filter: '' }), search: okSearch, fetchText: jest.fn() })).status).toBe('nothing_relevant');
     });
 
+    test('a filter reply with no result numbers is a failure that says so, not "nothing relevant"', async () => {
+        const store = memoryStore();
+        const fetchText = jest.fn();
+        const row = await runInvestigation(7, { store, llm: stubModel({ filter: 'lockpick, ransomware, data shop' }), search: okSearch, fetchText });
+        expect(row.status).toBe('failed');
+        expect(row.error).toMatch(/result numbers/);
+        expect(fetchText).not.toHaveBeenCalled();
+    });
+
+    test('the filter sees one numbered list of results, inside one untrusted block', async () => {
+        const store = memoryStore();
+        const llm = stubModel({ filter: '' });
+        await runInvestigation(7, { store, llm, search: okSearch, fetchText: jest.fn() });
+        const prompt = llm.complete.mock.calls.map(c => c[0]).find(p => p.includes('STAGE:FILTER'));
+        expect(prompt.split(UNTRUSTED_OPEN)).toHaveLength(2);
+        expect(prompt).toContain(`1. Acme Corp database — ${A}`);
+        expect(prompt).toContain(`2. Other thing — ${B}`);
+    });
+
     test('no page could be read: nothing_readable', async () => {
         const store = memoryStore();
         const fetchText = jest.fn(async () => { throw new Error('Proxy connection timed out'); });
