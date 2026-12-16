@@ -65,6 +65,8 @@ curl -X POST -H "X-API-Key: $API_KEY" \
 
 A **new or escalating** incident alerts every configured channel — Slack, Microsoft Teams, Discord and Telegram — each deciding for itself whether it is set up, each send isolated so one failing channel never blocks the rest. Routine repeats do not alert, so a busy feed cannot flood the channels.
 
+Before the alert goes out, the configured model writes an **assessment** of the incident — a summary, its own risk opinion and next steps — which is stored on the incident and carried in the alert. The model sees the masked evidence hint only, never the encrypted evidence. It never changes the severity or the decision to alert, and a model that is missing, slow or broken never holds an alert back; see [Notifications](notifications.md#ai-assessment-of-breach-and-recon-hits).
+
 ## Secrets never leak
 
 A breach finding can contain a plaintext password. It is encrypted at rest with the same AES-256-GCM key as the rest of Atalaia's secrets (`TOKEN_ENCRYPTION_KEY`, or `API_KEY` as a fallback), and **never** appears in a list response, in an alert, or in a log — those carry a masked hint (`you@acme.com:••••`) and counts only. Vendor API keys are stored the same way and the API returns only "configured + hint", like every other credential. An environment-pinned vendor key (`SPYCLOUD_API_KEY`, `FLASHPOINT_API_KEY`, …) makes its console field read-only and a write to it answers `409`.
@@ -111,7 +113,8 @@ All under `/api/v1/breach-monitor`, all behind the API key and the feature flag.
 |--------|------|---------|
 | `GET` | `/overview` | dashboard: asset and incident counts, recent incidents, per-source status, scan state |
 | `GET` `POST` | `/assets` | list, add |
-| `PATCH` `DELETE` | `/assets/:id` | edit, soft-delete |
+| `PATCH` `DELETE` | `/assets/:id` | edit (including `reconEnabled` for keywords, emails and usernames), soft-delete |
+| `POST` | `/assets/bulk` | add a pasted list (`reconEnabled` opts its keyword, email and username entries in to recon) |
 | `GET` | `/sources` | every source with its status and key state |
 | `PATCH` | `/sources/:name` | enable / disable |
 | `PUT` | `/sources/:name/config` | store a vendor API key (409 if env-pinned) |
@@ -122,6 +125,7 @@ All under `/api/v1/breach-monitor`, all behind the API key and the feature flag.
 | `GET` | `/findings` | findings (masked evidence only) |
 | `GET` | `/incidents`, `/incidents/:id` | incidents |
 | `POST` | `/incidents/:id/acknowledge`, `/resolve` | status transitions |
+| `POST` | `/incidents/:id/assessment` | regenerate the model's assessment (`202`; `409` when no model is ready or assessment is off); never re-alerts |
 | `GET` `POST` | `/scan` | vendor collection progress / trigger |
 
 ## Console

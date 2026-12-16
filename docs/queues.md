@@ -17,6 +17,7 @@ Defined once in `src/infrastructure/queue/jobs.js`, which the API, the worker an
 | `vuln.explain` | singleton | none | Write the model's text — an explanation or a mitigation guide — for a selection of CVEs |
 | `report.weekly` | exclusive | 3, after 5min | The Monday digest |
 | `advisory.enrich` | exclusive | 1, after 10min | Ask GitHub for the version ranges of stored CVEs that name something the fleet runs |
+| `intel.assessAndNotify` | singleton | none | Write the model's assessment of one new breach incident or recon finding, then send its alert |
 
 **The definitions are applied on every boot, not only the first.** pg-boss creates a queue idempotently, and idempotent means no-op: an existing queue keeps the options it was created with. So an edit here used to change the file and nothing else — found by shortening an expiry window and watching the old one still apply. Each boot now updates the retries and the expiry to match this file.
 
@@ -27,6 +28,8 @@ The **policy** is the exception. It decides how jobs already sitting in the tabl
 `deps.versions` is exclusive *per repository*, through a `singletonKey` of `repo:<id>`: two repositories may be checked at once, the same one may not.
 
 `vuln.explain` is a **singleton** rather than exclusive: one runs at a time, and a second selection queues behind it instead of being refused. Acknowledging a batch enqueues the mitigation guides for it, and refusing that because somebody else's batch is halfway through would be a queue lesson nobody asked for. It does not retry — a CVE the model choked on is recorded per CVE in the progress row, and replaying the batch would rewrite everything that already succeeded. Its expiry window is fifteen minutes, sized to two hundred CVEs at four seconds each: that window is how long a killed worker's batch blocks everything behind it, and `DELETE /api/v1/vulnerabilities/batch/explain` is the way out without waiting.
+
+`intel.assessAndNotify` is a **singleton** for the same reason as `vuln.explain`: one model call at a time, because a local Ollama cannot take parallel calls and a hosted model rate-limits. Jobs queue rather than being refused, and a job that has waited past `AI_ASSESSMENT_MAX_ALERT_DELAY_SECONDS` sends its alert before assessing. It does not retry at the pg-boss level — a replay after the alert went out would send it twice — so transient model errors are retried inside the handler, and `notified_at` guards the send. Its expiry is five minutes: one model call and one alert.
 
 `repo.scan` is deliberately not exclusive — the jobs must be free to queue up. How many run at once is the worker's concurrency, `SCAN_CONCURRENCY` (default 10), the same number a fleet sweep uses inside its own job: the limit that matters is somebody else's rate limit, and it does not care which queue the work arrived on.
 

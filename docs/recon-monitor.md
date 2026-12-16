@@ -13,7 +13,7 @@ The feature flag is `RECON_MONITOR_ENABLED` (default **on** — the passive chec
 
 The Recon Monitor **does not** scrape Google directly, solve CAPTCHAs, rotate proxies, or drive a headless browser against a search engine's bot detection. Scraped Google results are against Google's terms and trip its automation defences; Atalaia does not build that. Active mode goes through **sanctioned search APIs** only — the provider runs the query under its own terms and quota, and Atalaia queries that API for your domains. Passive mode does not query anything at all: it hands you a URL to open yourself.
 
-Active mode also **never queries a domain you have not added as an asset**. Every dork is scoped to a monitored domain with an appended `site:<domain>`, and a catalog dork that pins its own foreign `site:` is skipped rather than run — you cannot aim the scanner at someone else's property.
+Active mode **never aims a query at someone else's property**. Every catalog dork is scoped to a monitored domain with an appended `site:<domain>`, and a catalog dork that pins its own foreign `site:` is skipped rather than run. The one exception is deliberate and narrow: a **term** template (below) may pin a site from a fixed list of leak and paste sites shipped with the code (`src/infrastructure/recon/leakSites.js`), and it only ever carries your own keywords, emails or usernames that you opted in. That searches the search engine's index of those sites for your terms; nothing is fetched from the sites themselves. A term template that pins any other host is skipped.
 
 ## The dork catalog
 
@@ -105,7 +105,20 @@ curl -X POST -H "X-API-Key: $API_KEY" http://localhost:3000/api/v1/recon-monitor
 # → 202 { "accepted": true, "jobId": "..." }   (409 if one is already running)
 ```
 
-One scan runs at a time (`exclusive` queue policy), so two never spend the metered search quota twice. A scan walks templates **least-recently-scanned first** under the `RECON_MAX_QUERIES_PER_RUN` budget, stamping each as it goes — so coverage rotates across runs instead of always starting at the top of the catalog. The nightly cadence is `RECON_SCAN_CRON` (default every 12 hours), armed only while the scan switch is on.
+One scan runs at a time (`exclusive` queue policy), so two never spend the metered search quota twice. A scan works in **units** — a template against one domain, one opted-in term, or one (domain, term) pair — and walks them **least-recently-scanned first** under the `RECON_MAX_QUERIES_PER_RUN` budget (each unit costs one query per enabled provider), stamping each one it takes. Coverage rotates across runs, so a watchlist with hundreds of terms is covered over several scans instead of the same few running every time. The nightly cadence is `RECON_SCAN_CRON` (default every 12 hours), armed only while the scan switch is on.
+
+## Watched terms
+
+Domains are always recon targets. Keywords, emails and usernames on the watchlist are searched too, but only the ones you **opt in** — the *Search in recon* toggle on the assets page, or `reconEnabled: true` on `POST /api/v1/breach-monitor/assets` and `/assets/bulk` (it applies to the keyword, email and username entries in a pasted list). New keywords default to on in the console; emails and usernames default to off, because they name people and every opted-in term is sent to your search provider. Email patterns, hashes and IP addresses never are.
+
+Opted-in terms are searched two ways, both as one quoted phrase:
+
+- **On leak sites** — `site:pastebin.com "acme-internal"`, and the same for each host on the leak-site list (paste sites, GitHub, GitLab, Trello, public Google Docs and Drive, S3, Notion).
+- **Inside your own domains** — `site:acme.com "a@acme.com"`, for every monitored domain and every opted-in term.
+
+These templates ship as the `leak-sites` source in the catalog (category `LEAKED_DATA`, severity `HIGH`), so you can browse and switch them off like any other. They are active-mode only and do not appear in the passive checklist.
+
+A term hit is recorded only when it is on the host the query was aimed at, and it is a `match` only when a high-fidelity provider returned it **and** the term is visible in the result's title or snippet; otherwise it is `unverified` with a reason.
 
 ## Findings
 
@@ -113,7 +126,9 @@ Matching obeys Atalaia's rule — **nothing unverified is claimed**. A result is
 
 A result snippet can contain a credential, so it is **encrypted at rest** (`crypto.js`, AES-256-GCM) and only a masked hint is ever listed, logged or alerted. The raw snippet is returned only through a deliberate reveal call. A re-sighting of the same exposure upserts `observed_at` and leaves your status untouched — a `RESOLVED` finding reappearing in a later scan does **not** reopen, and never re-alerts. An alert fires once, on a genuinely new exposure at or above `RECON_NOTIFY_MIN_SEVERITY` (default `HIGH`), across the same channels the vulnerability and breach pipelines use.
 
-Severity comes from the category of exposure: an exposed credential file is `CRITICAL`, a stack trace or risky file `HIGH`, a login portal or open directory `MEDIUM`, a server banner `LOW`.
+Severity comes from the category of exposure: an exposed credential file is `CRITICAL`, a stack trace, risky file or watched term on a leak site `HIGH`, a login portal or open directory `MEDIUM`, a server banner `LOW`.
+
+Every new finding also gets the configured model's **assessment** — a short summary, the model's own risk opinion and next steps — shown beside the rule severity and added to the alert. It never changes the severity or who is alerted; see [Notifications](notifications.md#ai-assessment-of-breach-and-recon-hits). `POST /api/v1/recon-monitor/findings/:id/assessment` regenerates it (`202`; `409` when no model is ready or assessment is off).
 
 ## MCP tools
 
