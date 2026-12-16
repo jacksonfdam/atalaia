@@ -28,6 +28,22 @@ export const AssetKind = Object.freeze({
 export const RECON_TERM_KINDS = Object.freeze([AssetKind.KEYWORD, AssetKind.EMAIL, AssetKind.USERNAME]);
 
 /**
+ * Whose domain a DOMAIN asset is. `owned` is the operator's own (the meaning
+ * DOMAIN always had); `third_party` is someone else's — a supplier, a partner —
+ * watched in breach and dark-web sources but never targeted by recon, which only
+ * ever searches the operator's own domains. Other kinds are always `owned`.
+ */
+export const AssetOwnership = Object.freeze({
+  OWNED: 'owned',
+  THIRD_PARTY: 'third_party',
+});
+
+/** @param {unknown} value @returns {boolean} */
+export function isValidOwnership(value) {
+  return Object.values(AssetOwnership).includes(value);
+}
+
+/**
  * @param {string} kind
  * @returns {boolean}
  */
