@@ -297,6 +297,29 @@ function renderSection(title, subtitle, section) {
     return html;
 }
 
+/**
+ * Ransomware leak-site listings and dark-web mentions of your assets, and the
+ * investigations run this week. Titles stay text: an onion address in a digest
+ * is something to copy deliberately, never one click away.
+ */
+function renderDarkweb(report) {
+    const darkweb = report.darkweb;
+    if (!darkweb) return '';
+    const rows = (title, section) =>
+        section.count === 0
+            ? ''
+            : `<div style="margin: 8px 0 4px 0; font-size: 13px; font-weight: 600; color: ${UTILITY_COLORS.text};">${title} — ${section.count}</div>
+               <ul style="margin: 0 0 8px 18px; padding: 0; font-size: 12px; color: ${UTILITY_COLORS.text};">
+                   ${section.items.map(item => `<li>${escapeHtml(item.title ?? item.query)}${item.severity ? ` <span style="color: ${UTILITY_COLORS.textMuted};">(${escapeHtml(item.severity)})</span>` : ''}${item.status && !item.severity ? ` <span style="color: ${UTILITY_COLORS.textMuted};">(${escapeHtml(item.status)})</span>` : ''}</li>`).join('')}
+               </ul>
+               ${section.count > section.items.length ? `<p style="margin: 0 0 8px 0; font-size: 12px; color: ${UTILITY_COLORS.textMuted};">and ${section.count - section.items.length} more — the console lists them all.</p>` : ''}`;
+    return `<h3 style="margin: 24px 0 4px 0; font-size: 16px; color: ${UTILITY_COLORS.text};">Dark web</h3>
+    <p style="margin: 0 0 8px 0; font-size: 12px; color: ${UTILITY_COLORS.textMuted};">${escapeHtml(darkweb.summary)}.</p>
+    ${rows('Ransomware leak-site listings', darkweb.listings)}
+    ${rows('Dark-web mentions', darkweb.mentions)}
+    ${rows('Investigations', darkweb.investigations)}`;
+}
+
 /** Dependencies a registry has moved past, per repository. */
 function renderDependencies(report) {
     const { count, repositories } = report.dependencies ?? { count: 0, repositories: [] };
@@ -375,6 +398,7 @@ function renderBody(report) {
             report.other
         ),
         renderDependencies(report),
+        renderDarkweb(report),
     ].join('');
 }
 
