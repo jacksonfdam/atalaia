@@ -112,6 +112,7 @@ Cloudflare's quick tunnel needs no account and no token, and downloads its binar
 | `TOR_ENABLED` | `false` | Read by the launcher only: `true` starts the bundled Tor container on every `up`, like `--tor`. |
 | `TOR_SOCKS_URL` | — | Where the API and the worker reach Tor, as `socks5h://host:port` (the `h` makes Tor resolve names). Set by the launcher when it starts Tor; set it yourself to use a Tor you already run. Unset, every Tor-based source stays inert and says so. |
 | `DARKWEB_SEARCH_MAX_QUERIES` | `20` | Asset × engine queries one Breach Monitor run may send to onion search engines. The rest wait for the next run, least recently searched first. |
+| `DARKWEB_LEAKSITE_MAX_PER_RUN` | `25` | Ransomware leak-site landing pages one Breach Monitor run may read over Tor. The rest wait for later runs, least recently read first. |
 | `DARKWEB_CATALOG_CRON` | `0 5 * * *` | When the dark-web catalog is re-read from deepdarkCTI. Runs only with the Breach Monitor on. |
 
 ## LLM summaries
