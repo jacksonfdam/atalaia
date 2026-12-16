@@ -17,6 +17,8 @@ const { schema } = useSchema('import_dork_catalog');
 const { importDorkCatalog } = await import('#app/application/importDorkCatalog.js');
 const { loadSeed } = await import('#app/infrastructure/recon/dorkCatalog.js');
 const { listTemplates } = await import('#app/infrastructure/recon/dorkTemplateStore.js');
+const { buildQuery } = await import('#app/application/reconQuery.js');
+const { LEAK_SITES } = await import('#app/infrastructure/recon/leakSites.js');
 
 beforeAll(async () => {
     if (!hasDatabase) return;
@@ -50,5 +52,18 @@ describe('importDorkCatalog', () => {
         await importDorkCatalog();
         const all = await listTemplates();
         expect(all).toHaveLength(seedLen);
+    });
+
+    test('imports the leak-site term templates, and every one builds a query', async () => {
+        await importDorkCatalog();
+        const terms = (await listTemplates()).filter(t => t.source === 'leak-sites');
+        expect(terms.length).toBe(LEAK_SITES.length + 1);
+        for (const t of terms) {
+            expect(t.target).toBe('term');
+            expect(t.category).toBe('LEAKED_DATA');
+            const built = buildQuery(t, { domain: 'acme.com', term: 'x' });
+            expect(built.skipped).toBe(false);
+        }
+        expect(terms.some(t => t.dork === 'site:{domain} {term}')).toBe(true);
     });
 });

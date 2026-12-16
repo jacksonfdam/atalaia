@@ -32,4 +32,12 @@ describe('generateReconChecklist', () => {
         const groups = generateReconChecklist('ex.com', templates);
         expect(groups.find(g => g.category === 'OTHER')).toBeUndefined();
     });
+
+    test('leaves term templates out: they are active-mode only', () => {
+        const groups = generateReconChecklist('ex.com', [
+            templates[1],
+            { id: 9, category: 'LEAKED_DATA', title: 'paste', dork: 'site:pastebin.com {term}', target: 'term', enabled: true },
+        ]);
+        expect(groups.map(g => g.category)).toEqual(['LOGIN_PORTALS']);
+    });
 });

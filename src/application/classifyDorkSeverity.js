@@ -12,6 +12,7 @@ import { DorkCategory } from '../domain/enums/DorkCategory.js';
  *
  *   credentials / juicy info                 → CRITICAL (immediately useful)
  *   vulnerable files / errors / network data → HIGH     (leaks internals)
+ *   leaked data (a watched term on a leak site) → HIGH
  *   login portals / dirs / advisories / footholds → MEDIUM (attack surface)
  *   server detection / devices / other       → LOW      (reconnaissance only)
  */
@@ -22,6 +23,7 @@ const BY_CATEGORY = {
     [DorkCategory.VULNERABLE_FILES]: Severity.HIGH,
     [DorkCategory.ERROR_MESSAGES]: Severity.HIGH,
     [DorkCategory.NETWORK_VULN_DATA]: Severity.HIGH,
+    [DorkCategory.LEAKED_DATA]: Severity.HIGH,
     [DorkCategory.LOGIN_PORTALS]: Severity.MEDIUM,
     [DorkCategory.SENSITIVE_DIRECTORIES]: Severity.MEDIUM,
     [DorkCategory.ADVISORIES_VULNS]: Severity.MEDIUM,

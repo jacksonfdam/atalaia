@@ -13,6 +13,9 @@ import { scopeDork } from './reconQuery.js';
  * (no URL), so the operator can see it exists without being handed an off-scope
  * query.
  *
+ * Term templates are left out: they need an opted-in term asset and are
+ * active-mode only (showing them per term would change this route).
+ *
  * @param {string} domain
  * @param {Array<{ id, category, title, dork, enabled }>} templates
  * @returns {Array<{ category, items: Array<{ id, title, query, url, skipped, reason? }> }>}
@@ -21,7 +24,7 @@ export function generateReconChecklist(domain, templates) {
     const groups = new Map();
 
     for (const t of templates) {
-        if (t.enabled === false) continue;
+        if (t.enabled === false || t.target === 'term') continue;
         const { query, skipped, reason } = scopeDork(t.dork, domain);
         const item = {
             id: t.id,

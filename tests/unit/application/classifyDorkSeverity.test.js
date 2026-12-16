@@ -30,4 +30,7 @@ describe('classifyDorkSeverity', () => {
         expect(classifyDorkSeverity({ category: 'NONSENSE' })).toBe('LOW');
         expect(classifyDorkSeverity({})).toBe('LOW');
     });
+    test('leaked data found by a term dork is HIGH', () => {
+        expect(classifyDorkSeverity({ category: 'LEAKED_DATA' })).toBe('HIGH');
+    });
 });
