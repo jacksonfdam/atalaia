@@ -1,0 +1,173 @@
+{
+  "_provenance": "Atalaia's curated leak-site term templates. Each pins one host from src/infrastructure/recon/leakSites.js (the allow-list) and carries a {term} placeholder; own-domain-term pairs each monitored domain with each opted-in term. Keep this file and the allow-list in step.",
+  "templates": [
+    {
+      "source": "leak-sites",
+      "externalId": "pastebin.com",
+      "target": "term",
+      "category": "LEAKED_DATA",
+      "title": "Watched term on pastebin.com",
+      "dork": "site:pastebin.com {term}",
+      "description": "Your opted-in keyword, email or username indexed on pastebin.com (paste site).",
+      "severityHint": "HIGH",
+      "tags": [
+        "leak-site",
+        "term"
+      ]
+    },
+    {
+      "source": "leak-sites",
+      "externalId": "ghostbin.com",
+      "target": "term",
+      "category": "LEAKED_DATA",
+      "title": "Watched term on ghostbin.com",
+      "dork": "site:ghostbin.com {term}",
+      "description": "Your opted-in keyword, email or username indexed on ghostbin.com (paste site).",
+      "severityHint": "HIGH",
+      "tags": [
+        "leak-site",
+        "term"
+      ]
+    },
+    {
+      "source": "leak-sites",
+      "externalId": "paste.ee",
+      "target": "term",
+      "category": "LEAKED_DATA",
+      "title": "Watched term on paste.ee",
+      "dork": "site:paste.ee {term}",
+      "description": "Your opted-in keyword, email or username indexed on paste.ee (paste site).",
+      "severityHint": "HIGH",
+      "tags": [
+        "leak-site",
+        "term"
+      ]
+    },
+    {
+      "source": "leak-sites",
+      "externalId": "rentry.co",
+      "target": "term",
+      "category": "LEAKED_DATA",
+      "title": "Watched term on rentry.co",
+      "dork": "site:rentry.co {term}",
+      "description": "Your opted-in keyword, email or username indexed on rentry.co (paste site).",
+      "severityHint": "HIGH",
+      "tags": [
+        "leak-site",
+        "term"
+      ]
+    },
+    {
+      "source": "leak-sites",
+      "externalId": "github.com",
+      "target": "term",
+      "category": "LEAKED_DATA",
+      "title": "Watched term on github.com",
+      "dork": "site:github.com {term}",
+      "description": "Your opted-in keyword, email or username indexed on github.com (public code and gists).",
+      "severityHint": "HIGH",
+      "tags": [
+        "leak-site",
+        "term"
+      ]
+    },
+    {
+      "source": "leak-sites",
+      "externalId": "gitlab.com",
+      "target": "term",
+      "category": "LEAKED_DATA",
+      "title": "Watched term on gitlab.com",
+      "dork": "site:gitlab.com {term}",
+      "description": "Your opted-in keyword, email or username indexed on gitlab.com (public code).",
+      "severityHint": "HIGH",
+      "tags": [
+        "leak-site",
+        "term"
+      ]
+    },
+    {
+      "source": "leak-sites",
+      "externalId": "trello.com",
+      "target": "term",
+      "category": "LEAKED_DATA",
+      "title": "Watched term on trello.com",
+      "dork": "site:trello.com {term}",
+      "description": "Your opted-in keyword, email or username indexed on trello.com (public boards).",
+      "severityHint": "HIGH",
+      "tags": [
+        "leak-site",
+        "term"
+      ]
+    },
+    {
+      "source": "leak-sites",
+      "externalId": "docs.google.com",
+      "target": "term",
+      "category": "LEAKED_DATA",
+      "title": "Watched term on docs.google.com",
+      "dork": "site:docs.google.com {term}",
+      "description": "Your opted-in keyword, email or username indexed on docs.google.com (publicly shared documents).",
+      "severityHint": "HIGH",
+      "tags": [
+        "leak-site",
+        "term"
+      ]
+    },
+    {
+      "source": "leak-sites",
+      "externalId": "drive.google.com",
+      "target": "term",
+      "category": "LEAKED_DATA",
+      "title": "Watched term on drive.google.com",
+      "dork": "site:drive.google.com {term}",
+      "description": "Your opted-in keyword, email or username indexed on drive.google.com (publicly shared files).",
+      "severityHint": "HIGH",
+      "tags": [
+        "leak-site",
+        "term"
+      ]
+    },
+    {
+      "source": "leak-sites",
+      "externalId": "s3.amazonaws.com",
+      "target": "term",
+      "category": "LEAKED_DATA",
+      "title": "Watched term on s3.amazonaws.com",
+      "dork": "site:s3.amazonaws.com {term}",
+      "description": "Your opted-in keyword, email or username indexed on s3.amazonaws.com (public S3 objects).",
+      "severityHint": "HIGH",
+      "tags": [
+        "leak-site",
+        "term"
+      ]
+    },
+    {
+      "source": "leak-sites",
+      "externalId": "notion.site",
+      "target": "term",
+      "category": "LEAKED_DATA",
+      "title": "Watched term on notion.site",
+      "dork": "site:notion.site {term}",
+      "description": "Your opted-in keyword, email or username indexed on notion.site (public Notion pages).",
+      "severityHint": "HIGH",
+      "tags": [
+        "leak-site",
+        "term"
+      ]
+    },
+    {
+      "source": "leak-sites",
+      "externalId": "own-domain-term",
+      "target": "term",
+      "category": "LEAKED_DATA",
+      "title": "Watched term on your own domains",
+      "dork": "site:{domain} {term}",
+      "description": "Your opted-in keyword, email or username indexed on one of your monitored domains.",
+      "severityHint": "HIGH",
+      "tags": [
+        "own-domain",
+        "term"
+      ]
+    }
+  ]
+}

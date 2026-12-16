@@ -1,4 +1,6 @@
 import express from 'express';
+import { enqueueAssessment } from '../../application/assessAndNotify.js';
+import { assessmentAvailable } from '../../application/assessFinding.js';
 import { getSetting } from '../../infrastructure/settings.js';
 import {
     listTemplates,
@@ -45,7 +47,12 @@ async function requireReconEnabled(_req, res, next) {
     });
 }
 
-function presentFinding(f) {
+// What a hit with no assessment shows when no model can write one, so the
+// console says why instead of "pending" forever. Computed per request, never stored.
+const NO_MODEL = { error: 'no model configured, or AI assessment is off' };
+const presentAssessment = (assessment, available) => assessment ?? (available === false ? NO_MODEL : null);
+
+function presentFinding(f, available) {
     return {
         id: f.id,
         assetId: f.assetId,
@@ -60,6 +67,7 @@ function presentFinding(f) {
         reason: f.reason,
         severity: f.severity,
         status: f.status,
+        assessment: presentAssessment(f.assessment, available),
         firstObservedAt: f.firstObservedAt,
         observedAt: f.observedAt,
     };
@@ -77,6 +85,7 @@ function presentTemplate(t) {
         severityHint: t.severityHint,
         tags: t.tags,
         enabled: t.enabled,
+        target: t.target,
         lastScannedAt: t.lastScannedAt,
     };
 }
@@ -187,13 +196,14 @@ export function createReconRoutes() {
             severity: req.query.severity ?? null,
             status: req.query.status ?? null,
         });
-        res.json({ findings: findings.map(presentFinding) });
+        const available = await assessmentAvailable();
+        res.json({ findings: findings.map(f => presentFinding(f, available)) });
     });
 
     router.get('/findings/:id', async (req, res) => {
         const finding = await getFinding(req.params.id);
         if (!finding) return res.status(404).json({ error: 'Finding not found' });
-        res.json(presentFinding(finding));
+        res.json(presentFinding(finding, await assessmentAvailable()));
     });
 
     // The one route that returns a decrypted snippet, for a deliberate reveal.
@@ -219,6 +229,21 @@ export function createReconRoutes() {
         } catch (error) {
             res.status(/not found/.test(error.message) ? 404 : 409).json({ error: error.message });
         }
+    });
+
+    // Regenerate the model's assessment (e.g. after switching models). Never
+    // re-sends the alert.
+    router.post('/findings/:id/assessment', async (req, res) => {
+        const row = await getFinding(req.params.id);
+        if (!row) return res.status(404).json({ error: 'Finding not found' });
+        if (!(await assessmentAvailable())) {
+            return res.status(409).json({
+                error: 'assessment_unavailable',
+                hint: 'Configure a model and switch AI assessment on.',
+            });
+        }
+        await enqueueAssessment({ kind: 'recon', id: req.params.id, notify: false, force: true });
+        res.status(202).json({ queued: true });
     });
 
     // --- Active scan (detached, like breach collection) ---------------------

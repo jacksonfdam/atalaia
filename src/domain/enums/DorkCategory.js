@@ -14,6 +14,7 @@
  *   NETWORK_VULN_DATA    — network or vulnerability scan data
  *   FOOTHOLDS            — entry points an attacker uses to get a foothold
  *   ONLINE_DEVICES       — internet-connected devices (cameras, printers)
+ *   LEAKED_DATA          — an opted-in term found on a leak site or own domain
  *   OTHER                — anything the snapshot does not map to the above
  */
 export const DorkCategory = Object.freeze({
@@ -28,6 +29,7 @@ export const DorkCategory = Object.freeze({
   NETWORK_VULN_DATA: 'NETWORK_VULN_DATA',
   FOOTHOLDS: 'FOOTHOLDS',
   ONLINE_DEVICES: 'ONLINE_DEVICES',
+  LEAKED_DATA: 'LEAKED_DATA',
   OTHER: 'OTHER',
 });
 

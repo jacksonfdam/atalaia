@@ -21,6 +21,7 @@ class DorkTemplate {
         severityHint = null,
         tags = [],
         enabled = true,
+        target = 'domain',
         lastScannedAt = null,
         createdAt = null,
         updatedAt = null,
@@ -37,6 +38,8 @@ class DorkTemplate {
         this.severityHint = severityHint;
         this.tags = Array.isArray(tags) ? tags : [];
         this.enabled = enabled === true || enabled === 1;
+        // 'domain': scoped with site:<domain>. 'term': {term}/{domain} placeholders.
+        this.target = target === 'term' ? 'term' : 'domain';
         this.lastScannedAt = lastScannedAt;
         this.createdAt = createdAt;
         this.updatedAt = updatedAt;

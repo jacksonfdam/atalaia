@@ -117,6 +117,16 @@ Normally configured from the console (**Settings → Model**). These still work 
 | `OLLAMA_URL` | `http://localhost:11434` | Local Ollama endpoint. |
 | `OLLAMA_MODEL` | `llama3.1` | Ollama model. |
 
+## AI assessment of breach and recon hits
+
+Uses the model configured under **LLM summaries**. Each is also a console setting; an environment value makes the field read-only and a write to it answers `409`.
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `AI_ASSESSMENT_ENABLED` | `true` | Assess every new breach incident and recon finding. Does nothing until a model is configured. Never changes severity or who is alerted. |
+| `AI_ASSESSMENT_TIMEOUT_SECONDS` | `20` | How long one assessment may take before the alert goes out without it. |
+| `AI_ASSESSMENT_MAX_ALERT_DELAY_SECONDS` | `60` | When assessments queue up behind a burst, an alert older than this is sent without waiting; its assessment is queued behind the remaining alerts. |
+
 ## Weekly email report
 
 Delivery is normally configured from the console (**Settings → Email**), which stores the provider and its credential in the database. These variables still work and **take precedence** — set `SMTP_HOST` and the console section turns read-only, so a deployment that pins credentials in the environment keeps behaving exactly as before.

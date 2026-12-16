@@ -35,6 +35,8 @@ class DorkFinding {
         status = Status.OPEN,
         firstObservedAt = null,
         observedAt = null,
+        assessment = null,
+        notifiedAt = null,
         createdAt = null,
     }) {
         this.id = id;
@@ -55,6 +57,9 @@ class DorkFinding {
         this.status = isValidStatus(upperStatus) ? upperStatus : Status.OPEN;
         this.firstObservedAt = firstObservedAt;
         this.observedAt = observedAt;
+        // The model's opinion, beside the rule severity — never in place of it.
+        this.assessment = assessment ?? null;
+        this.notifiedAt = notifiedAt ?? null;
         this.createdAt = createdAt;
     }
 

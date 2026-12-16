@@ -223,6 +223,26 @@ curl -X POST -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
 
 Manual email testing notes live in [`../tests/README-EMAIL-TESTING.md`](../tests/README-EMAIL-TESTING.md).
 
+## AI assessment of breach and recon hits
+
+Every new breach incident and every new recon finding is handed to the `intel.assessAndNotify` job, which asks the configured model (the same one as the explanations below) for an assessment — a two-sentence summary, the model's own risk opinion with one line of reasoning, and next steps — then sends the alert with two extra lines:
+
+```
+AI risk (claude-x): HIGH — reasoning in one line
+Summary: what leaked, and where
+```
+
+What it is and is not:
+
+- **Context only.** The rule severity, the alert threshold and the decision to alert are unchanged; the console shows the model's risk as an outlined *AI* badge beside the severity, never in its place.
+- **Masked input.** The model sees the masked evidence hint, the source, the matched item and the rule severity — never the encrypted evidence or a raw snippet. The matched item is your watched keyword, email or username itself, so with a hosted model it leaves your network; use a local model, or set `AI_ASSESSMENT_ENABLED=false`, if it must not.
+- **Never in the way.** No model, `AI_ASSESSMENT_ENABLED=false`, a timeout (`AI_ASSESSMENT_TIMEOUT_SECONDS`, default 20) or a reply that does not parse — the alert goes out without the two lines, and the console says why.
+- **Bounded wait.** The job runs one model call at a time. When a burst of hits queues up, an alert that has waited longer than `AI_ASSESSMENT_MAX_ALERT_DELAY_SECONDS` (default 60) is sent at once and its assessment is queued behind the remaining alerts, for the console. Alerting jobs also go ahead of console-only ones. The worst-case delay is roughly that plus one timeout.
+- **Sent once.** `notified_at` on the incident or finding guards the send, so a job replayed after a worker dies does not announce twice. An escalating breach incident alerts once more and keeps its existing assessment.
+- **Below the threshold.** A recon finding below `RECON_NOTIFY_MIN_SEVERITY` is assessed for the console but not announced.
+
+The **Regenerate** button on an incident or finding (or `POST …/assessment`) writes a fresh one, for example after switching models; it never re-sends the alert.
+
 ## Plain-English explanations
 
 Atalaia can attach a short explanation to each vulnerability — what it means for someone who does not read CVSS vectors for a living. It is **optional**: with no model configured, alerts carry the advisory text as published and nothing else changes.

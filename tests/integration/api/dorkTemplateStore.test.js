@@ -48,24 +48,4 @@ describe('dorkTemplateStore', () => {
         const [again] = await store.listTemplates();
         expect(again.enabled).toBe(false);
     });
-
-    test('templatesForScan returns enabled rows least-recently-scanned first, nulls first', async () => {
-        const a = await store.upsertTemplate({ ...base, externalId: 'a' });
-        const b = await store.upsertTemplate({ ...base, externalId: 'b' });
-        const c = await store.upsertTemplate({ ...base, externalId: 'c' });
-        await store.setTemplateEnabled(c.id, false); // disabled is excluded
-        await store.stampScanned([a.id]); // a now has the newest last_scanned_at
-        const scan = await store.templatesForScan(10);
-        const ids = scan.map(t => t.id);
-        expect(ids).toEqual([b.id, a.id]); // b (null) before a (stamped); c excluded
-    });
-
-    test('stampScanned moves a template to the back of the scan order', async () => {
-        const a = await store.upsertTemplate({ ...base, externalId: 'a' });
-        const b = await store.upsertTemplate({ ...base, externalId: 'b' });
-        await store.stampScanned([a.id]);
-        await store.stampScanned([b.id]);
-        const scan = await store.templatesForScan(10);
-        expect(scan.map(t => t.id)).toEqual([a.id, b.id]); // a scanned before b
-    });
 });

@@ -7,6 +7,10 @@ import { jest } from '@jest/globals';
 
 const post = jest.fn();
 jest.unstable_mockModule('axios', () => ({ default: { post, get: jest.fn() } }));
+const enqueueAssessment = jest.fn(async () => ({ accepted: true, jobId: 'j' }));
+jest.unstable_mockModule('#app/application/assessAndNotify.js', () => ({ enqueueAssessment, assessAndNotify: jest.fn() }));
+const assessmentAvailable = jest.fn(async () => true);
+jest.unstable_mockModule('#app/application/assessFinding.js', () => ({ assessmentAvailable, generateAssessment: jest.fn() }));
 
 const { test, expect, beforeAll, afterAll, beforeEach } = await import('@jest/globals');
 const request = (await import('supertest')).default;
@@ -167,5 +171,59 @@ describe('Recon Monitor active API', () => {
         await expect(dorks.handler({})).rejects.toThrow(/disabled/i);
         delete process.env.RECON_MONITOR_ENABLED;
         invalidateSettings();
+    });
+
+    test('a finding with no assessment says why when no model can write one, instead of "pending" forever', async () => {
+        const id = await seedFinding();
+        expect((await request(app).get(`${BASE}/findings/${id}`).set(KEY)).body.assessment).toBeNull();
+
+        assessmentAvailable.mockResolvedValue(false);
+        try {
+        const detail = await request(app).get(`${BASE}/findings/${id}`).set(KEY);
+        expect(detail.body.assessment.error).toMatch(/no model/i);
+        const list = await request(app).get(`${BASE}/findings`).set(KEY);
+        expect(list.body.findings.find(f => f.id === id).assessment.error).toMatch(/no model/i);
+        } finally {
+            assessmentAvailable.mockResolvedValue(true);
+        }
+    });
+
+    test('the MCP tools show an agent the assessment and each dork\'s target', async () => {
+        const id = await seedFinding();
+        await query(`UPDATE dork_findings SET assessment = '{"summary":"s","risk":"HIGH"}'::jsonb WHERE id = @id`, { id });
+        const tools = createTools(cache);
+
+        const findings = await tools.find(t => t.name === 'recon_list_findings').handler({});
+        expect(findings.findings.find(f => f.id === id).assessment).toEqual({ summary: 's', risk: 'HIGH' });
+
+        const dorks = await tools.find(t => t.name === 'recon_list_dorks').handler({});
+        expect(dorks.dorks.length).toBeGreaterThan(0);
+        for (const d of dorks.dorks) expect(['domain', 'term']).toContain(d.target);
+
+        const scan = tools.find(t => t.name === 'recon_scan');
+        expect(scan.description).toMatch(/watched term/i);
+    });
+
+    test('a finding carries its assessment, and regenerate queues a forced, silent job', async () => {
+        const id = await seedFinding();
+        await query(`UPDATE dork_findings SET assessment = '{"summary":"s","risk":"HIGH"}'::jsonb WHERE id = @id`, { id });
+
+        const got = await request(app).get(`${BASE}/findings/${id}`).set(KEY);
+        expect(got.body.assessment).toEqual({ summary: 's', risk: 'HIGH' });
+
+        enqueueAssessment.mockClear();
+        const res = await request(app).post(`${BASE}/findings/${id}/assessment`).set(KEY);
+        expect(res.status).toBe(202);
+        expect(res.body).toEqual({ queued: true });
+        expect(enqueueAssessment).toHaveBeenCalledWith({ kind: 'recon', id: String(id), notify: false, force: true });
+    });
+
+    test('regenerate is a 404 for an unknown finding and a 409 with no model', async () => {
+        expect((await request(app).post(`${BASE}/findings/999999/assessment`).set(KEY)).status).toBe(404);
+        const id = await seedFinding();
+        assessmentAvailable.mockResolvedValueOnce(false);
+        const res = await request(app).post(`${BASE}/findings/${id}/assessment`).set(KEY);
+        expect(res.status).toBe(409);
+        expect(res.body.error).toBe('assessment_unavailable');
     });
 });

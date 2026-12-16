@@ -6,6 +6,7 @@ import { resolveDiscordConfig } from './discordConfig.js';
 import { resolveTelegramConfig } from './telegramConfig.js';
 import { callTelegram, escapeHtml } from './notifyTelegram.js';
 import { describeWebhookFailure } from './webhookError.js';
+import { assessmentLines } from './assessmentLines.js';
 
 const TIMEOUT_MS = 10_000;
 
@@ -22,7 +23,7 @@ const TIMEOUT_MS = 10_000;
 const SEVERITY_MARK = { CRITICAL: '🔴', HIGH: '🟠', MEDIUM: '🟡', LOW: '🟢', UNKNOWN: '⚪️' };
 
 /** Plain-text summary shared by every channel. */
-function summarize(incident) {
+export function summarize(incident) {
     const e = incident.evidence ?? {};
     const mark = SEVERITY_MARK[incident.severity] ?? '⚪️';
     const lines = [
@@ -33,6 +34,7 @@ function summarize(incident) {
         `Records: ${incident.recordCount}`,
         e.evidenceHint ? `Evidence: ${e.evidenceHint}` : null,
         e.verdict === 'unverified' && e.reason ? `Note: ${e.reason}` : null,
+        ...assessmentLines(incident.assessment),
     ].filter(Boolean);
     return { title: `Breach exposure — ${incident.title}`, text: lines.join('\n') };
 }

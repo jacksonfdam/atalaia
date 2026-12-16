@@ -1,10 +1,13 @@
 import express from 'express';
+import { enqueueAssessment } from '../../application/assessAndNotify.js';
+import { assessmentAvailable } from '../../application/assessFinding.js';
 import { getSetting } from '../../infrastructure/settings.js';
 import {
     listAssets,
     createAsset,
     updateAsset,
     deleteAsset,
+    isReconTermKind,
 } from '../../infrastructure/breach/monitoredAssetStore.js';
 import {
     listSources,
@@ -65,12 +68,18 @@ function presentAsset(asset) {
         pattern: asset.pattern,
         label: asset.label,
         enabled: asset.enabled,
+        reconEnabled: asset.reconEnabled,
         createdAt: asset.createdAt,
         updatedAt: asset.updatedAt,
     };
 }
 
-function presentIncident(incident) {
+// What a hit with no assessment shows when no model can write one, so the
+// console says why instead of "pending" forever. Computed per request, never stored.
+const NO_MODEL = { error: 'no model configured, or AI assessment is off' };
+const presentAssessment = (assessment, available) => assessment ?? (available === false ? NO_MODEL : null);
+
+function presentIncident(incident, available) {
     return {
         id: incident.id,
         fingerprint: incident.fingerprint,
@@ -81,6 +90,7 @@ function presentIncident(incident) {
         sourceName: incident.sourceName,
         recordCount: incident.recordCount,
         evidence: incident.evidence,
+        assessment: presentAssessment(incident.assessment, available),
         firstSeenAt: incident.firstSeenAt,
         lastSeenAt: incident.lastSeenAt,
         statusChangedBy: incident.statusChangedBy,
@@ -127,7 +137,7 @@ export function createBreachRoutes() {
         res.json({
             assets: { total: assets.length, enabled: assets.filter(a => a.enabled).length },
             incidents: counts,
-            recentIncidents: recent.map(presentIncident),
+            recentIncidents: recent.map(i => presentIncident(i)),
             sources: described.map(source => ({
                 ...source,
                 findings: coverage.get(source.name)?.findings ?? 0,
@@ -144,12 +154,12 @@ export function createBreachRoutes() {
     });
 
     router.post('/assets', async (req, res) => {
-        const { kind, value, pattern, label } = req.body ?? {};
+        const { kind, value, pattern, label, reconEnabled } = req.body ?? {};
         if (!kind || !value) {
             return res.status(400).json({ error: 'kind and value are required' });
         }
         try {
-            const asset = await createAsset({ kind, value, pattern, label });
+            const asset = await createAsset({ kind, value, pattern, label, reconEnabled });
             res.status(201).json(presentAsset(asset));
         } catch (error) {
             res.status(400).json({ error: error.message });
@@ -162,7 +172,7 @@ export function createBreachRoutes() {
     // value. Each entry runs through the same create path, so stored duplicates
     // are skipped and soft-deleted assets are revived.
     router.post('/assets/bulk', async (req, res) => {
-        const { text, kind } = req.body ?? {};
+        const { text, kind, reconEnabled } = req.body ?? {};
         if (!text || !String(text).trim()) {
             return res.status(400).json({ error: 'text is required' });
         }
@@ -180,7 +190,10 @@ export function createBreachRoutes() {
         const failed = [];
         for (const entry of entries) {
             try {
-                created.push(presentAsset(await createAsset(entry)));
+                // The opt-in applies to the term kinds in the list; a domain or an
+                // IP in the same paste is still added, just not as a recon term.
+                const optIn = reconEnabled === true && isReconTermKind(normalizeAssetKind(entry.kind));
+                created.push(presentAsset(await createAsset({ ...entry, reconEnabled: optIn })));
             } catch (error) {
                 if (/already monitored/i.test(error.message)) duplicates.push(entry.value);
                 else failed.push({ value: entry.value, error: error.message });
@@ -191,8 +204,13 @@ export function createBreachRoutes() {
     });
 
     router.patch('/assets/:id', async (req, res) => {
-        const { label, pattern, enabled } = req.body ?? {};
-        const asset = await updateAsset(req.params.id, { label, pattern, enabled });
+        const { label, pattern, enabled, reconEnabled } = req.body ?? {};
+        let asset;
+        try {
+            asset = await updateAsset(req.params.id, { label, pattern, enabled, reconEnabled });
+        } catch (error) {
+            return res.status(400).json({ error: error.message });
+        }
         if (!asset) return res.status(404).json({ error: 'Asset not found' });
         res.json(presentAsset(asset));
     });
@@ -367,13 +385,14 @@ export function createBreachRoutes() {
 
     router.get('/incidents', async (req, res) => {
         const incidents = await listIncidents({ status: req.query.status ?? null });
-        res.json({ incidents: incidents.map(presentIncident) });
+        const available = await assessmentAvailable();
+        res.json({ incidents: incidents.map(i => presentIncident(i, available)) });
     });
 
     router.get('/incidents/:id', async (req, res) => {
         const incident = await getIncident(req.params.id);
         if (!incident) return res.status(404).json({ error: 'Incident not found' });
-        res.json(presentIncident(incident));
+        res.json(presentIncident(incident, await assessmentAvailable()));
     });
 
     router.post('/incidents/:id/acknowledge', async (req, res) => {
@@ -394,6 +413,21 @@ export function createBreachRoutes() {
             const status = /not found/.test(error.message) ? 404 : 409;
             res.status(status).json({ error: error.message });
         }
+    });
+
+    // Regenerate the model's assessment (e.g. after switching models). Never
+    // re-sends the alert.
+    router.post('/incidents/:id/assessment', async (req, res) => {
+        const row = await getIncident(req.params.id);
+        if (!row) return res.status(404).json({ error: 'Incident not found' });
+        if (!(await assessmentAvailable())) {
+            return res.status(409).json({
+                error: 'assessment_unavailable',
+                hint: 'Configure a model and switch AI assessment on.',
+            });
+        }
+        await enqueueAssessment({ kind: 'breach', id: req.params.id, notify: false, force: true });
+        res.status(202).json({ queued: true });
     });
 
     // --- Vendor collection (detached, like the monitoring cycle) ------------
@@ -424,7 +458,7 @@ export function createBreachRoutes() {
         res.status(201).json({
             items: result.items,
             findings: result.findings.map(presentFinding),
-            incidents: result.incidents.map(presentIncident),
+            incidents: result.incidents.map(i => presentIncident(i)),
         });
     });
 

@@ -14,6 +14,7 @@ class MonitoredAsset {
         pattern = null,
         label = null,
         enabled = true,
+        reconEnabled = false,
         createdAt = null,
         updatedAt = null,
         deletedAt = null,
@@ -26,6 +27,8 @@ class MonitoredAsset {
         this.pattern = pattern;
         this.label = label;
         this.enabled = enabled === true || enabled === 1;
+        // Opt-in for term kinds to be searched by the active recon scan.
+        this.reconEnabled = reconEnabled === true;
         this.createdAt = createdAt;
         this.updatedAt = updatedAt;
         this.deletedAt = deletedAt;

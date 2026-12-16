@@ -6,6 +6,7 @@ import { resolveDiscordConfig } from './discordConfig.js';
 import { resolveTelegramConfig } from './telegramConfig.js';
 import { callTelegram, escapeHtml } from './notifyTelegram.js';
 import { describeWebhookFailure } from './webhookError.js';
+import { assessmentLines } from './assessmentLines.js';
 
 const TIMEOUT_MS = 10_000;
 
@@ -22,7 +23,7 @@ const TIMEOUT_MS = 10_000;
 
 const SEVERITY_MARK = { CRITICAL: '🔴', HIGH: '🟠', MEDIUM: '🟡', LOW: '🟢', UNKNOWN: '⚪️' };
 
-function summarize(finding) {
+export function summarize(finding) {
     const mark = SEVERITY_MARK[finding.severity] ?? '⚪️';
     const title = `Recon exposure — ${finding.assetValue}`;
     const lines = [
@@ -33,6 +34,7 @@ function summarize(finding) {
         `Provider: ${finding.provider}`,
         finding.evidenceHint ? `Evidence: ${finding.evidenceHint}` : null,
         finding.verdict === 'unverified' && finding.reason ? `Note: ${finding.reason}` : null,
+        ...assessmentLines(finding.assessment),
     ].filter(Boolean);
     return { title, text: lines.join('\n') };
 }

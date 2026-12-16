@@ -1,0 +1,82 @@
+import { jest } from '@jest/globals';
+
+/**
+ * recordExposure hands every new or escalating incident to the assess-and-notify
+ * job; it alerts directly only when the queue cannot take the job.
+ */
+
+const incidents = new Map();
+const upsertIncident = jest.fn();
+const createFinding = jest.fn(async input => ({ id: 1, ...input }));
+const clearNotified = jest.fn(async () => {});
+const enqueueAssessment = jest.fn(async () => ({ accepted: true, jobId: 'j' }));
+const notifyBreachIncident = jest.fn(async () => {});
+
+jest.unstable_mockModule('../../../src/infrastructure/breach/incidentStore.js', () => ({ upsertIncident, clearNotified }));
+jest.unstable_mockModule('../../../src/infrastructure/breach/breachFindingStore.js', () => ({ createFinding }));
+jest.unstable_mockModule('../../../src/application/assessAndNotify.js', () => ({ enqueueAssessment }));
+jest.unstable_mockModule('../../../src/infrastructure/notifiers/breachNotify.js', () => ({ notifyBreachIncident }));
+
+const { recordExposure } = await import('../../../src/application/recordExposure.js');
+
+const match = (over = {}) => ({
+    assetId: 1,
+    assetKind: 'EMAIL',
+    assetValue: 'a@acme.com',
+    sourceName: 'manual',
+    matchKind: 'exact',
+    verdict: 'match',
+    severity: 'HIGH',
+    evidenceHint: 'a@acme.com:••••',
+    rawEvidence: 'a@acme.com:hunter2',
+    ...over,
+});
+
+function incidentResult(id, flags) {
+    return { incident: { id, severity: 'HIGH' }, created: false, escalated: false, ...flags };
+}
+
+beforeEach(() => {
+    jest.clearAllMocks();
+    incidents.clear();
+    enqueueAssessment.mockResolvedValue({ accepted: true, jobId: 'j' });
+});
+
+describe('recordExposure', () => {
+    test('a created incident is queued to be assessed and announced', async () => {
+        upsertIncident.mockResolvedValue(incidentResult(7, { created: true }));
+        await recordExposure([match()]);
+        expect(enqueueAssessment).toHaveBeenCalledWith({ kind: 'breach', id: 7, notify: true });
+        expect(clearNotified).not.toHaveBeenCalled();
+        expect(notifyBreachIncident).not.toHaveBeenCalled();
+    });
+
+    test('an escalated incident clears its notified mark before it is queued', async () => {
+        upsertIncident.mockResolvedValue(incidentResult(7, { escalated: true }));
+        await recordExposure([match()]);
+        expect(clearNotified).toHaveBeenCalledWith(7);
+        expect(enqueueAssessment).toHaveBeenCalledWith({ kind: 'breach', id: 7, notify: true });
+        expect(clearNotified.mock.invocationCallOrder[0]).toBeLessThan(enqueueAssessment.mock.invocationCallOrder[0]);
+    });
+
+    test('the same incident twice in one batch is queued once', async () => {
+        upsertIncident
+            .mockResolvedValueOnce(incidentResult(7, { created: true }))
+            .mockResolvedValueOnce(incidentResult(7, { escalated: true }));
+        await recordExposure([match(), match({ severity: 'CRITICAL' })]);
+        expect(enqueueAssessment).toHaveBeenCalledTimes(1);
+    });
+
+    test('a routine repeat queues nothing', async () => {
+        upsertIncident.mockResolvedValue(incidentResult(7, {}));
+        await recordExposure([match()]);
+        expect(enqueueAssessment).not.toHaveBeenCalled();
+    });
+
+    test('with the queue down the incident alerts directly', async () => {
+        upsertIncident.mockResolvedValue(incidentResult(7, { created: true }));
+        enqueueAssessment.mockRejectedValue(new Error('queue down'));
+        await recordExposure([match()]);
+        expect(notifyBreachIncident).toHaveBeenCalledWith(expect.objectContaining({ id: 7 }));
+    });
+});

@@ -1,6 +1,7 @@
 import { createFinding } from '../infrastructure/breach/breachFindingStore.js';
-import { upsertIncident } from '../infrastructure/breach/incidentStore.js';
+import { upsertIncident, clearNotified } from '../infrastructure/breach/incidentStore.js';
 import { notifyBreachIncident } from '../infrastructure/notifiers/breachNotify.js';
+import { enqueueAssessment } from './assessAndNotify.js';
 import logger from '../infrastructure/logger.js';
 
 /**
@@ -15,6 +16,10 @@ import logger from '../infrastructure/logger.js';
  * escalate severity rather than spawning a new incident, keeping the operator's
  * list actionable. A first sighting, or a severity that rises, alerts; routine
  * repeats do not, so a busy feed cannot flood the channels.
+ *
+ * The alert itself is sent by the assess-and-notify job, which first writes the
+ * model's assessment so the alert can carry it. If the queue cannot take the
+ * job, the alert goes out directly — a down queue must not cost an alert.
  */
 
 /** Stable identity for an incident: one per monitored asset per source. */
@@ -81,13 +86,25 @@ export async function recordExposure(matches) {
         // Alert once per incident per batch, on a new or escalating exposure.
         if ((created || escalated) && !alerted.has(fingerprint)) {
             alerted.add(fingerprint);
-            try {
-                await notifyBreachIncident(incident);
-            } catch (err) {
-                logger.warn({ err, incident: incident.id }, 'Breach incident notification failed');
-            }
+            await queueAlert(incident, { escalated: escalated && !created });
         }
     }
 
     return { findings, incidents };
+}
+
+/** Hand the incident to the assess-and-notify job, or alert directly if that fails. */
+async function queueAlert(incident, { escalated }) {
+    try {
+        // An escalation is a new alert for an incident already announced.
+        if (escalated) await clearNotified(incident.id);
+        await enqueueAssessment({ kind: 'breach', id: incident.id, notify: true });
+    } catch (err) {
+        logger.warn({ err, incident: incident.id }, 'Could not queue the breach alert; sending it directly');
+        try {
+            await notifyBreachIncident(incident);
+        } catch (notifyErr) {
+            logger.warn({ err: notifyErr, incident: incident.id }, 'Breach incident notification failed');
+        }
+    }
 }

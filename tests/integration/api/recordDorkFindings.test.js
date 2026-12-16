@@ -1,12 +1,15 @@
 /**
- * Recording dork findings: a genuinely new exposure at/above the threshold
- * alerts once (and the alert carries no plaintext snippet); a re-sighting never
- * alerts; a finding below the threshold never alerts.
+ * Recording dork findings: every genuinely new exposure is queued for the
+ * assess-and-notify job, announced only at/above the threshold; a re-sighting
+ * queues nothing. If the queue is down, an at/above-threshold finding still
+ * alerts directly (and the alert carries no plaintext snippet).
  */
 import { jest } from '@jest/globals';
 
 const postMock = jest.fn().mockResolvedValue({ status: 200, data: {} });
 jest.unstable_mockModule('axios', () => ({ default: { post: postMock, get: jest.fn() } }));
+const enqueueAssessment = jest.fn(async () => ({ accepted: true, jobId: 'j' }));
+jest.unstable_mockModule('#app/application/assessAndNotify.js', () => ({ enqueueAssessment }));
 
 const { test, expect, beforeAll, afterAll, beforeEach } = await import('@jest/globals');
 const {
@@ -59,39 +62,54 @@ beforeEach(async () => {
     if (!hasDatabase) return;
     await truncateAll();
     postMock.mockClear();
+    enqueueAssessment.mockClear();
+    enqueueAssessment.mockResolvedValue({ accepted: true, jobId: 'j' });
     process.env.SLACK_WEBHOOK_URL = 'https://hooks.slack.test/abc';
     delete process.env.RECON_NOTIFY_MIN_SEVERITY;
     invalidateSettings();
 });
 
 describe('recordDorkFindings', () => {
-    test('a new critical finding alerts once, with no plaintext in the message', async () => {
+    test('a new critical finding is queued to be assessed and announced, not sent inline', async () => {
         const ids = await seed();
         const result = await recordDorkFindings([proto(ids)]);
         expect(result.inserted).toBe(1);
         expect(result.notified).toBe(1);
-        expect(postMock).toHaveBeenCalledTimes(1);
-        const sentBody = JSON.stringify(postMock.mock.calls[0][1]);
-        expect(sentBody).not.toContain('hunter2');
-    });
-
-    test('a re-sighting does not alert', async () => {
-        const ids = await seed();
-        await recordDorkFindings([proto(ids)]);
-        postMock.mockClear();
-        const result = await recordDorkFindings([proto(ids)]);
-        expect(result.inserted).toBe(0);
-        expect(result.notified).toBe(0);
+        expect(enqueueAssessment).toHaveBeenCalledTimes(1);
+        expect(enqueueAssessment.mock.calls[0][0]).toMatchObject({ kind: 'recon', notify: true });
         expect(postMock).not.toHaveBeenCalled();
     });
 
-    test('a finding below the threshold does not alert', async () => {
+    test('a re-sighting queues nothing', async () => {
+        const ids = await seed();
+        await recordDorkFindings([proto(ids)]);
+        enqueueAssessment.mockClear();
+        const result = await recordDorkFindings([proto(ids)]);
+        expect(result.inserted).toBe(0);
+        expect(result.notified).toBe(0);
+        expect(enqueueAssessment).not.toHaveBeenCalled();
+    });
+
+    test('a finding below the threshold is assessed but not announced', async () => {
         const ids = await seed();
         const result = await recordDorkFindings([
             proto(ids, { url: 'https://ex.com/login', category: 'WEB_SERVER_DETECTION', severity: 'LOW' }),
         ]);
         expect(result.inserted).toBe(1);
         expect(result.notified).toBe(0);
+        expect(enqueueAssessment.mock.calls[0][0]).toMatchObject({ kind: 'recon', notify: false });
         expect(postMock).not.toHaveBeenCalled();
+    });
+
+    test('with the queue down, an above-threshold finding alerts directly, with no plaintext', async () => {
+        enqueueAssessment.mockRejectedValue(new Error('queue down'));
+        const ids = await seed();
+        const result = await recordDorkFindings([
+            proto(ids),
+            proto(ids, { url: 'https://ex.com/login', category: 'WEB_SERVER_DETECTION', severity: 'LOW' }),
+        ]);
+        expect(result.inserted).toBe(2);
+        expect(postMock).toHaveBeenCalledTimes(1);
+        expect(JSON.stringify(postMock.mock.calls[0][1])).not.toContain('hunter2');
     });
 });

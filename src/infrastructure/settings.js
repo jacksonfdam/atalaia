@@ -104,7 +104,7 @@ export const WRITABLE_SETTINGS = [
         env: 'RECON_MAX_QUERIES_PER_RUN',
         fallback: cfg => cfg.reconMonitor?.maxQueriesPerRun ?? 200,
         label: 'Recon scan query budget',
-        help: 'The most provider queries one scan runs. Templates are walked least-recently-scanned first, so the budget rotates coverage across runs.',
+        help: 'The most provider queries one scan runs. Work units (template × domain or opted-in term) are walked least-recently-scanned first, so the budget rotates coverage across runs.',
     },
     {
         key: 'reconMonitor.notifyMinSeverity',
@@ -113,6 +113,30 @@ export const WRITABLE_SETTINGS = [
         fallback: cfg => cfg.reconMonitor?.notifyMinSeverity ?? 'HIGH',
         label: 'Recon alert threshold',
         help: 'The lowest severity a newly found exposure must reach to raise an alert. Re-sightings never alert.',
+    },
+    {
+        key: 'aiAssessment.enabled',
+        type: 'boolean',
+        env: 'AI_ASSESSMENT_ENABLED',
+        fallback: cfg => cfg.aiAssessment?.enabled !== false,
+        label: 'AI assessment of breach and recon hits',
+        help: 'On by default; does nothing until a model is configured. Each new breach incident and recon finding gets a model summary and risk opinion, shown beside the rule severity and added to its alert. Never changes severity or who is alerted.',
+    },
+    {
+        key: 'aiAssessment.timeoutSeconds',
+        type: 'number',
+        env: 'AI_ASSESSMENT_TIMEOUT_SECONDS',
+        fallback: cfg => cfg.aiAssessment?.timeoutSeconds ?? 20,
+        label: 'AI assessment timeout (seconds)',
+        help: 'How long one assessment may take before the alert goes out without it.',
+    },
+    {
+        key: 'aiAssessment.maxAlertDelaySeconds',
+        type: 'number',
+        env: 'AI_ASSESSMENT_MAX_ALERT_DELAY_SECONDS',
+        fallback: cfg => cfg.aiAssessment?.maxAlertDelaySeconds ?? 60,
+        label: 'Longest an alert waits for its assessment (seconds)',
+        help: 'When assessments queue up behind a burst of hits, an alert older than this is sent without waiting; its assessment is added to the console afterwards.',
     },
 ];
 
