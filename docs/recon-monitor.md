@@ -55,6 +55,8 @@ It is **outbound-free, like the rest of the Recon Monitor**: the query is built 
 
 ## The active scan
 
+The scan only ever targets your own domains. A `DOMAIN` asset marked `third_party` (a supplier's, see [Monitored assets](breach-monitor.md#monitored-assets)) is skipped: it is watched by the breach and dark-web sources, never searched here.
+
 Active mode needs at least one **search provider** with a key. All three ship off:
 
 | Provider | Fidelity | Why it matters |
