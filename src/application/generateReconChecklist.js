@@ -1,4 +1,5 @@
 import { scopeDork } from './reconQuery.js';
+import { partitionByStack, describeStack } from './reconStackRelevance.js';
 
 /**
  * Build a per-domain recon checklist from the catalog: every enabled template,
@@ -39,4 +40,26 @@ export function generateReconChecklist(domain, templates) {
     }
 
     return [...groups.entries()].map(([category, items]) => ({ category, items }));
+}
+
+/**
+ * The checklist for several domains at once, limited to the dorks that fit the
+ * stack. `profile` comes from loadStackProfile(); `includeAll` ignores it, for an
+ * operator who wants the whole catalog. What was left out is returned with a
+ * reason, never dropped silently.
+ *
+ * @param {string[]} domains
+ * @param {Array<object>} templates
+ * @param {{ profile: object, includeAll?: boolean }} options
+ * @returns {{ stack: object, domains: Array<{ domain: string, groups: Array }> }}
+ */
+export function generateReconChecklists(domains, templates, { profile, includeAll = false }) {
+    const { relevant, omitted } = includeAll
+        ? { relevant: templates, omitted: [] }
+        : partitionByStack(templates, profile);
+
+    return {
+        stack: { ...describeStack(profile, omitted), filtered: profile.filtered && !includeAll },
+        domains: domains.map(domain => ({ domain, groups: generateReconChecklist(domain, relevant) })),
+    };
 }

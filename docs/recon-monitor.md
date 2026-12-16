@@ -38,14 +38,24 @@ Re-importing never clobbers your enable/disable choices: the upsert touches the 
 
 ## The passive checklist
 
-Give it a domain and it returns the enabled dorks, scoped and grouped, each with a Google search URL to open by hand. Because it is outbound-free it accepts any domain you type:
+Give it one domain or a whole list and it returns the enabled dorks, scoped and grouped per domain, each with a Google search URL to open by hand. Because it is outbound-free it accepts any domains you type. Paste them one per line or comma separated; URLs, `*.` wildcards, ports and paths are reduced to the host, duplicates collapse, and anything that is not a hostname comes back in `invalid` instead of being dropped (at most 100 per call):
 
 ```bash
-curl -H "X-API-Key: $API_KEY" \
-  "http://localhost:3000/api/v1/recon-monitor/checklist?domain=example.com"
+curl -X POST -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
+  -d '{"domains": "example.com\nexample.org"}' \
+  "http://localhost:3000/api/v1/recon-monitor/checklist"
+# or, for one domain:  GET /recon-monitor/checklist?domain=example.com
 ```
 
 A dork that pins a foreign `site:` comes back `skipped` with a reason instead of a link.
+
+### Matched to your stack
+
+A dork tagged for a technology (`jenkins`, `wordpress`, `phpmyadmin`, `phpinfo`, `apache`, `laravel`, `swagger`, `camera`, `iot`) is only listed when that technology is in what you ship. The stack is read from the imported repositories — languages, topics, dependency ecosystems, package and image names — and falls back to `config/technologies.json`, the same order the vulnerability filter uses. Dorks tagged only for a kind of exposure (`secrets`, `backup`, `listing`…) apply to any site and are always listed. With no repositories and no config the checklist cannot tell, so it lists everything and says so.
+
+Nothing is hidden silently: the response's `stack.omitted` lists each dork left out with the reason, and `all=true` (`"all": true` on POST) returns the whole catalog. The active scan applies the same filter, so no query budget is spent on technology you do not run. The match table is `STACK_TAGS` in `src/application/reconStackRelevance.js`; a new technology-specific dork is supported by adding its tag there.
+
+The catalog carries the verdict on every template (`relevant`, `relevanceReason`), and both the Catalog and the Builder's Dork library have an **Only my stack** filter.
 
 ## Advanced Dork Builder
 
@@ -132,7 +142,7 @@ Every new finding also gets the configured model's **assessment** — a short su
 
 ## MCP tools
 
-Agents at `/mcp` get four recon tools: `recon_list_dorks`, `recon_checklist` (outbound-free), `recon_list_findings` (masked — the raw snippet is never returned over MCP), and `recon_scan` (queues a scan).
+Agents at `/mcp` get four recon tools: `recon_list_dorks`, `recon_checklist` (outbound-free; takes a `domains` array and reports what the stack filter left out), `recon_list_findings` (masked — the raw snippet is never returned over MCP), and `recon_scan` (queues a scan).
 
 ## Configuration
 

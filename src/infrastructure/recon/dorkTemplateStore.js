@@ -104,3 +104,17 @@ export async function setTemplateEnabled(id, enabled) {
     );
     return toEntity(row);
 }
+
+/**
+ * Switch many templates at once.
+ * @param {Array<number|string>} ids
+ * @param {boolean} enabled
+ * @returns {Promise<DorkTemplate[]>} the rows that changed
+ */
+export async function setTemplatesEnabled(ids, enabled) {
+    const rows = await queryAll(
+        'UPDATE dork_templates SET enabled = @enabled, updated_at = now() WHERE id = ANY(@ids::bigint[]) RETURNING *',
+        { ids, enabled: Boolean(enabled) }
+    );
+    return rows.map(toEntity);
+}

@@ -94,10 +94,45 @@ describe('Recon Monitor passive API', () => {
         await request(app).post(`${BASE}/catalog/refresh`).set(KEY);
         const res = await request(app).get(`${BASE}/checklist?domain=example.com`).set(KEY);
         expect(res.status).toBe(200);
-        const flat = res.body.groups.flatMap(g => g.items);
+        expect(res.body.domains.map(d => d.domain)).toEqual(['example.com']);
+        const flat = res.body.domains[0].groups.flatMap(g => g.items);
         const runnable = flat.find(i => !i.skipped);
         expect(runnable.query.startsWith('site:example.com ')).toBe(true);
         expect(runnable.url).toContain('google.com/search');
+    });
+
+    test('generates one checklist per domain from a pasted list, and reports bad entries', async () => {
+        await request(app).post(`${BASE}/catalog/refresh`).set(KEY);
+        const res = await request(app)
+            .post(`${BASE}/checklist`)
+            .set(KEY)
+            .send({ domains: 'a.com\nhttps://b.com/x, a.com, nope!' });
+        expect(res.status).toBe(200);
+        expect(res.body.domains.map(d => d.domain)).toEqual(['a.com', 'b.com']);
+        expect(res.body.invalid).toEqual(['nope!']);
+    });
+
+    test('leaves out dorks for technology the repositories do not use, and says so', async () => {
+        await request(app).post(`${BASE}/catalog/refresh`).set(KEY);
+        await query(`INSERT INTO repositories (name, url, provider, primary_language) VALUES ('web','https://github.com/o/web','github','TypeScript')`);
+        const res = await request(app).get(`${BASE}/checklist?domain=example.com`).set(KEY);
+        const titles = res.body.domains[0].groups.flatMap(g => g.items.map(i => i.title));
+        expect(titles.some(t => /jenkins/i.test(t))).toBe(false);
+        expect(res.body.stack.omitted.some(o => /jenkins/i.test(o.title))).toBe(true);
+
+        const all = await request(app).get(`${BASE}/checklist?domain=example.com&all=true`).set(KEY);
+        expect(all.body.domains[0].groups.flatMap(g => g.items).some(i => /jenkins/i.test(i.title))).toBe(true);
+    });
+
+    test('switches many catalog dorks at once', async () => {
+        await request(app).post(`${BASE}/catalog/refresh`).set(KEY);
+        const { templates } = (await request(app).get(`${BASE}/catalog`).set(KEY)).body;
+        const ids = templates.map(t => t.id);
+        const off = await request(app).patch(`${BASE}/catalog`).set(KEY).send({ ids, enabled: false });
+        expect(off.body.updated).toBe(ids.length);
+        const after = (await request(app).get(`${BASE}/catalog`).set(KEY)).body.templates;
+        expect(after.every(t => t.enabled === false)).toBe(true);
+        expect((await request(app).patch(`${BASE}/catalog`).set(KEY).send({ ids: [], enabled: true })).status).toBe(400);
     });
 
     test('400s a checklist with no domain', async () => {

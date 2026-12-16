@@ -1210,6 +1210,11 @@ a {
     gap: 1rem;
 }
 
+.library-row > div:not(.library-row-actions) {
+    flex: 1;
+    min-width: 0;
+}
+
 .library-row-actions {
     display: flex;
     gap: 0.4rem;

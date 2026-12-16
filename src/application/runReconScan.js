@@ -4,6 +4,8 @@ import { listTemplates } from '../infrastructure/recon/dorkTemplateStore.js';
 import { loadCursor, stampUnits } from '../infrastructure/recon/dorkScanCursor.js';
 import { getSetting } from '../infrastructure/settings.js';
 import { buildQuery } from './reconQuery.js';
+import { partitionByStack } from './reconStackRelevance.js';
+import { loadStackProfile } from './loadStackProfile.js';
 import { planReconWork, cursorKey } from './planReconWork.js';
 import { evaluateDorkResults } from './evaluateDorkResults.js';
 import { recordDorkFindings } from './recordDorkFindings.js';
@@ -49,7 +51,14 @@ export async function runReconScan({ onProgress } = {}) {
     }
 
     const budget = Number(await getSetting('reconMonitor.maxQueriesPerRun')) || 200;
-    const [templates, stamped] = await Promise.all([listTemplates({ enabledOnly: true }), loadCursor()]);
+    const [enabledTemplates, stamped, profile] = await Promise.all([
+        listTemplates({ enabledOnly: true }),
+        loadCursor(),
+        loadStackProfile(),
+    ]);
+    // A query is a budgeted, billed call: spend none on technology the operator does not run.
+    const { relevant: templates, omitted } = partitionByStack(enabledTemplates, profile);
+    if (omitted.length > 0) logger.info({ omitted: omitted.length }, 'Recon scan skipped dorks outside the stack');
     const cursor = new Map(stamped.map(s => [cursorKey(s.templateId, s.assetId, s.domainAssetId), s.lastScannedAt]));
     const units = planReconWork({ templates, domains, terms, cursor, providers: providers.length, budget });
 
