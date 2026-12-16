@@ -20,6 +20,12 @@ import { DorkCategory } from '../domain/enums/DorkCategory.js';
 const BY_CATEGORY = {
     [DorkCategory.FILES_PASSWORDS]: Severity.CRITICAL,
     [DorkCategory.FILES_JUICY_INFO]: Severity.CRITICAL,
+    [DorkCategory.BACKUPS]: Severity.CRITICAL,
+    [DorkCategory.CONFIGURATION]: Severity.CRITICAL,
+    [DorkCategory.SOURCE_CONTROL]: Severity.CRITICAL,
+    [DorkCategory.LOGS_DEBUG]: Severity.HIGH,
+    [DorkCategory.CLOUD_STORAGE]: Severity.HIGH,
+    [DorkCategory.DOCUMENTS]: Severity.MEDIUM,
     [DorkCategory.VULNERABLE_FILES]: Severity.HIGH,
     [DorkCategory.ERROR_MESSAGES]: Severity.HIGH,
     [DorkCategory.NETWORK_VULN_DATA]: Severity.HIGH,

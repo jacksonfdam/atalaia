@@ -9,7 +9,11 @@
       "dork": "filetype:env DB_PASSWORD",
       "description": "Environment files indexed by the search engine, exposing database and service credentials.",
       "severityHint": "CRITICAL",
-      "tags": ["secrets", "env"]
+      "tags": [
+        "secrets",
+        "env"
+      ],
+      "remediation": "Remove .env files from the web root and deploy configuration through environment variables or a secrets manager. Block dotfiles at the web server, then rotate every credential the file held, since search engines may have cached it."
     },
     {
       "source": "ghdb-starter",
@@ -19,7 +23,11 @@
       "dork": "inurl:wp-config filetype:bak",
       "description": "Backup copies of wp-config.php that serve as plain text, revealing DB credentials and salts.",
       "severityHint": "CRITICAL",
-      "tags": ["wordpress", "secrets"]
+      "tags": [
+        "wordpress",
+        "secrets"
+      ],
+      "remediation": "Delete backup copies of wp-config.php from the web root and deny access to .bak, .old and .swp files at the web server. Rotate the database password and the authentication salts."
     },
     {
       "source": "ghdb-starter",
@@ -29,7 +37,12 @@
       "dork": "filetype:pem intext:\"PRIVATE KEY\"",
       "description": "PEM private keys indexed publicly.",
       "severityHint": "CRITICAL",
-      "tags": ["secrets", "tls", "ssh"]
+      "tags": [
+        "secrets",
+        "tls",
+        "ssh"
+      ],
+      "remediation": "Remove the key from every public path, revoke it and issue a new key pair or certificate, and replace it everywhere it was used. Treat the old key as compromised."
     },
     {
       "source": "ghdb-starter",
@@ -39,27 +52,38 @@
       "dork": "filetype:sql intext:INSERT INTO",
       "description": "SQL dumps containing live data indexed by the search engine.",
       "severityHint": "HIGH",
-      "tags": ["database", "dump"]
+      "tags": [
+        "database",
+        "dump"
+      ],
+      "remediation": "Remove database dumps from the web root and keep exports in private, access-controlled storage. Rotate any credentials they contained and check whether the personal data in them must be reported."
     },
     {
       "source": "ghdb-starter",
       "externalId": "backup-archives",
-      "category": "FILES_JUICY_INFO",
+      "category": "BACKUPS",
       "title": "Backup archive files",
       "dork": "intitle:\"index of\" (backup OR bak OR old) (zip OR tar OR gz)",
       "description": "Directory listings offering backup archives for download.",
       "severityHint": "HIGH",
-      "tags": ["backup"]
+      "tags": [
+        "backup"
+      ],
+      "remediation": "Delete backup archives from public paths, disable directory listing, and store backups outside the web root or in access-controlled storage."
     },
     {
       "source": "ghdb-starter",
       "externalId": "git-config",
-      "category": "FILES_JUICY_INFO",
+      "category": "SOURCE_CONTROL",
       "title": "Exposed .git/config",
       "dork": "inurl:\".git\" intitle:\"index of\"",
       "description": "Publicly browsable .git directories that leak source history and sometimes credentials.",
       "severityHint": "HIGH",
-      "tags": ["git", "source"]
+      "tags": [
+        "git",
+        "source"
+      ],
+      "remediation": "Block access to /.git at the web server, or deploy build output without the repository. Rotate every secret ever committed, because the full history can be downloaded."
     },
     {
       "source": "ghdb-starter",
@@ -69,7 +93,10 @@
       "dork": "intitle:\"index of /\" \"parent directory\"",
       "description": "Apache-style open directory listings that expose files not meant to be browsable.",
       "severityHint": "MEDIUM",
-      "tags": ["listing"]
+      "tags": [
+        "listing"
+      ],
+      "remediation": "Disable directory listing (Apache: Options -Indexes, nginx: autoindex off) and review what the listed directory exposes."
     },
     {
       "source": "ghdb-starter",
@@ -79,7 +106,11 @@
       "dork": "inurl:admin intitle:login",
       "description": "Administrative login pages reachable from the public internet.",
       "severityHint": "MEDIUM",
-      "tags": ["admin", "login"]
+      "tags": [
+        "admin",
+        "login"
+      ],
+      "remediation": "Restrict admin and login pages to a VPN or an IP allow-list, enforce multi-factor authentication, and keep them out of search indexes."
     },
     {
       "source": "ghdb-starter",
@@ -89,7 +120,11 @@
       "dork": "inurl:phpmyadmin intitle:phpMyAdmin",
       "description": "phpMyAdmin consoles exposed to the public internet.",
       "severityHint": "MEDIUM",
-      "tags": ["phpmyadmin", "database"]
+      "tags": [
+        "phpmyadmin",
+        "database"
+      ],
+      "remediation": "Take phpMyAdmin off the public internet, or put it behind a VPN or IP allow-list with its own authentication, and keep it patched."
     },
     {
       "source": "secops-collection",
@@ -99,7 +134,11 @@
       "dork": "intitle:\"phpinfo()\" \"PHP Version\"",
       "description": "phpinfo pages that disclose server configuration and loaded modules.",
       "severityHint": "LOW",
-      "tags": ["phpinfo", "server"]
+      "tags": [
+        "phpinfo",
+        "server"
+      ],
+      "remediation": "Delete phpinfo pages from production; they disclose versions, file paths and configuration."
     },
     {
       "source": "secops-collection",
@@ -109,7 +148,11 @@
       "dork": "inurl:server-status intitle:\"Apache Status\"",
       "description": "Apache server-status pages revealing live request and client details.",
       "severityHint": "LOW",
-      "tags": ["apache", "server"]
+      "tags": [
+        "apache",
+        "server"
+      ],
+      "remediation": "Restrict /server-status to localhost or an admin network (Require ip) or disable mod_status."
     },
     {
       "source": "secops-collection",
@@ -119,7 +162,11 @@
       "dork": "intext:\"SQL syntax\" intext:\"mysql_fetch\"",
       "description": "Pages leaking SQL error messages that expose query structure and table names.",
       "severityHint": "HIGH",
-      "tags": ["sql", "error"]
+      "tags": [
+        "sql",
+        "error"
+      ],
+      "remediation": "Turn off display of database errors in production and log them privately instead. Use parameterized queries so malformed input cannot reach the database layer."
     },
     {
       "source": "secops-collection",
@@ -129,7 +176,11 @@
       "dork": "intext:\"Whoops, looks like something went wrong\"",
       "description": "Laravel debug stack traces exposing paths, environment and sometimes secrets.",
       "severityHint": "HIGH",
-      "tags": ["laravel", "error"]
+      "tags": [
+        "laravel",
+        "error"
+      ],
+      "remediation": "Set APP_DEBUG=false in production, serve a generic error page, and send exceptions to a private log or error tracker."
     },
     {
       "source": "secops-collection",
@@ -139,7 +190,11 @@
       "dork": "inurl:swagger intitle:\"Swagger UI\"",
       "description": "Interactive API documentation that maps the attack surface and may allow live calls.",
       "severityHint": "MEDIUM",
-      "tags": ["api", "swagger"]
+      "tags": [
+        "api",
+        "swagger"
+      ],
+      "remediation": "Put API documentation behind authentication or on an internal network, and confirm every documented endpoint enforces its own access control."
     },
     {
       "source": "secops-collection",
@@ -149,7 +204,11 @@
       "dork": "intitle:\"Dashboard [Jenkins]\"",
       "description": "Jenkins dashboards reachable publicly, a common CI foothold.",
       "severityHint": "MEDIUM",
-      "tags": ["jenkins", "ci"]
+      "tags": [
+        "jenkins",
+        "ci"
+      ],
+      "remediation": "Do not expose Jenkins to the internet: require authentication, disable anonymous read, put it behind a VPN or reverse-proxy allow-list, and keep it patched."
     },
     {
       "source": "secops-collection",
@@ -159,7 +218,216 @@
       "dork": "intitle:\"webcamXP 5\"",
       "description": "Network cameras served by webcamXP exposed to the public internet.",
       "severityHint": "LOW",
-      "tags": ["camera", "iot"]
+      "tags": [
+        "camera",
+        "iot"
+      ],
+      "remediation": "Take the device off the public internet, change default credentials, update its firmware, and reach it through a VPN."
+    },
+    {
+      "source": "atalaia-curated",
+      "externalId": "backup-files",
+      "category": "BACKUPS",
+      "title": "Backup and editor leftovers",
+      "dork": "(ext:bak OR ext:old OR ext:orig OR ext:save OR ext:swp)",
+      "description": "Backup copies and editor swap files that serve as plain text and show source or configuration.",
+      "severityHint": "CRITICAL",
+      "tags": [
+        "backup"
+      ],
+      "remediation": "Delete these files from the web root, deny .bak, .old, .orig, .save and .swp at the web server, and stop deploying from a working copy. Rotate anything the files contained."
+    },
+    {
+      "source": "atalaia-curated",
+      "externalId": "config-ini",
+      "category": "CONFIGURATION",
+      "title": "Config files holding passwords",
+      "dork": "(ext:ini OR ext:conf OR ext:cfg) (intext:password OR intext:secret)",
+      "description": "Configuration files indexed by the search engine that contain credentials.",
+      "severityHint": "CRITICAL",
+      "tags": [
+        "config",
+        "secrets"
+      ],
+      "remediation": "Move configuration out of the web root, deny these extensions at the web server, and rotate every credential the files held."
+    },
+    {
+      "source": "atalaia-curated",
+      "externalId": "yaml-secrets",
+      "category": "CONFIGURATION",
+      "title": "YAML config with secrets",
+      "dork": "(ext:yml OR ext:yaml) (intext:password OR intext:api_key OR intext:secret)",
+      "description": "YAML configuration published with passwords or API keys.",
+      "severityHint": "CRITICAL",
+      "tags": [
+        "config",
+        "secrets"
+      ],
+      "remediation": "Remove the files from public paths, keep secrets in a secrets manager rather than in YAML, and rotate the exposed keys."
+    },
+    {
+      "source": "atalaia-curated",
+      "externalId": "htpasswd",
+      "category": "CONFIGURATION",
+      "title": "Exposed .htpasswd",
+      "dork": "intitle:\"index of\" \".htpasswd\"",
+      "description": "Password files for HTTP basic authentication listed in an open directory.",
+      "severityHint": "CRITICAL",
+      "tags": [
+        "config",
+        "secrets"
+      ],
+      "remediation": "Move .htpasswd out of the web root, disable directory listing, and reset every password it contained (the hashes can be cracked offline)."
+    },
+    {
+      "source": "atalaia-curated",
+      "externalId": "docker-compose",
+      "category": "CONFIGURATION",
+      "title": "Exposed docker-compose files",
+      "dork": "inurl:docker-compose ext:yml",
+      "description": "Compose files that reveal services, ports and often environment secrets.",
+      "severityHint": "HIGH",
+      "tags": [
+        "docker",
+        "config"
+      ],
+      "remediation": "Remove compose files from the web root, keep secrets in an env file or secret store outside the image and repository, and rotate anything the file showed."
+    },
+    {
+      "source": "atalaia-curated",
+      "externalId": "log-files",
+      "category": "LOGS_DEBUG",
+      "title": "Log files with sensitive content",
+      "dork": "ext:log (intext:password OR intext:exception OR intext:\"stack trace\")",
+      "description": "Application logs served publicly, often with credentials, tokens or internal paths.",
+      "severityHint": "HIGH",
+      "tags": [
+        "logs"
+      ],
+      "remediation": "Write logs outside the web root, deny the .log extension at the web server, stop logging secrets, and rotate any that appeared."
+    },
+    {
+      "source": "atalaia-curated",
+      "externalId": "error-logs",
+      "category": "LOGS_DEBUG",
+      "title": "Exposed error and access logs",
+      "dork": "(inurl:error_log OR inurl:access_log OR inurl:debug.log)",
+      "description": "Web server and framework logs reachable by URL.",
+      "severityHint": "HIGH",
+      "tags": [
+        "logs"
+      ],
+      "remediation": "Move logs outside the web root or deny them at the web server, and review them for tokens, session ids and personal data."
+    },
+    {
+      "source": "atalaia-curated",
+      "externalId": "internal-documents",
+      "category": "DOCUMENTS",
+      "title": "Internal and confidential documents",
+      "dork": "(filetype:pdf OR filetype:docx OR filetype:pptx) (intext:\"internal use only\" OR intext:confidential)",
+      "description": "Documents marked internal or confidential that are publicly indexed.",
+      "severityHint": "MEDIUM",
+      "tags": [
+        "documents"
+      ],
+      "remediation": "Remove the documents or put them behind authentication, ask the search engine to drop the cached copies, and review who can publish files to the site."
+    },
+    {
+      "source": "atalaia-curated",
+      "externalId": "spreadsheets-pii",
+      "category": "DOCUMENTS",
+      "title": "Spreadsheets with personal data",
+      "dork": "(filetype:xlsx OR filetype:csv) (intext:password OR intext:ssn OR intext:\"date of birth\")",
+      "description": "Spreadsheets and exports that carry credentials or personal data.",
+      "severityHint": "MEDIUM",
+      "tags": [
+        "documents",
+        "pii"
+      ],
+      "remediation": "Remove the files, ask the search engine to drop the cached copies, and check whether the personal data in them must be reported as a breach."
+    },
+    {
+      "source": "atalaia-curated",
+      "externalId": "svn-entries",
+      "category": "SOURCE_CONTROL",
+      "title": "Exposed Subversion metadata",
+      "dork": "inurl:\"/.svn/entries\"",
+      "description": "A .svn folder that lets anyone download the source tree.",
+      "severityHint": "CRITICAL",
+      "tags": [
+        "svn",
+        "source"
+      ],
+      "remediation": "Block access to .svn at the web server or deploy an export without it, and rotate any secret kept in the source."
+    },
+    {
+      "source": "atalaia-curated",
+      "externalId": "mercurial-repo",
+      "category": "SOURCE_CONTROL",
+      "title": "Exposed Mercurial repository",
+      "dork": "inurl:\"/.hg/\"",
+      "description": "A .hg folder that exposes the repository and its history.",
+      "severityHint": "CRITICAL",
+      "tags": [
+        "mercurial",
+        "source"
+      ],
+      "remediation": "Block access to .hg at the web server or deploy without it, and rotate any secret that was ever committed."
+    },
+    {
+      "source": "atalaia-curated",
+      "externalId": "git-credentials",
+      "category": "SOURCE_CONTROL",
+      "title": "Exposed .git-credentials",
+      "dork": "inurl:\".git-credentials\"",
+      "description": "A stored Git credential file reachable by URL.",
+      "severityHint": "CRITICAL",
+      "tags": [
+        "git",
+        "secrets"
+      ],
+      "remediation": "Remove the file, revoke the tokens or passwords in it, and use a credential helper that keeps them out of the project directory."
+    },
+    {
+      "source": "atalaia-curated",
+      "externalId": "bucket-listing",
+      "category": "CLOUD_STORAGE",
+      "title": "Open S3-style bucket listings",
+      "dork": "intext:\"ListBucketResult\" intext:\"Contents\"",
+      "description": "A bucket whose object list is public.",
+      "severityHint": "HIGH",
+      "tags": [
+        "cloud",
+        "aws"
+      ],
+      "remediation": "Turn on Block Public Access for the bucket, remove public ACLs and policies, and check the access logs for what was read."
+    },
+    {
+      "source": "atalaia-curated",
+      "externalId": "azure-blob-listing",
+      "category": "CLOUD_STORAGE",
+      "title": "Open Azure blob container listings",
+      "dork": "intext:\"EnumerationResults\" intext:\"Blob\"",
+      "description": "An Azure storage container that allows public listing.",
+      "severityHint": "HIGH",
+      "tags": [
+        "cloud",
+        "azure"
+      ],
+      "remediation": "Set the container access level to private, use short-lived shared access signatures where sharing is needed, and review the storage logs."
+    },
+    {
+      "source": "atalaia-curated",
+      "externalId": "cloud-bucket-references",
+      "category": "CLOUD_STORAGE",
+      "title": "Pages that point at cloud buckets",
+      "dork": "(intext:\"s3.amazonaws.com\" OR intext:\"blob.core.windows.net\" OR intext:\"storage.googleapis.com\")",
+      "description": "Your pages that link to storage buckets, a way to find buckets you own and may have left open.",
+      "severityHint": "MEDIUM",
+      "tags": [
+        "cloud"
+      ],
+      "remediation": "Check each bucket the pages reference: it should be private unless it is meant to serve public assets, and should hold nothing else."
     }
   ]
 }
