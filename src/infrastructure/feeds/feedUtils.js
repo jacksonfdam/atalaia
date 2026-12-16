@@ -4,7 +4,9 @@
 import logger from '../logger.js';
 
 export const FEED_TIMEOUT_MS = parseInt(process.env.FEED_TIMEOUT_MS, 10) || 15000;
-export const USER_AGENT = 'Atalaia/1.0 (security-monitor; jacksonfdam@gmail.com)';
+export const USER_AGENT =
+    process.env.FEED_USER_AGENT ||
+    'Atalaia/1.0 (security monitor; +https://github.com/jacksonfdam/atalaia)';
 export const MAX_RETRIES = 1;
 export const RETRY_DELAY_MS = 5000;
 
