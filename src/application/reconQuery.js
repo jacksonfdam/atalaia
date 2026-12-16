@@ -56,6 +56,17 @@ export function scopeDork(dork, domain) {
  * @param {{ domain?: string, term?: string }} unit
  * @returns {{ query: string|null, skipped: boolean, reason?: string, pinnedHost?: string }}
  */
+/**
+ * The phrase a term is searched as: quotes removed (the query adds its own), so
+ * a term cannot close the phrase and add operators. The result check reads the
+ * same phrase.
+ * @param {string} term
+ * @returns {string}
+ */
+export function termPhrase(term) {
+    return String(term ?? '').replace(/"/g, '').trim();
+}
+
 export function buildQuery(template, { domain, term } = {}) {
     if (template?.target !== 'term') return scopeDork(template?.dork, domain);
 
@@ -64,11 +75,11 @@ export function buildQuery(template, { domain, term } = {}) {
     const needsDomain = dork.includes('{domain}');
 
     if (!dork.includes('{term}')) return skip('term template has no {term}');
-    const phrase = String(term ?? '').replace(/"/g, '').trim();
+    const phrase = termPhrase(term);
     if (!phrase) return skip('missing {term}');
     if (needsDomain && !d) return skip('missing {domain}');
 
-    const scoped = needsDomain ? dork.replaceAll('{domain}', d) : dork;
+    const scoped = needsDomain ? dork.replaceAll('{domain}', () => d) : dork;
     const hosts = [...scoped.matchAll(SITE_RE_ALL)].map(m => m[1].toLowerCase());
     if (hosts.length === 0) return skip('term template pins no site:');
 
@@ -79,7 +90,7 @@ export function buildQuery(template, { domain, term } = {}) {
         pinnedHost = host;
     }
 
-    const query = scoped.replaceAll('{term}', `"${phrase}"`);
+    const query = scoped.replaceAll('{term}', () => `"${phrase}"`);
     return pinnedHost ? { query, skipped: false, pinnedHost } : { query, skipped: false };
 }
 

@@ -89,6 +89,17 @@ describe('evaluateDorkResults — term templates', () => {
         expect(out[0].severity).toBe('HIGH');
     });
 
+    test('a term saved with quotes is checked as the phrase the query searched for', () => {
+        const out = evaluateDorkResults({
+            asset: { id: 22, value: '"acme internal"' },
+            template: termTemplate,
+            rows: [{ url: 'https://pastebin.com/abc', title: 'dump', snippet: 'acme internal wiki creds' }],
+            provider: high,
+            pinnedHost: 'pastebin.com',
+        });
+        expect(out[0].verdict).not.toBe('unverified');
+    });
+
     test('a row without the term visible stays unverified', () => {
         const out = evaluateDorkResults({
             asset: term,

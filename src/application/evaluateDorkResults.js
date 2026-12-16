@@ -1,4 +1,5 @@
 import { classifyDorkSeverity } from './classifyDorkSeverity.js';
+import { termPhrase } from './reconQuery.js';
 
 /**
  * Turn a provider's result rows into proto findings for one work unit.
@@ -28,7 +29,7 @@ import { classifyDorkSeverity } from './classifyDorkSeverity.js';
 export function evaluateDorkResults({ asset, template, rows, provider, domain, pinnedHost }) {
     const isTerm = template.target === 'term';
     const targetHost = String((isTerm ? pinnedHost ?? domain : asset.value) ?? '').toLowerCase();
-    const term = String(asset.value ?? '').toLowerCase();
+    const term = termPhrase(asset.value).toLowerCase();
     const confirmed = provider.fidelity === 'high';
     const severity = classifyDorkSeverity({ category: template.category });
 

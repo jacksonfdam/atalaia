@@ -30,6 +30,10 @@ describe('scopeDork', () => {
 
 describe('buildQuery', () => {
     test('leak-site term template quotes the term', () => {
+        // A term is text, never a replacement pattern: $& would otherwise repeat the placeholder.
+        expect(buildQuery({ target: 'term', dork: 'site:pastebin.com {term}' }, { term: "a$&b$'c" }).query).toBe(
+            'site:pastebin.com "a$&b$\'c"'
+        );
         expect(buildQuery({ target: 'term', dork: 'site:pastebin.com {term}' }, { term: 'acme-internal' })).toEqual({
             query: 'site:pastebin.com "acme-internal"',
             skipped: false,
