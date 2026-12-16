@@ -7,7 +7,7 @@ import { buildQuery } from './reconQuery.js';
 import { planReconWork, cursorKey } from './planReconWork.js';
 import { evaluateDorkResults } from './evaluateDorkResults.js';
 import { recordDorkFindings } from './recordDorkFindings.js';
-import { AssetKind } from '../domain/enums/AssetKind.js';
+import { AssetKind, AssetOwnership } from '../domain/enums/AssetKind.js';
 import logger from '../infrastructure/logger.js';
 
 /**
@@ -38,7 +38,9 @@ export async function runReconScan({ onProgress } = {}) {
         enabledAssets(),
         reconTermAssets(),
     ]);
-    const domains = assetsAll.filter(a => a.kind === AssetKind.DOMAIN);
+    // Only the operator's own domains: a third-party domain is watched by the
+    // breach sources but is never a recon target.
+    const domains = assetsAll.filter(a => a.kind === AssetKind.DOMAIN && a.ownership === AssetOwnership.OWNED);
 
     if (domains.length + terms.length === 0 || providers.length === 0) {
         logger.info(
