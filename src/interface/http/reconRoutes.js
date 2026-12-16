@@ -47,7 +47,12 @@ async function requireReconEnabled(_req, res, next) {
     });
 }
 
-function presentFinding(f) {
+// What a hit with no assessment shows when no model can write one, so the
+// console says why instead of "pending" forever. Computed per request, never stored.
+const NO_MODEL = { error: 'no model configured, or AI assessment is off' };
+const presentAssessment = (assessment, available) => assessment ?? (available === false ? NO_MODEL : null);
+
+function presentFinding(f, available) {
     return {
         id: f.id,
         assetId: f.assetId,
@@ -62,7 +67,7 @@ function presentFinding(f) {
         reason: f.reason,
         severity: f.severity,
         status: f.status,
-        assessment: f.assessment ?? null,
+        assessment: presentAssessment(f.assessment, available),
         firstObservedAt: f.firstObservedAt,
         observedAt: f.observedAt,
     };
@@ -191,13 +196,14 @@ export function createReconRoutes() {
             severity: req.query.severity ?? null,
             status: req.query.status ?? null,
         });
-        res.json({ findings: findings.map(presentFinding) });
+        const available = await assessmentAvailable();
+        res.json({ findings: findings.map(f => presentFinding(f, available)) });
     });
 
     router.get('/findings/:id', async (req, res) => {
         const finding = await getFinding(req.params.id);
         if (!finding) return res.status(404).json({ error: 'Finding not found' });
-        res.json(presentFinding(finding));
+        res.json(presentFinding(finding, await assessmentAvailable()));
     });
 
     // The one route that returns a decrypted snippet, for a deliberate reveal.

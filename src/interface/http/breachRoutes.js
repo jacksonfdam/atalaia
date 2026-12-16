@@ -74,7 +74,12 @@ function presentAsset(asset) {
     };
 }
 
-function presentIncident(incident) {
+// What a hit with no assessment shows when no model can write one, so the
+// console says why instead of "pending" forever. Computed per request, never stored.
+const NO_MODEL = { error: 'no model configured, or AI assessment is off' };
+const presentAssessment = (assessment, available) => assessment ?? (available === false ? NO_MODEL : null);
+
+function presentIncident(incident, available) {
     return {
         id: incident.id,
         fingerprint: incident.fingerprint,
@@ -85,7 +90,7 @@ function presentIncident(incident) {
         sourceName: incident.sourceName,
         recordCount: incident.recordCount,
         evidence: incident.evidence,
-        assessment: incident.assessment ?? null,
+        assessment: presentAssessment(incident.assessment, available),
         firstSeenAt: incident.firstSeenAt,
         lastSeenAt: incident.lastSeenAt,
         statusChangedBy: incident.statusChangedBy,
@@ -132,7 +137,7 @@ export function createBreachRoutes() {
         res.json({
             assets: { total: assets.length, enabled: assets.filter(a => a.enabled).length },
             incidents: counts,
-            recentIncidents: recent.map(presentIncident),
+            recentIncidents: recent.map(i => presentIncident(i)),
             sources: described.map(source => ({
                 ...source,
                 findings: coverage.get(source.name)?.findings ?? 0,
@@ -380,13 +385,14 @@ export function createBreachRoutes() {
 
     router.get('/incidents', async (req, res) => {
         const incidents = await listIncidents({ status: req.query.status ?? null });
-        res.json({ incidents: incidents.map(presentIncident) });
+        const available = await assessmentAvailable();
+        res.json({ incidents: incidents.map(i => presentIncident(i, available)) });
     });
 
     router.get('/incidents/:id', async (req, res) => {
         const incident = await getIncident(req.params.id);
         if (!incident) return res.status(404).json({ error: 'Incident not found' });
-        res.json(presentIncident(incident));
+        res.json(presentIncident(incident, await assessmentAvailable()));
     });
 
     router.post('/incidents/:id/acknowledge', async (req, res) => {
@@ -452,7 +458,7 @@ export function createBreachRoutes() {
         res.status(201).json({
             items: result.items,
             findings: result.findings.map(presentFinding),
-            incidents: result.incidents.map(presentIncident),
+            incidents: result.incidents.map(i => presentIncident(i)),
         });
     });
 

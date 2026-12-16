@@ -304,4 +304,21 @@ describe('Breach Monitor API', () => {
         expect((await request(app).post(`${BASE}/incidents/${incident.id}/assessment`).set(KEY)).status).toBe(409);
         expect((await request(app).post(`${BASE}/incidents/999999/assessment`).set(KEY)).status).toBe(404);
     });
+
+    test('an incident with no assessment says why when no model can write one, instead of "pending" forever', async () => {
+        const { upsertIncident } = await import('#app/infrastructure/breach/incidentStore.js');
+        const { incident } = await upsertIncident({ fingerprint: 'fp-none', title: 't', severity: 'HIGH' });
+
+        expect((await request(app).get(`${BASE}/incidents/${incident.id}`).set(KEY)).body.assessment).toBeNull();
+
+        assessmentAvailable.mockResolvedValue(false);
+        try {
+        const detail = await request(app).get(`${BASE}/incidents/${incident.id}`).set(KEY);
+        expect(detail.body.assessment.error).toMatch(/no model/i);
+        const list = await request(app).get(`${BASE}/incidents`).set(KEY);
+        expect(list.body.incidents.find(i => i.id === incident.id).assessment.error).toMatch(/no model/i);
+        } finally {
+            assessmentAvailable.mockResolvedValue(true);
+        }
+    });
 });

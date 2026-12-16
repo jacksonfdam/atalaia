@@ -173,6 +173,21 @@ describe('Recon Monitor active API', () => {
         invalidateSettings();
     });
 
+    test('a finding with no assessment says why when no model can write one, instead of "pending" forever', async () => {
+        const id = await seedFinding();
+        expect((await request(app).get(`${BASE}/findings/${id}`).set(KEY)).body.assessment).toBeNull();
+
+        assessmentAvailable.mockResolvedValue(false);
+        try {
+        const detail = await request(app).get(`${BASE}/findings/${id}`).set(KEY);
+        expect(detail.body.assessment.error).toMatch(/no model/i);
+        const list = await request(app).get(`${BASE}/findings`).set(KEY);
+        expect(list.body.findings.find(f => f.id === id).assessment.error).toMatch(/no model/i);
+        } finally {
+            assessmentAvailable.mockResolvedValue(true);
+        }
+    });
+
     test('the MCP tools show an agent the assessment and each dork\'s target', async () => {
         const id = await seedFinding();
         await query(`UPDATE dork_findings SET assessment = '{"summary":"s","risk":"HIGH"}'::jsonb WHERE id = @id`, { id });
