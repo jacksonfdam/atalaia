@@ -45,7 +45,7 @@ describe('ransomwareLive', () => {
         ]);
         const items = await source.fetch([DOMAIN]);
         expect(items).toHaveLength(1);
-        expect(items[0]).toMatchObject({ signal: 'ransomware_listing', incidentKey: 'ransomware:lockbit3:acme.com' });
+        expect(items[0]).toMatchObject({ signal: 'ransomware_listing', incidentKey: 'ransomware:lockbit3' });
     });
 
     test('a failed query yields nothing for that asset and does not throw', async () => {
@@ -53,7 +53,7 @@ describe('ransomwareLive', () => {
         requestJson.mockResolvedValueOnce([{ post_title: 'ACME Corp', group_name: 'Akira', website: null }]);
         const items = await source.fetch([DOMAIN, KEYWORD_ON]);
         expect(items).toHaveLength(1);
-        expect(items[0].incidentKey).toBe('ransomware:akira:acme corp');
+        expect(items[0].incidentKey).toBe('ransomware:akira');
     });
 
     test('a stored PRO key is sent as X-API-KEY to the PRO API', async () => {

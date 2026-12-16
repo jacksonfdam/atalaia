@@ -8,8 +8,10 @@ import { AssetKind } from '../domain/enums/AssetKind.js';
  * `group`, `domain`, `link`), so normalising happens once here and every
  * ransomware source — the trackers, the RSS feeds, the leak sites themselves —
  * produces the same content item. That is what lets one listing seen on four
- * sources fold into one incident: the incident key depends on the group and the
- * victim, never on the source.
+ * sources fold into one incident: the incident key depends on the group, never
+ * on the source. It does not include the victim: trackers spell the same victim
+ * differently and not all of them carry its website, while the incident is
+ * already per monitored asset — so (asset, group) is the listing.
  *
  * @typedef {object} Victim
  * @property {string} group
@@ -59,6 +61,11 @@ function hostOf(website) {
 }
 
 const collapse = text => String(text ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
+
+/** A group name as an identity: lower-cased, letters and digits only ("LockBit 3" → "lockbit3"). */
+export function groupKey(group) {
+    return String(group ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+}
 
 /**
  * The victim's identity within a group: its website's host when there is one,
@@ -118,7 +125,7 @@ export function victimToContentItem(v, sourceName) {
         recordCount: 1,
         reason: `Listed on the ${v.group} ransomware leak site (seen via ${sourceName})`,
         signal: 'ransomware_listing',
-        incidentKey: `ransomware:${collapse(v.group)}:${victimKey(v)}`,
+        incidentKey: `ransomware:${groupKey(v.group)}`,
         incidentTitle: `Ransomware listing of ${v.victim} by ${v.group}`,
     };
 }

@@ -9,6 +9,7 @@ import {
     victimKey,
     victimMatchesAsset,
     victimToContentItem,
+    groupKey,
 } from '#app/application/ransomwareVictim.js';
 
 describe('normalizeVictim', () => {
@@ -69,6 +70,13 @@ describe('victimMatchesAsset', () => {
     });
 });
 
+describe('groupKey', () => {
+    test('ignores case, spaces and punctuation', () => {
+        expect(groupKey('LockBit 3.0')).toBe('lockbit30');
+        expect(groupKey('the gentlemen')).toBe('thegentlemen');
+    });
+});
+
 describe('victimToContentItem', () => {
     test('carries the signal, the incident key and a title naming the group', () => {
         const item = victimToContentItem(
@@ -79,7 +87,7 @@ describe('victimToContentItem', () => {
             ref: 'http://x.onion/acme',
             recordCount: 1,
             signal: 'ransomware_listing',
-            incidentKey: 'ransomware:lockbit3:acme.com',
+            incidentKey: 'ransomware:lockbit3',
             incidentTitle: 'Ransomware listing of ACME Corp by LockBit3',
         });
         expect(item.text).toContain('ACME Corp');
@@ -88,7 +96,7 @@ describe('victimToContentItem', () => {
 
     test('the same listing from two trackers has the same incident key', () => {
         const a = victimToContentItem(normalizeVictim({ post_title: 'Acme', group_name: 'Akira', website: 'www.acme.com' }), 'ransomwarelive');
-        const b = victimToContentItem(normalizeVictim({ name: 'ACME', group: 'akira', domain: 'acme.com' }), 'ransomlook');
+        const b = victimToContentItem(normalizeVictim({ post_title: 'ACME Inc.', group_name: 'AKIRA' }), 'ransomlook');
         expect(a.incidentKey).toBe(b.incidentKey);
     });
 });
