@@ -196,8 +196,16 @@ describe('Breach Monitor API', () => {
         expect(res.status).toBe(200);
         const names = res.body.sources.map(s => s.name);
         expect(names.sort()).toEqual(
-            ['manual', 'pwnedpasswords', 'hibp', 'reddit', 'localdataset', 'disclosurefeed', 'spycloud', 'recordedfuture', 'flashpoint', 'intel471', 'darkforums', 'breachforums', 'xss', 'exploit', 'playwright', 'ransomwarelive', 'ransomlook', 'ransomwarefeeds'].sort()
+            ['manual', 'pwnedpasswords', 'hibp', 'reddit', 'localdataset', 'disclosurefeed', 'spycloud', 'recordedfuture', 'flashpoint', 'intel471', 'darkforums', 'breachforums', 'xss', 'exploit', 'playwright', 'ransomwarelive', 'ransomlook', 'ransomwarefeeds', 'darkwebsearch'].sort()
         );
+    });
+
+    test('a source can say how it is running: the dark-web search without Tor', async () => {
+        delete process.env.TOR_SOCKS_URL;
+        const res = await request(app).get(`${BASE}/sources`).set(KEY);
+        const search = res.body.sources.find(s => s.name === 'darkwebsearch');
+        expect(search).toMatchObject({ defaultEnabled: false, unconfiguredReason: null, statusNote: 'Ahmia clearweb fallback (Tor not configured)' });
+        expect(res.body.sources.find(s => s.name === 'hibp').statusNote).toBeNull();
     });
 
     test('the Reddit source persists a subreddit list and validates it', async () => {

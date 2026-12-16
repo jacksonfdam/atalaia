@@ -906,6 +906,8 @@ export interface BreachSource {
   overridden: boolean;
   disabledReason: string | null;
   unconfiguredReason: string | null;
+  /** How a configured source is running right now, e.g. a fallback. */
+  statusNote?: string | null;
   requiresKey?: boolean;
   hasKey: boolean;
   keyHint: string | null;

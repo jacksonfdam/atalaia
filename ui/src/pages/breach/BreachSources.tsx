@@ -235,6 +235,12 @@ export function BreachSources({ onAuthLost }: { onAuthLost: () => void }) {
                     </p>
                   ) : null}
 
+                  {source.statusNote ? (
+                    <p className="muted" style={{ marginTop: '0.3rem' }}>
+                      {source.statusNote}
+                    </p>
+                  ) : null}
+
                   {source.requiresKey ?? source.kind === 'vendor' ? (
                     <div className="row" style={{ marginTop: '0.3rem', gap: '0.3rem' }}>
                       <button
