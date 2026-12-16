@@ -830,9 +830,13 @@ export interface MonitoredAsset {
   label: string | null;
   enabled: boolean;
   reconEnabled: boolean;
+  /** Whose domain it is. Only DOMAIN assets can be 'third_party'. */
+  ownership: AssetOwnership;
   createdAt: string;
   updatedAt: string;
 }
+
+export type AssetOwnership = 'owned' | 'third_party';
 
 export type IncidentStatus = 'OPEN' | 'ACKNOWLEDGED' | 'RESOLVED';
 
