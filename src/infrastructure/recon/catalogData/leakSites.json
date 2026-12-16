@@ -64,21 +64,7 @@
       "category": "LEAKED_DATA",
       "title": "Watched term on github.com",
       "dork": "site:github.com {term}",
-      "description": "Your opted-in keyword, email or username indexed on github.com (public code).",
-      "severityHint": "HIGH",
-      "tags": [
-        "leak-site",
-        "term"
-      ]
-    },
-    {
-      "source": "leak-sites",
-      "externalId": "gist.github.com",
-      "target": "term",
-      "category": "LEAKED_DATA",
-      "title": "Watched term on gist.github.com",
-      "dork": "site:gist.github.com {term}",
-      "description": "Your opted-in keyword, email or username indexed on gist.github.com (public gists).",
+      "description": "Your opted-in keyword, email or username indexed on github.com (public code and gists).",
       "severityHint": "HIGH",
       "tags": [
         "leak-site",

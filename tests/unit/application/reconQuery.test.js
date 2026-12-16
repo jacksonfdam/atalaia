@@ -78,6 +78,12 @@ describe('buildQuery', () => {
 });
 
 describe('isLeakSite', () => {
+    test('no listed host is a subdomain of another, so one hit is never searched and alerted twice', () => {
+        // site:github.com already covers gist.github.com in a search index.
+        const nested = LEAK_SITES.filter(a => LEAK_SITES.some(b => a !== b && a.endsWith(`.${b}`)));
+        expect(nested).toEqual([]);
+    });
+
     test('matches a listed host and its subdomains, nothing else', () => {
         expect(LEAK_SITES).toContain('pastebin.com');
         expect(isLeakSite('pastebin.com')).toBe(true);

@@ -16,7 +16,6 @@ export const LEAK_SITES = Object.freeze([
     'paste.ee',
     'rentry.co',
     'github.com',
-    'gist.github.com',
     'gitlab.com',
     'trello.com',
     'docs.google.com',
