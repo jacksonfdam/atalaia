@@ -104,4 +104,52 @@ describe('runReconScan', () => {
         expect(secondBatch).toHaveLength(1);
         expect(secondBatch[0]).not.toBe(firstBatch[0]);
     });
+
+    test('searches opted-in term assets on leak sites, never the others', async () => {
+        await seedAsset();
+        await query(
+            `INSERT INTO monitored_assets (kind, value, recon_enabled) VALUES
+               ('EMAIL', 'in@ex.com', true), ('EMAIL', 'out@ex.com', false)`
+        );
+        await query(
+            `INSERT INTO dork_templates (source, external_id, category, dork, target, enabled)
+             VALUES ('leak-sites', 'pastebin.com', 'LEAKED_DATA', 'site:pastebin.com {term}', 'term', true)`
+        );
+        searchMock.mockResolvedValue({
+            results: [{ url: 'https://pastebin.com/x', title: 'dump', snippet: 'in@ex.com:pw' }],
+        });
+
+        const result = await runReconScan();
+        const sent = searchMock.mock.calls.map(c => c[0]);
+
+        expect(sent).toEqual(['site:pastebin.com "in@ex.com"']);
+        expect(sent.join(' ')).not.toContain('out@ex.com');
+        expect(result.findings).toBe(1);
+        const { rows } = await query(
+            `SELECT f.verdict, a.value FROM dork_findings f JOIN monitored_assets a ON a.id = f.asset_id`
+        );
+        expect(rows).toEqual([{ verdict: 'match', value: 'in@ex.com' }]);
+    });
+
+    test('rotates term units across runs under the budget', async () => {
+        await query(
+            `INSERT INTO monitored_assets (kind, value, recon_enabled) VALUES
+               ('KEYWORD', 'k1', true), ('KEYWORD', 'k2', true)`
+        );
+        await query(
+            `INSERT INTO dork_templates (source, external_id, category, dork, target, enabled)
+             VALUES ('leak-sites', 'pastebin.com', 'LEAKED_DATA', 'site:pastebin.com {term}', 'term', true)`
+        );
+        searchMock.mockResolvedValue({ results: [] });
+        process.env.RECON_MAX_QUERIES_PER_RUN = '1';
+        invalidateSettings();
+
+        await runReconScan();
+        const first = searchMock.mock.calls.map(c => c[0]);
+        searchMock.mockClear();
+        await runReconScan();
+        const second = searchMock.mock.calls.map(c => c[0]);
+
+        expect([...first, ...second].sort()).toEqual(['site:pastebin.com "k1"', 'site:pastebin.com "k2"']);
+    });
 });

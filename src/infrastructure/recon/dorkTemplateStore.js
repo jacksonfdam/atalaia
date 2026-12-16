@@ -10,9 +10,8 @@ import { normalizeDorkCategory, DorkCategory } from '../../domain/enums/DorkCate
  * operator who switched a template off keeps it off across a re-import, the same
  * discipline soft deletes give the other stores.
  *
- * `templatesForScan` / `stampScanned` are the active-scan budget cursor: a run
- * takes the least-recently-scanned enabled templates and stamps them, so a run
- * that hits its query budget resumes on the un-run ones next time.
+ * The active-scan rotation cursor lives per work unit in dorkScanCursor.js;
+ * last_scanned_at here is the latest of a template's units, for display.
  */
 
 function toEntity(row) {
@@ -104,27 +103,4 @@ export async function setTemplateEnabled(id, enabled) {
         { id, enabled: Boolean(enabled) }
     );
     return toEntity(row);
-}
-
-/**
- * The next enabled templates to scan: least-recently-scanned first, never-scanned
- * (null) ahead of all. `id` breaks ties for a stable order.
- * @param {number} limit
- * @returns {Promise<DorkTemplate[]>}
- */
-export async function templatesForScan(limit) {
-    const rows = await queryAll(
-        `SELECT * FROM dork_templates
-          WHERE enabled = true
-          ORDER BY last_scanned_at ASC NULLS FIRST, id
-          LIMIT @limit`,
-        { limit }
-    );
-    return rows.map(toEntity);
-}
-
-/** Stamp a set of templates as scanned now. @param {Array<number|string>} ids */
-export async function stampScanned(ids) {
-    if (!Array.isArray(ids) || ids.length === 0) return;
-    await query('UPDATE dork_templates SET last_scanned_at = now() WHERE id = ANY(@ids)', { ids });
 }
