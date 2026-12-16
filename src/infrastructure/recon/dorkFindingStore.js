@@ -166,3 +166,28 @@ export async function revealEvidence(id) {
         return null;
     }
 }
+
+/**
+ * Store the model's assessment (or the error that replaced it). Context only:
+ * severity and status are never touched here.
+ * @param {number|string} id
+ * @param {object} assessment
+ * @returns {Promise<DorkFinding|null>}
+ */
+export async function setAssessment(id, assessment) {
+    const row = await queryOne(
+        'UPDATE dork_findings SET assessment = @assessment::jsonb WHERE id = @id RETURNING *',
+        { id, assessment: JSON.stringify(assessment) }
+    );
+    return toEntity(row);
+}
+
+/** Record that the alert went out — the assess-and-notify send-once guard. @param {number|string} id */
+export async function markNotified(id) {
+    await query('UPDATE dork_findings SET notified_at = now() WHERE id = @id', { id });
+}
+
+/** Allow one more alert (an escalation). @param {number|string} id */
+export async function clearNotified(id) {
+    await query('UPDATE dork_findings SET notified_at = NULL WHERE id = @id', { id });
+}

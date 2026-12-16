@@ -36,6 +36,8 @@ export const QUEUES = {
     BREACH_COLLECT: 'breach.collect',
     /** Run catalog dorks against the configured search providers for the monitored domains. */
     RECON_SCAN: 'recon.scan',
+    /** Write the model's assessment of one new breach incident or recon finding, then send its alert. */
+    INTEL_ASSESS_AND_NOTIFY: 'intel.assessAndNotify',
 };
 
 /**
@@ -118,6 +120,17 @@ export const QUEUE_DEFINITIONS = [
         retryDelay: 600,
         expireInSeconds: 900,
         why: 'One pass at a time: two would ask GitHub about the same CVEs and spend the rate limit twice. Retried once, late, because the usual failure is that rate limit.',
+    },
+    {
+        name: QUEUES.INTEL_ASSESS_AND_NOTIFY,
+        policy: 'singleton',
+        retryLimit: 0,
+        retryDelay: 0,
+        // One model call plus one alert, bounded by aiAssessment.timeoutSeconds.
+        // Kept short because a singleton holds the next job while an expired
+        // one is still counted active (see VULN_EXPLAIN).
+        expireInSeconds: 300,
+        why: 'Singleton: one model call at a time, the same reason as vuln.explain — a local Ollama cannot take parallel calls and a hosted model rate-limits. Jobs queue rather than being refused, and a backed-up queue sends alerts without waiting (aiAssessment.maxAlertDelaySeconds). No pg-boss retry: a replay after the alert went out would send it twice; transient model errors are retried inside the handler, and notified_at guards the send.',
     },
     {
         name: QUEUES.AUTH_SWEEP,

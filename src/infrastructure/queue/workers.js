@@ -19,6 +19,7 @@ import { sweepChallenges } from '../auth/challengeStore.js';
 import { sweepSessions } from '../auth/sessionStore.js';
 import { collectBreachData } from '../../application/collectBreachData.js';
 import { runReconScan } from '../../application/runReconScan.js';
+import { assessAndNotify } from '../../application/assessAndNotify.js';
 
 /**
  * Who does the work.
@@ -279,6 +280,14 @@ export async function registerWorkers() {
             logger.info({ jobId: job.id, ...result }, 'Recon scan finished');
             return result;
         })
+    );
+
+    // Assess one new breach incident or recon finding, then send its alert.
+    // Singleton, so the model sees one call at a time.
+    await boss.work(
+        QUEUES.INTEL_ASSESS_AND_NOTIFY,
+        { batchSize: 1 },
+        one(async job => assessAndNotify(job.data))
     );
 
     logger.info('Workers registered');
