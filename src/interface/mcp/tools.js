@@ -199,6 +199,9 @@ export function createTools(cache) {
                         statusChangedBy: row.status_changed_by,
                         statusChangedAt: row.status_changed_at,
                         resolvedAt: row.resolved_at,
+                        // Public proofs of concept, from the dark-web catalog. Not
+                        // the same as `exploited`, which means seen in the wild.
+                        publicExploitRefs: row.public_exploit_refs ?? [],
                     },
                     timeline: detail.timeline,
                     affectedRepositories: detail.affectedRepositories,

@@ -135,6 +135,25 @@ export function VulnDetail({ onAuthLost }: { onAuthLost: () => void }) {
         <Window title="DESCRIPTION.TXT" accent="var(--cyan)">
           <Body cool>
             <p className="prose">{vuln.description || 'No description supplied by the source.'}</p>
+            {vuln.public_exploit_refs && vuln.public_exploit_refs.length > 0 ? (
+              <>
+                <h3 style={{ marginTop: '0.7rem' }}>Public exploit code</h3>
+                <p className="muted" style={{ fontSize: '0.72rem' }}>
+                  A published proof of concept, listed by deepdarkCTI. It lowers the bar to attack; it is
+                  not evidence of exploitation in the wild.
+                </p>
+                <ul>
+                  {vuln.public_exploit_refs.map(ref => (
+                    <li key={ref.url}>
+                      <a href={ref.url} target="_blank" rel="noreferrer noopener">
+                        {ref.url}
+                      </a>
+                      {ref.type ? <span className="muted"> · {ref.type}</span> : null}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : null}
           </Body>
         </Window>
 

@@ -244,6 +244,7 @@ describe('vulnerability tools', () => {
 
         expect(data.vulnerability.description).toBe('A long description');
         expect(data.vulnerability.explained).toBe(false);
+        expect(data.vulnerability.publicExploitRefs).toEqual([]);
         expect(data.timeline.some(event => event.event === 'DISCOVERED')).toBe(true);
         expect(data.affectedRepositories).toEqual([]);
     });
