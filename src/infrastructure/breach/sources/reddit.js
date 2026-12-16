@@ -3,7 +3,7 @@ import { ingest } from './manualImport.js';
 import { resolveSourceSettings } from '../breachSourceConfig.js';
 import { toListingUrl } from '../../feeds/redditFeed.js';
 import { evaluateAssetMatch } from '../../../application/assetMatch.js';
-import { FEED_TIMEOUT_MS, USER_AGENT } from '../../feeds/feedUtils.js';
+import { FEED_TIMEOUT_MS } from '../../feeds/feedUtils.js';
 import logger from '../../logger.js';
 
 /**
@@ -23,6 +23,14 @@ import logger from '../../logger.js';
  */
 
 const NAME = 'reddit';
+
+// A Reddit-specific User-Agent with a generic project contact — no personal
+// address. Reddit asks automated clients for a unique, descriptive UA; the repo
+// URL is the contact. Override with REDDIT_USER_AGENT if a deployment needs its
+// own.
+const USER_AGENT =
+    process.env.REDDIT_USER_AGENT ||
+    'Atalaia/1.0 (security breach monitor; +https://github.com/jacksonfdam/atalaia)';
 
 const parser = new Parser({
     timeout: FEED_TIMEOUT_MS,
