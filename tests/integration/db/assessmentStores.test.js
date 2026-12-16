@@ -58,7 +58,7 @@ describe('assessment store writes', () => {
     test.each([
         ['incident', () => incidents, (s) => s.incident.id, id => incidents.getIncident(id)],
         ['finding', () => findings, (s) => s.finding.id, id => findings.getFinding(id)],
-    ])('%s: set, mark and clear', async (_name, mod, idOf, load) => {
+    ])('%s: set, mark and (incidents only) clear', async (_name, mod, idOf, load) => {
         const seeded = await seed();
         const id = idOf(seeded);
 
@@ -68,7 +68,14 @@ describe('assessment store writes', () => {
         await mod().markNotified(id);
         expect((await load(id)).notifiedAt).not.toBeNull();
 
-        await mod().clearNotified(id);
-        expect((await load(id)).notifiedAt).toBeNull();
+        if (mod().clearNotified) {
+            await mod().clearNotified(id);
+            expect((await load(id)).notifiedAt).toBeNull();
+        }
+    });
+
+    test('only an incident can be re-announced: a recon finding never escalates', () => {
+        expect(typeof incidents.clearNotified).toBe('function');
+        expect(findings.clearNotified).toBeUndefined();
     });
 });

@@ -186,8 +186,3 @@ export async function setAssessment(id, assessment) {
 export async function markNotified(id) {
     await query('UPDATE dork_findings SET notified_at = now() WHERE id = @id', { id });
 }
-
-/** Allow one more alert (an escalation). @param {number|string} id */
-export async function clearNotified(id) {
-    await query('UPDATE dork_findings SET notified_at = NULL WHERE id = @id', { id });
-}
