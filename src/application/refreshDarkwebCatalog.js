@@ -1,6 +1,7 @@
 import { CATALOG_CATEGORIES, CATALOG_RAW_BASE, parseCategory } from '../infrastructure/darkweb/deepdarkCatalog.js';
 import * as catalogStore from '../infrastructure/darkweb/catalogStore.js';
 import { checkClearwebUrl } from '../infrastructure/darkweb/catalogUrlGuard.js';
+import { applyExploitRefs } from './applyExploitRefs.js';
 import { USER_AGENT } from '../infrastructure/feeds/feedUtils.js';
 import logger from '../infrastructure/logger.js';
 
@@ -48,13 +49,14 @@ async function withGuard(entries, guard) {
 
 /**
  * @param {{ onProgress?: Function, fetchFile?: Function, store?: object, guard?: Function }} [options]
- * @returns {Promise<{ categories: Array<{ category: string, state: string, added?: number, updated?: number, removed?: number, error?: string }> }>}
+ * @returns {Promise<{ categories: Array<{ category: string, state: string, added?: number, updated?: number, removed?: number, error?: string }>, exploitRefs: { updated: number } }>}
  */
 export async function refreshDarkwebCatalog({
     onProgress,
     fetchFile = fetchFromGitHub,
     store = catalogStore,
     guard = checkClearwebUrl,
+    applyRefs = applyExploitRefs,
 } = {}) {
     const etags = new Map((await store.categoryState()).map(s => [s.category, s.etag]));
     const categories = [];
@@ -85,7 +87,16 @@ export async function refreshDarkwebCatalog({
         if (onProgress) await onProgress({ total: CATALOG_CATEGORIES.length, done: categories.length, current: category });
     }
 
-    return { categories };
+    // From the stored rows, not just a changed file: a CVE Atalaia started
+    // tracking since the last refresh gets its references too.
+    let exploitRefs = { updated: 0 };
+    try {
+        exploitRefs = await applyRefs(await store.listEntries({ category: 'cve_most_exploited' }));
+    } catch (err) {
+        logger.warn({ err }, 'Public exploit references could not be applied');
+    }
+
+    return { categories, exploitRefs };
 }
 
 export default refreshDarkwebCatalog;
