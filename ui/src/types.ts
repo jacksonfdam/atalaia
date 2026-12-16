@@ -803,6 +803,25 @@ export interface DependencyReport {
 
 export type AssetKind = 'DOMAIN' | 'EMAIL' | 'EMAIL_PATTERN' | 'IP_ADDRESS' | 'USERNAME' | 'KEYWORD' | 'HASH';
 
+/** Kinds the active recon scan can search as a quoted term, once opted in. */
+export const RECON_TERM_KINDS: AssetKind[] = ['KEYWORD', 'EMAIL', 'USERNAME'];
+
+/**
+ * The model's assessment of a breach incident or recon finding — context only,
+ * never the severity. `error` replaces the rest when generation failed.
+ */
+export type Assessment =
+  | {
+      summary: string;
+      risk: 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW' | 'UNKNOWN';
+      reasoning: string;
+      nextSteps: string[];
+      model: string;
+      generatedAt: string;
+      error?: undefined;
+    }
+  | { error: string; model: string; generatedAt: string };
+
 export interface MonitoredAsset {
   id: number;
   kind: AssetKind;
@@ -810,6 +829,7 @@ export interface MonitoredAsset {
   pattern: string | null;
   label: string | null;
   enabled: boolean;
+  reconEnabled: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -841,6 +861,7 @@ export interface BreachIncident {
   sourceName: string;
   recordCount: number;
   evidence: BreachEvidence | null;
+  assessment: Assessment | null;
   firstSeenAt: string;
   lastSeenAt: string;
   statusChangedBy: string | null;

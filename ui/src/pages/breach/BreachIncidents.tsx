@@ -14,6 +14,7 @@ import {
 } from '../../components/ui';
 import type { BreachIncident, IncidentStatus } from '../../types';
 import { BreachTabs } from './BreachTabs';
+import { AiRiskBadge } from '../../components/AssessmentPanel';
 
 const FILTERS: { value: '' | IncidentStatus; label: string }[] = [
   { value: '', label: 'All' },
@@ -71,6 +72,7 @@ export function BreachIncidents({ onAuthLost }: { onAuthLost: () => void }) {
                   <tr>
                     <th>Incident</th>
                     <th>Severity</th>
+                    <th>AI risk</th>
                     <th>Status</th>
                     <th>Source</th>
                     <th>Records</th>
@@ -86,6 +88,9 @@ export function BreachIncidents({ onAuthLost }: { onAuthLost: () => void }) {
                       </td>
                       <td className="tight">
                         <SeverityBadge severity={incident.severity} />
+                      </td>
+                      <td className="tight">
+                        <AiRiskBadge assessment={incident.assessment} />
                       </td>
                       <td className="tight">
                         <StatusBadge status={incident.status} />

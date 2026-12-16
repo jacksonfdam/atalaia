@@ -14,6 +14,7 @@ import {
 } from '../../components/ui';
 import type { BreachIncident } from '../../types';
 import { BreachTabs } from './BreachTabs';
+import { AssessmentPanel } from '../../components/AssessmentPanel';
 
 /**
  * One incident, with the lifecycle actions. The API enforces the order
@@ -136,6 +137,11 @@ export function BreachIncidentDetail({ onAuthLost }: { onAuthLost: () => void })
               <pre className="mono" style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-all', fontSize: '0.72rem' }}>
                 {incident.evidence?.evidenceHint ?? '—'}
               </pre>
+
+              <AssessmentPanel
+                assessment={incident.assessment}
+                regeneratePath={`/breach-monitor/incidents/${incident.id}/assessment`}
+              />
             </>
           ) : null}
         </Body>

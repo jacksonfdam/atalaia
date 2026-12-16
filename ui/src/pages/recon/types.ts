@@ -1,5 +1,7 @@
 /** Shared view types for the Recon Monitor console pages. */
 
+import type { Assessment } from '../../types';
+
 export interface DorkTemplateView {
   id: number;
   source: string;
@@ -11,6 +13,7 @@ export interface DorkTemplateView {
   severityHint: string | null;
   tags: string[];
   enabled: boolean;
+  target: 'domain' | 'term';
   lastScannedAt: string | null;
 }
 
@@ -68,6 +71,7 @@ export interface DorkFindingView {
   reason: string | null;
   severity: string;
   status: string;
+  assessment: Assessment | null;
   firstObservedAt: string | null;
   observedAt: string | null;
 }

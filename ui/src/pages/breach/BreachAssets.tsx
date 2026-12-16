@@ -11,7 +11,7 @@ import {
   relativeTime,
   identifierProps,
 } from '../../components/ui';
-import type { AssetKind, MonitoredAsset } from '../../types';
+import { RECON_TERM_KINDS, type AssetKind, type MonitoredAsset } from '../../types';
 import { BreachTabs } from './BreachTabs';
 
 const KINDS: { value: AssetKind; label: string; hint: string }[] = [
@@ -31,12 +31,23 @@ const KINDS: { value: AssetKind; label: string; hint: string }[] = [
  */
 export function BreachAssets({ onAuthLost }: { onAuthLost: () => void }) {
   const list = useApi<{ assets: MonitoredAsset[] }>('/breach-monitor/assets', onAuthLost);
-  const [form, setForm] = useState<{ kind: AssetKind; value: string; pattern: string; label: string }>({
+  const [form, setForm] = useState<{
+    kind: AssetKind;
+    value: string;
+    pattern: string;
+    label: string;
+    reconEnabled: boolean;
+  }>({
     kind: 'DOMAIN',
     value: '',
     pattern: '',
     label: '',
+    reconEnabled: false,
   });
+  // New keywords are searched in recon by default; emails and usernames name
+  // people, so they stay off until the operator chooses.
+  const reconDefault = (kind: AssetKind) => kind === 'KEYWORD';
+  const [bulkRecon, setBulkRecon] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
   const [showBulk, setShowBulk] = useState(false);
@@ -62,15 +73,16 @@ export function BreachAssets({ onAuthLost }: { onAuthLost: () => void }) {
       const body: Record<string, unknown> = { kind: form.kind, value: form.value.trim() };
       if (form.pattern.trim()) body.pattern = form.pattern.trim();
       if (form.label.trim()) body.label = form.label.trim();
+      if (RECON_TERM_KINDS.includes(form.kind)) body.reconEnabled = form.reconEnabled;
       const asset = await api.post<MonitoredAsset>('/breach-monitor/assets', body);
-      setForm({ kind: form.kind, value: '', pattern: '', label: '' });
+      setForm({ kind: form.kind, value: '', pattern: '', label: '', reconEnabled: form.reconEnabled });
       return `Added ${asset.kind} ${asset.value}`;
     });
   }
 
   async function bulkImport() {
     await run(async () => {
-      const body: Record<string, unknown> = { text: bulkText };
+      const body: Record<string, unknown> = { text: bulkText, reconEnabled: bulkRecon };
       if (bulkKind !== 'AUTO') body.kind = bulkKind;
       const res = await api.post<{
         total: number;
@@ -90,6 +102,13 @@ export function BreachAssets({ onAuthLost }: { onAuthLost: () => void }) {
     await run(async () => {
       await api.patch(`/breach-monitor/assets/${asset.id}`, { enabled: !asset.enabled });
       return `${asset.value} ${asset.enabled ? 'disabled' : 'enabled'}`;
+    });
+  }
+
+  async function toggleRecon(asset: MonitoredAsset) {
+    await run(async () => {
+      await api.patch(`/breach-monitor/assets/${asset.id}`, { reconEnabled: !asset.reconEnabled });
+      return `${asset.value} ${asset.reconEnabled ? 'no longer' : 'now'} searched in recon`;
     });
   }
 
@@ -132,7 +151,10 @@ export function BreachAssets({ onAuthLost }: { onAuthLost: () => void }) {
               Kind
               <select
                 value={form.kind}
-                onChange={e => setForm({ ...form, kind: e.target.value as AssetKind })}
+                onChange={e => {
+                  const kind = e.target.value as AssetKind;
+                  setForm({ ...form, kind, reconEnabled: reconDefault(kind) });
+                }}
               >
                 {KINDS.map(k => (
                   <option key={k.value} value={k.value}>
@@ -167,6 +189,16 @@ export function BreachAssets({ onAuthLost }: { onAuthLost: () => void }) {
                 size={14}
               />
             </label>
+            {RECON_TERM_KINDS.includes(form.kind) ? (
+              <label title="Search this term on leak sites and inside your domains during recon scans">
+                <input
+                  type="checkbox"
+                  checked={form.reconEnabled}
+                  onChange={e => setForm({ ...form, reconEnabled: e.target.checked })}
+                />{' '}
+                Search in recon
+              </label>
+            ) : null}
             <button className="primary" type="submit" disabled={busy}>
               Add asset
             </button>
@@ -209,6 +241,10 @@ export function BreachAssets({ onAuthLost }: { onAuthLost: () => void }) {
                 email, email pattern, IP and domain from each value; pick a kind to force all to it.
                 Duplicates already monitored are skipped.
               </p>
+              <label style={{ display: 'block', marginBottom: '0.4rem' }}>
+                <input type="checkbox" checked={bulkRecon} onChange={e => setBulkRecon(e.target.checked)} /> Search the
+                keywords, emails and usernames in this list in recon (sent to your search provider)
+              </label>
               <div className="row">
                 <button className="primary" type="button" disabled={busy || !bulkText.trim()} onClick={bulkImport}>
                   Import list
@@ -234,6 +270,7 @@ export function BreachAssets({ onAuthLost }: { onAuthLost: () => void }) {
                     <th>Value</th>
                     <th>Label</th>
                     <th>State</th>
+                    <th>Recon</th>
                     <th>Updated</th>
                     <th>Actions</th>
                   </tr>
@@ -245,6 +282,17 @@ export function BreachAssets({ onAuthLost }: { onAuthLost: () => void }) {
                       <td className="mono">{asset.value}</td>
                       <td className="tight">{asset.label ?? <span className="muted">—</span>}</td>
                       <td className="tight">{asset.enabled ? 'enabled' : 'disabled'}</td>
+                      <td className="tight">
+                        {asset.kind === 'DOMAIN' ? (
+                          <span className="muted">always</span>
+                        ) : RECON_TERM_KINDS.includes(asset.kind) ? (
+                          <button disabled={busy} onClick={() => toggleRecon(asset)}>
+                            {asset.reconEnabled ? 'On' : 'Off'}
+                          </button>
+                        ) : (
+                          <span className="muted">—</span>
+                        )}
+                      </td>
                       <td className="tight">{relativeTime(asset.updatedAt)}</td>
                       <td className="tight">
                         <div className="row" style={{ gap: '0.3rem' }}>

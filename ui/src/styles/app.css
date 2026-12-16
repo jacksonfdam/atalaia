@@ -340,6 +340,14 @@ p {
 .badge[data-health='DISABLED'] { background: var(--health-disabled); }
 .badge[data-health='NOT_CONFIGURED'] { background: var(--health-not-configured); color: var(--win-black); }
 
+/* The model's risk opinion: outlined, so it never reads as the rule severity. */
+.badge.ai-risk {
+  background: transparent;
+  color: var(--win-black);
+  border: 1px dashed var(--win-black);
+}
+.badge.ai-risk::before { content: 'AI '; opacity: 0.7; }
+
 .badge.exploited {
   background: var(--win-black);
   color: var(--lime);
