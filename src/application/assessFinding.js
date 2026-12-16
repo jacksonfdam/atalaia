@@ -86,7 +86,21 @@ export function parseAssessment(text) {
         value.nextSteps.every(step => typeof step === 'string');
     if (!ok) return null;
 
-    return { summary: value.summary.trim(), risk, reasoning: value.reasoning.trim(), nextSteps: value.nextSteps };
+    // Capped: this text lands in alerts and the console, and a model that
+    // rambles must not make either unbounded.
+    return {
+        summary: cap(value.summary, LIMITS.summary),
+        risk,
+        reasoning: cap(value.reasoning, LIMITS.reasoning),
+        nextSteps: value.nextSteps.slice(0, LIMITS.steps).map(step => cap(step, LIMITS.step)),
+    };
+}
+
+const LIMITS = Object.freeze({ summary: 600, reasoning: 300, steps: 5, step: 200 });
+
+function cap(text, max) {
+    const t = text.trim();
+    return t.length > max ? `${t.slice(0, max - 1)}…` : t;
 }
 
 /**
@@ -114,7 +128,7 @@ export async function generateAssessment(kind, row, asset, { timeoutMs }) {
     const config = await resolveLlmConfig();
     if (!config.ready) return null;
 
-    const stamp = { model: config.model, generatedAt: new Date().toISOString() };
+    const stamp = () => ({ model: config.model, generatedAt: new Date().toISOString() });
     const prompt = renderPrompt(PROMPTS[kind], buildAssessmentInput(kind, row, asset));
     const deadline = Date.now() + timeoutMs;
 
@@ -123,9 +137,12 @@ export async function generateAssessment(kind, row, asset, { timeoutMs }) {
     for (let attempt = 0; attempt < 2 && reply === undefined; attempt += 1) {
         const remaining = deadline - Date.now();
         if (remaining <= 0) break;
+        // Aborted on timeout, so a slow model stops working on an answer nobody
+        // will read.
+        const controller = new AbortController();
         try {
             const llm = await createLLMAdapter();
-            reply = await withTimeout(llm.complete(prompt), remaining);
+            reply = await withTimeout(llm.complete(prompt, { signal: controller.signal }), remaining, controller);
         } catch (err) {
             lastError = err;
             if (err?.timedOut) break;
@@ -135,21 +152,24 @@ export async function generateAssessment(kind, row, asset, { timeoutMs }) {
     if (reply === undefined) {
         const error = lastError?.timedOut || !lastError ? 'timed out' : String(lastError.message ?? lastError);
         logger.warn({ kind, id: row.id, error }, 'Assessment failed');
-        return { error, ...stamp };
+        return { error, ...stamp() };
     }
 
     const parsed = parseAssessment(reply);
     if (!parsed) {
         logger.warn({ kind, id: row.id }, 'Assessment reply did not parse');
-        return { error: 'unparseable model reply', ...stamp };
+        return { error: 'unparseable model reply', ...stamp() };
     }
-    return { ...parsed, ...stamp, generatedAt: new Date().toISOString() };
+    return { ...parsed, ...stamp() };
 }
 
-function withTimeout(promise, ms) {
+function withTimeout(promise, ms, controller) {
     let timer;
     const timeout = new Promise((_, reject) => {
-        timer = setTimeout(() => reject(Object.assign(new Error('timed out'), { timedOut: true })), ms);
+        timer = setTimeout(() => {
+            controller?.abort();
+            reject(Object.assign(new Error('timed out'), { timedOut: true }));
+        }, ms);
     });
     return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }

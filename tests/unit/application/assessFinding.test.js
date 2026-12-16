@@ -55,6 +55,17 @@ beforeEach(() => {
 });
 
 describe('parseAssessment', () => {
+    test('caps what the model may write, so an alert cannot grow without bound', () => {
+        const long = 'x'.repeat(5000);
+        const out = parseAssessment(
+            JSON.stringify({ summary: long, risk: 'LOW', reasoning: long, nextSteps: Array(20).fill(long) })
+        );
+        expect(out.summary.length).toBeLessThanOrEqual(600);
+        expect(out.reasoning.length).toBeLessThanOrEqual(300);
+        expect(out.nextSteps.length).toBeLessThanOrEqual(5);
+        for (const step of out.nextSteps) expect(step.length).toBeLessThanOrEqual(200);
+    });
+
     test('reads plain JSON', () => {
         expect(parseAssessment(JSON.stringify(VALID))).toEqual(VALID);
     });
@@ -107,6 +118,17 @@ describe('generateAssessment', () => {
         const a = await generateAssessment('breach', breachRow, null, { timeoutMs: 1000 });
         expect(a).toMatchObject({ error: 'unparseable model reply', model: 'claude-x' });
         expect(renderPrompt.mock.calls.at(-1)[0]).toBe('assessBreachIncident.txt');
+    });
+
+    test('a timeout aborts the request, so a slow model is not left working', async () => {
+        let signal;
+        complete.mockImplementation((_prompt, options) => {
+            signal = options?.signal;
+            return new Promise(() => {});
+        });
+        const out = await generateAssessment('recon', reconRow, null, { timeoutMs: 30 });
+        expect(out.error).toBe('timed out');
+        expect(signal?.aborted).toBe(true);
     });
 
     test('a model that never answers times out', async () => {

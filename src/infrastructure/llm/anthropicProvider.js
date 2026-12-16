@@ -16,7 +16,7 @@ export class AnthropicProvider {
         this.timeoutMs = timeoutMs;
     }
 
-    async complete(prompt) {
+    async complete(prompt, { signal } = {}) {
         const start = Date.now();
 
         try {
@@ -35,6 +35,7 @@ export class AnthropicProvider {
                         'content-type': 'application/json',
                     },
                     timeout: this.timeoutMs,
+                    signal,
                 }
             );
 

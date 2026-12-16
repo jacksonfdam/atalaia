@@ -34,7 +34,7 @@ export class OllamaProvider {
         this.model = model;
     }
 
-    async complete(prompt) {
+    async complete(prompt, { signal } = {}) {
         const start = Date.now();
 
         try {
@@ -42,7 +42,7 @@ export class OllamaProvider {
                 const response = await axios.post(
                     `${base}/api/generate`,
                     { model: this.model, prompt, stream: false, think: THINK },
-                    { timeout: TIMEOUT_MS }
+                    { timeout: TIMEOUT_MS, signal }
                 );
                 return response.data;
             });

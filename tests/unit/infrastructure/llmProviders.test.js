@@ -12,6 +12,7 @@ jest.unstable_mockModule('axios', () => ({ default: { post } }));
 
 const { OllamaProvider } = await import('#app/infrastructure/llm/ollamaProvider.js');
 const { OpenAIProvider } = await import('#app/infrastructure/llm/openaiProvider.js');
+const { AnthropicProvider } = await import('#app/infrastructure/llm/anthropicProvider.js');
 
 /** An axios rejection, as the provider sees it. */
 function httpError(status, data) {
@@ -101,5 +102,18 @@ describe('OpenAI-compatible', () => {
         await expect(new OpenAIProvider('bad', 'gpt-4o-mini').complete('hi')).rejects.toThrow(
             'https://api.openai.com/v1 rejected the key: Incorrect API key provided'
         );
+    });
+});
+
+describe('cancellation', () => {
+    test.each([
+        ['Ollama', () => new OllamaProvider('http://ollama.internal:11434', 'llama3.1'), { response: 'yes' }],
+        ['OpenAI-compatible', () => new OpenAIProvider('key', 'gpt-4o-mini'), { choices: [{ message: { content: 'yes' } }] }],
+        ['Anthropic', () => new AnthropicProvider({ apiKey: 'k', model: 'claude-x' }), { content: [{ type: 'text', text: 'yes' }] }],
+    ])('%s hands the caller\'s abort signal to the request', async (_name, make, data) => {
+        post.mockResolvedValue({ data });
+        const controller = new AbortController();
+        await make().complete('hi', { signal: controller.signal });
+        expect(post.mock.calls[0][2].signal).toBe(controller.signal);
     });
 });

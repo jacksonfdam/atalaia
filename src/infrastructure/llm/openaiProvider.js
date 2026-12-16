@@ -18,7 +18,7 @@ export class OpenAIProvider {
         this.baseUrl = normalizeVersionedBaseUrl(baseUrl) || 'https://api.openai.com/v1';
     }
 
-    async complete(prompt) {
+    async complete(prompt, { signal } = {}) {
         const start = Date.now();
 
         try {
@@ -36,6 +36,7 @@ export class OpenAIProvider {
                         // makes some of them reject the request outright.
                         headers: this.apiKey ? { Authorization: `Bearer ${this.apiKey}` } : {},
                         timeout: TIMEOUT_MS,
+                        signal,
                     }
                 );
                 return response.data;

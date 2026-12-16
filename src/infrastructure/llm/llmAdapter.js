@@ -29,8 +29,8 @@ class NoOpProvider {
  */
 function unwrapped(provider) {
     return {
-        async complete(prompt) {
-            const answer = cleanAnswer(await provider.complete(prompt));
+        async complete(prompt, options) {
+            const answer = cleanAnswer(await provider.complete(prompt, options));
             return isAnswer(answer) ? answer : null;
         },
     };
