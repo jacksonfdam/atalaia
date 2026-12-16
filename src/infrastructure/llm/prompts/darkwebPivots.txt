@@ -1,0 +1,12 @@
+STAGE:PIVOTS
+You suggest follow-up dark-web searches for a completed investigation.
+
+Rules:
+- Each query is five words or fewer, with no logical operators.
+- Propose between 1 and 5 queries, only for leads that appear in the report below: handles, forum or market names, breach names, artifacts.
+- Reply with a JSON array of strings and nothing else, for example ["query one", "query two"].
+
+Investigation question: {{query}}
+
+Report:
+{{report}}
