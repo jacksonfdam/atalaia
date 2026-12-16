@@ -28,6 +28,22 @@ export function scopeDork(dork, domain) {
     if (!d) return { query: null, skipped: true, reason: 'no domain to scope to' };
     if (!dork) return { query: null, skipped: true, reason: 'empty dork' };
 
+    // A domain template with a {domain} placeholder looks the domain up on a
+    // pinned archive (`site:zone-h.org "{domain}"`): every pinned host must be
+    // the domain itself or a listed host, never anywhere else.
+    if (dork.includes('{domain}')) {
+        const filled = dork.replaceAll('{domain}', () => d);
+        const hosts = [...filled.matchAll(SITE_RE_ALL)].map(m => m[1].toLowerCase());
+        if (hosts.length === 0) return { query: null, skipped: true, reason: '{domain} template pins no site:' };
+        let pinnedHost;
+        for (const host of hosts) {
+            if (host === d || host.endsWith(`.${d}`)) continue;
+            if (!isLeakSite(host)) return { query: null, skipped: true, reason: 'template pins a site outside the allow-list' };
+            pinnedHost = host;
+        }
+        return pinnedHost ? { query: filled, skipped: false, pinnedHost } : { query: filled, skipped: false };
+    }
+
     const pinned = dork.match(SITE_RE);
     if (pinned) {
         const host = pinned[1].toLowerCase();

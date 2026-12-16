@@ -122,6 +122,10 @@ These templates ship as the `leak-sites` source in the catalog (category `LEAKED
 
 A term hit is recorded only when it is on the host the query was aimed at, and it is a `match` only when a high-fidelity provider returned it **and** the term is visible in the result's title or snippet; otherwise it is `unverified` with a reason.
 
+## Defacement archives
+
+Three domain templates (source `defacement`, category `NETWORK_VULN_DATA`, severity `HIGH`) look your own domains up on archives of defaced websites: `site:zone-h.org "acme.com"`, and the same on `mirror-h.org` and `zone-xsec.com`. A hit means a page on the domain was recorded as defaced at some point; check whether it is current and how it happened. They appear in the passive checklist and run in the active scan like any domain template. Only these archive hosts may be pinned next to `{domain}`, and only domains marked owned are ever filled in, so a supplier's domain is never looked up.
+
 ## Findings
 
 Matching obeys Atalaia's rule — **nothing unverified is claimed**. A result is recorded only when its host is the monitored domain or a subdomain of it; an off-domain row (which a widened low-fidelity query can return) is dropped. Each finding carries the lifecycle directly — `OPEN → ACKNOWLEDGED → RESOLVED` — on the `(asset, template, url)` that identifies it.
