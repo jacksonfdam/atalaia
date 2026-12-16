@@ -3,7 +3,8 @@ import { query, queryAll } from '../db/pool.js';
 /**
  * The active-scan rotation cursor, one row per work unit (template, asset,
  * domain asset — 0 when the unit has no domain). A run reads it, takes the
- * least-recently-scanned units within its budget, and stamps them.
+ * least-recently-scanned units within its budget, and stamps them. Units of a
+ * deleted asset or domain are dropped at each stamp.
  */
 
 /**
@@ -37,6 +38,14 @@ export async function stampUnits(units) {
             assets: units.map(u => u.assetId),
             domains: units.map(u => u.domainAssetId ?? 0),
         }
+    );
+    // Units of a deleted asset or domain can never be planned again; drop them
+    // here so the table stays the size of the live catalog.
+    await query(
+        `DELETE FROM dork_scan_cursor c
+          WHERE EXISTS (SELECT 1 FROM monitored_assets a WHERE a.id = c.asset_id AND a.deleted_at IS NOT NULL)
+             OR (c.domain_asset_id <> 0 AND NOT EXISTS (
+                    SELECT 1 FROM monitored_assets d WHERE d.id = c.domain_asset_id AND d.deleted_at IS NULL))`
     );
     const templateIds = [...new Set(units.map(u => u.templateId))];
     await query('UPDATE dork_templates SET last_scanned_at = now() WHERE id = ANY(@ids)', { ids: templateIds });

@@ -16,7 +16,8 @@ const { schema } = useSchema('watchlist_assessment_migration');
 
 const { queryAll, query } = await import('#app/infrastructure/db/pool.js');
 const { upsertTemplate } = await import('#app/infrastructure/recon/dorkTemplateStore.js');
-const { createAsset } = await import('#app/infrastructure/breach/monitoredAssetStore.js');
+const { createAsset, deleteAsset } = await import('#app/infrastructure/breach/monitoredAssetStore.js');
+const { loadCursor, stampUnits } = await import('#app/infrastructure/recon/dorkScanCursor.js');
 
 beforeAll(async () => {
     if (!hasDatabase) return;
@@ -91,5 +92,31 @@ describe('migration 018 — watchlist terms and AI assessment', () => {
 
         const asset = await createAsset({ kind: 'KEYWORD', value: 'acme-internal' });
         expect(asset.reconEnabled).toBe(false);
+    });
+
+    test('the scan cursor drops units whose asset or domain was deleted', async () => {
+        const template = await upsertTemplate({
+            source: 'leak-sites',
+            externalId: 'own-domain-prune',
+            category: 'OTHER',
+            dork: 'site:{domain} {term}',
+            target: 'term',
+        });
+        const term = await createAsset({ kind: 'KEYWORD', value: 'prune-term' });
+        const gone = await createAsset({ kind: 'KEYWORD', value: 'prune-gone' });
+        const domain = await createAsset({ kind: 'DOMAIN', value: 'prune.example' });
+        const goneDomain = await createAsset({ kind: 'DOMAIN', value: 'gone.example' });
+
+        await stampUnits([
+            { templateId: template.id, assetId: term.id, domainAssetId: domain.id },
+            { templateId: template.id, assetId: gone.id, domainAssetId: domain.id },
+            { templateId: template.id, assetId: term.id, domainAssetId: goneDomain.id },
+        ]);
+        await deleteAsset(gone.id);
+        await deleteAsset(goneDomain.id);
+        await stampUnits([{ templateId: template.id, assetId: term.id, domainAssetId: domain.id }]);
+
+        const mine = (await loadCursor()).filter(r => r.templateId === Number(template.id));
+        expect(mine).toEqual([expect.objectContaining({ assetId: Number(term.id), domainAssetId: Number(domain.id) })]);
     });
 });
