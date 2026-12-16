@@ -409,7 +409,9 @@ export function createTools(cache) {
             title: 'List recon dorks',
             description:
                 'The Recon Monitor dork catalog: the queries Atalaia runs (active mode) or an ' +
-                'operator runs by hand (checklist). Filter by category or a substring of the title.',
+                'operator runs by hand (checklist). target is "domain" (scoped to each monitored ' +
+                'domain) or "term" (a watched keyword, email or username, searched on leak sites ' +
+                'and the monitored domains). Filter by category or a substring of the title.',
             inputSchema: {
                 category: z.enum(Object.values(DorkCategory)).optional(),
                 search: z.string().optional().describe('Substring of the dork title'),
@@ -425,6 +427,7 @@ export function createTools(cache) {
                         category: t.category,
                         title: t.title,
                         dork: t.dork,
+                        target: t.target,
                         enabled: t.enabled,
                     })),
                 };
@@ -452,8 +455,9 @@ export function createTools(cache) {
             title: 'List recon findings',
             description:
                 'Exposures the active recon scan has found. Each carries a masked evidence hint ' +
-                'only — the raw snippet is never returned over MCP. Filter by asset, category, ' +
-                'severity or status.',
+                'only — the raw snippet is never returned over MCP. assessment is the configured ' +
+                "model's summary and risk opinion — context only, never the severity. Filter by " +
+                'asset, category, severity or status.',
             inputSchema: {
                 assetId: z.number().int().optional(),
                 category: z.enum(Object.values(DorkCategory)).optional(),
@@ -477,6 +481,7 @@ export function createTools(cache) {
                         verdict: f.verdict,
                         severity: f.severity,
                         status: f.status,
+                        assessment: f.assessment ?? null,
                         observedAt: f.observedAt,
                     })),
                 };
@@ -487,7 +492,7 @@ export function createTools(cache) {
             title: 'Run a recon scan',
             description:
                 'Queue a recon scan: run the enabled dorks against the configured search ' +
-                'providers for every monitored domain. Detached — returns a job id, or reports ' +
+                'providers for every monitored domain and every watched term opted in to recon. Detached — returns a job id, or reports ' +
                 'the running scan when one is already in flight.',
             inputSchema: {},
             annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },

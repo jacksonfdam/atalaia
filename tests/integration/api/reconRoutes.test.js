@@ -173,6 +173,22 @@ describe('Recon Monitor active API', () => {
         invalidateSettings();
     });
 
+    test('the MCP tools show an agent the assessment and each dork\'s target', async () => {
+        const id = await seedFinding();
+        await query(`UPDATE dork_findings SET assessment = '{"summary":"s","risk":"HIGH"}'::jsonb WHERE id = @id`, { id });
+        const tools = createTools(cache);
+
+        const findings = await tools.find(t => t.name === 'recon_list_findings').handler({});
+        expect(findings.findings.find(f => f.id === id).assessment).toEqual({ summary: 's', risk: 'HIGH' });
+
+        const dorks = await tools.find(t => t.name === 'recon_list_dorks').handler({});
+        expect(dorks.dorks.length).toBeGreaterThan(0);
+        for (const d of dorks.dorks) expect(['domain', 'term']).toContain(d.target);
+
+        const scan = tools.find(t => t.name === 'recon_scan');
+        expect(scan.description).toMatch(/watched term/i);
+    });
+
     test('a finding carries its assessment, and regenerate queues a forced, silent job', async () => {
         const id = await seedFinding();
         await query(`UPDATE dork_findings SET assessment = '{"summary":"s","risk":"HIGH"}'::jsonb WHERE id = @id`, { id });
