@@ -43,3 +43,17 @@ describe.each([
         }
     });
 });
+
+describe('model text in an alert', () => {
+    test('cannot ping a channel or a person', async () => {
+        const { assessmentLines } = await import('#app/infrastructure/notifiers/assessmentLines.js');
+        const lines = assessmentLines({
+            ...assessment,
+            summary: 'Leak! @everyone @here <!channel> <@U123> <at>Bob</at>',
+            reasoning: 'see <!here>',
+        }).join('\n');
+        expect(lines).not.toMatch(/@(everyone|here)\b/);
+        expect(lines).not.toMatch(/<[!@]|<at>/);
+        expect(lines).toMatch(/Leak!/);
+    });
+});
