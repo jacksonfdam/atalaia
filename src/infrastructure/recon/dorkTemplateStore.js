@@ -28,6 +28,7 @@ function toEntity(row) {
         severityHint: row.severity_hint,
         tags: row.tags,
         enabled: row.enabled,
+        target: row.target,
         lastScannedAt: row.last_scanned_at,
         createdAt: row.created_at,
         updatedAt: row.updated_at,
@@ -45,10 +46,10 @@ export async function upsertTemplate(input) {
     const tags = JSON.stringify(Array.isArray(input.tags) ? input.tags : []);
     const row = await queryOne(
         `INSERT INTO dork_templates
-            (source, external_id, category, title, dork, description, severity_hint, tags, enabled)
+            (source, external_id, category, title, dork, description, severity_hint, tags, enabled, target)
          VALUES
             (@source, @externalId, @category, @title, @dork, @description, @severityHint, @tags::jsonb,
-             COALESCE(@enabled, true))
+             COALESCE(@enabled, true), @target)
          ON CONFLICT (source, external_id) DO UPDATE SET
             category = EXCLUDED.category,
             title = EXCLUDED.title,
@@ -56,6 +57,7 @@ export async function upsertTemplate(input) {
             description = EXCLUDED.description,
             severity_hint = EXCLUDED.severity_hint,
             tags = EXCLUDED.tags,
+            target = EXCLUDED.target,
             updated_at = now()
          RETURNING *`,
         {
@@ -68,6 +70,7 @@ export async function upsertTemplate(input) {
             severityHint: input.severityHint ?? null,
             tags,
             enabled: input.enabled === undefined ? null : Boolean(input.enabled),
+            target: input.target === 'term' ? 'term' : 'domain',
         }
     );
     return toEntity(row);

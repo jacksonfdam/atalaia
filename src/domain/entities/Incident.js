@@ -25,6 +25,8 @@ class Incident {
         statusChangedBy = null,
         statusChangedAt = null,
         resolvedAt = null,
+        assessment = null,
+        notifiedAt = null,
         createdAt = null,
         updatedAt = null,
     }) {
@@ -43,6 +45,9 @@ class Incident {
         this.statusChangedBy = statusChangedBy;
         this.statusChangedAt = statusChangedAt;
         this.resolvedAt = resolvedAt;
+        // The model's opinion, beside the rule severity — never in place of it.
+        this.assessment = assessment ?? null;
+        this.notifiedAt = notifiedAt ?? null;
         this.createdAt = createdAt;
         this.updatedAt = updatedAt;
     }

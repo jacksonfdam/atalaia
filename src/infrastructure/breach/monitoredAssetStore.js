@@ -20,6 +20,7 @@ function toEntity(row) {
         pattern: row.pattern,
         label: row.label,
         enabled: row.enabled,
+        reconEnabled: row.recon_enabled,
         createdAt: row.created_at,
         updatedAt: row.updated_at,
         deletedAt: row.deleted_at,

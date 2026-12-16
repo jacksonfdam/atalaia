@@ -48,6 +48,8 @@ function toEntity(row) {
         status: row.status,
         firstObservedAt: row.first_observed_at,
         observedAt: row.observed_at,
+        assessment: row.assessment,
+        notifiedAt: row.notified_at,
         createdAt: row.created_at,
     });
 }

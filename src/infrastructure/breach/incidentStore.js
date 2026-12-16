@@ -39,6 +39,8 @@ function toEntity(row) {
         statusChangedBy: row.status_changed_by,
         statusChangedAt: row.status_changed_at,
         resolvedAt: row.resolved_at,
+        assessment: row.assessment,
+        notifiedAt: row.notified_at,
         createdAt: row.created_at,
         updatedAt: row.updated_at,
     });
