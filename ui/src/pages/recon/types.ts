@@ -10,6 +10,7 @@ export interface DorkTemplateView {
   title: string | null;
   dork: string;
   description: string | null;
+  remediation: string | null;
   severityHint: string | null;
   tags: string[];
   enabled: boolean;
@@ -38,6 +39,7 @@ export interface ChecklistItem {
   url: string | null;
   skipped: boolean;
   reason?: string;
+  remediation?: string;
 }
 
 export interface ChecklistGroup {
@@ -82,6 +84,7 @@ export interface DorkFindingView {
   reason: string | null;
   severity: string;
   status: string;
+  remediation: string | null;
   assessment: Assessment | null;
   firstObservedAt: string | null;
   observedAt: string | null;

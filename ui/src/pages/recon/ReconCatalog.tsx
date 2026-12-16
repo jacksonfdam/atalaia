@@ -152,6 +152,12 @@ export function ReconCatalog({ onAuthLost }: { onAuthLost: () => void }) {
                     {!t.relevant ? <span className="muted"> — not in your stack ({t.relevanceReason})</span> : null}
                   </label>
                   <code className="dork">{t.dork}</code>
+                  {t.remediation ? (
+                    <details>
+                      <summary>How to fix</summary>
+                      <p>{t.remediation}</p>
+                    </details>
+                  ) : null}
                 </li>
               ))}
             </ul>
@@ -223,6 +229,12 @@ export function ReconCatalog({ onAuthLost }: { onAuthLost: () => void }) {
                                   {item.title ?? item.query}
                                 </a>
                               )}
+                              {item.remediation ? (
+                                <details>
+                                  <summary>How to fix</summary>
+                                  <p>{item.remediation}</p>
+                                </details>
+                              ) : null}
                             </li>
                           ))}
                         </ul>
