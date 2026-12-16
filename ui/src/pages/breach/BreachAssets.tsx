@@ -39,6 +39,9 @@ export function BreachAssets({ onAuthLost }: { onAuthLost: () => void }) {
   });
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
+  const [showBulk, setShowBulk] = useState(false);
+  const [bulkKind, setBulkKind] = useState<AssetKind | 'AUTO'>('AUTO');
+  const [bulkText, setBulkText] = useState('');
 
   async function run(action: () => Promise<string>) {
     setBusy(true);
@@ -62,6 +65,24 @@ export function BreachAssets({ onAuthLost }: { onAuthLost: () => void }) {
       const asset = await api.post<MonitoredAsset>('/breach-monitor/assets', body);
       setForm({ kind: form.kind, value: '', pattern: '', label: '' });
       return `Added ${asset.kind} ${asset.value}`;
+    });
+  }
+
+  async function bulkImport() {
+    await run(async () => {
+      const body: Record<string, unknown> = { text: bulkText };
+      if (bulkKind !== 'AUTO') body.kind = bulkKind;
+      const res = await api.post<{
+        total: number;
+        created: MonitoredAsset[];
+        duplicates: string[];
+        failed: { value: string; error: string }[];
+      }>('/breach-monitor/assets/bulk', body);
+      setBulkText('');
+      const parts = [`Added ${res.created.length} of ${res.total}`];
+      if (res.duplicates.length) parts.push(`${res.duplicates.length} already monitored`);
+      if (res.failed.length) parts.push(`${res.failed.length} invalid`);
+      return parts.join(', ');
     });
   }
 
@@ -151,6 +172,50 @@ export function BreachAssets({ onAuthLost }: { onAuthLost: () => void }) {
             </button>
           </form>
           {selectedHint ? <p className="muted mono" style={{ fontSize: '0.68rem' }}>{selectedHint}</p> : null}
+
+          <div className="row" style={{ marginTop: '0.4rem' }}>
+            <button type="button" onClick={() => setShowBulk(v => !v)}>
+              {showBulk ? 'Hide bulk import' : 'Bulk import'}
+            </button>
+          </div>
+
+          {showBulk ? (
+            <div style={{ marginTop: '0.6rem' }}>
+              <label style={{ display: 'block', marginBottom: '0.4rem' }}>
+                Kind
+                <select
+                  value={bulkKind}
+                  onChange={e => setBulkKind(e.target.value as AssetKind | 'AUTO')}
+                  style={{ marginLeft: '0.4rem' }}
+                >
+                  <option value="AUTO">Auto-detect (email / domain / IP)</option>
+                  {KINDS.map(k => (
+                    <option key={k.value} value={k.value}>
+                      {k.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <textarea
+                {...identifierProps}
+                value={bulkText}
+                onChange={e => setBulkText(e.target.value)}
+                placeholder={'acme.com\nceo@acme.com\n*@acme.com\n— one per line, or comma / semicolon separated'}
+                rows={6}
+                style={{ width: '100%', resize: 'vertical' }}
+              />
+              <p className="muted mono" style={{ fontSize: '0.68rem' }}>
+                Paste a list — one value per line, or comma/semicolon separated. Auto-detect reads
+                email, email pattern, IP and domain from each value; pick a kind to force all to it.
+                Duplicates already monitored are skipped.
+              </p>
+              <div className="row">
+                <button className="primary" type="button" disabled={busy || !bulkText.trim()} onClick={bulkImport}>
+                  Import list
+                </button>
+              </div>
+            </div>
+          ) : null}
 
           {message ? <Notice kind={message.kind}>{message.text}</Notice> : null}
           {list.error ? <Notice kind="error">{list.error}</Notice> : null}

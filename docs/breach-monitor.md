@@ -40,6 +40,14 @@ curl -X POST -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
 
 Assets are soft-deleted, like repositories: removing one keeps its row so an import never silently resurrects it, and re-adding the same value revives it rather than colliding. Values are stored lower-cased; matching is case-insensitive.
 
+To add many at once, paste or post a list — one value per line, or comma/semicolon separated, so a flat CSV row works too. Omit `kind` (or pass `AUTO`) to detect `EMAIL_PATTERN`, `EMAIL`, `IP_ADDRESS` or `DOMAIN` from each value's shape; pass a `kind` to force all of them to it (the only way to bulk-add usernames, keywords or hashes, which look like plain words). Blanks and in-batch duplicates are dropped, and values already monitored are skipped. The **Bulk import** control on the assets page does the same; the response reports what was added, skipped and rejected:
+
+```bash
+curl -X POST -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
+  -d '{"text":"acme.com\nceo@acme.com\n*@acme.com"}' \
+  http://localhost:3000/api/v1/breach-monitor/assets/bulk
+```
+
 ## Matching and severity
 
 Matching obeys the same rule as the advisory matcher — **nothing unverified is claimed**. A clear, bounded hit is a `match`; a plausible but unprovable one (a too-short username, a near-miss within one edit) is `unverified` with a reason; anything else is dropped and never becomes a finding. `application/breachExposure.js` is the single place that decides which content reaches which asset, so a dashboard count can never disagree with the findings under it.

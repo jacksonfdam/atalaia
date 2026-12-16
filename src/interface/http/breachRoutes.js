@@ -27,6 +27,8 @@ import { isCompleteRecipe } from '../../infrastructure/breach/sources/forumRecip
 import { listFindings, findingCountsBySource } from '../../infrastructure/breach/breachFindingStore.js';
 import { listIncidents, getIncident, incidentCounts } from '../../infrastructure/breach/incidentStore.js';
 import { importBreachContent } from '../../application/importBreachContent.js';
+import { parseAssetList } from '../../application/parseAssetList.js';
+import { normalizeAssetKind } from '../../domain/enums/AssetKind.js';
 import { acknowledgeIncident } from '../../application/acknowledgeIncident.js';
 import { resolveIncident } from '../../application/resolveIncident.js';
 import { enqueue, queueState } from '../../infrastructure/queue/boss.js';
@@ -152,6 +154,40 @@ export function createBreachRoutes() {
         } catch (error) {
             res.status(400).json({ error: error.message });
         }
+    });
+
+    // Bulk import: a pasted or uploaded list of values (one per line, or
+    // comma/semicolon separated — a flat CSV row works too). `kind` applies one
+    // kind to every entry; omit it or pass 'AUTO' to detect email/domain/IP per
+    // value. Each entry runs through the same create path, so stored duplicates
+    // are skipped and soft-deleted assets are revived.
+    router.post('/assets/bulk', async (req, res) => {
+        const { text, kind } = req.body ?? {};
+        if (!text || !String(text).trim()) {
+            return res.status(400).json({ error: 'text is required' });
+        }
+        if (kind && kind !== 'AUTO' && !normalizeAssetKind(kind)) {
+            return res.status(400).json({ error: `Unknown asset kind: ${kind}` });
+        }
+
+        const entries = parseAssetList(text, kind);
+        if (entries.length === 0) {
+            return res.status(400).json({ error: 'No asset values found' });
+        }
+
+        const created = [];
+        const duplicates = [];
+        const failed = [];
+        for (const entry of entries) {
+            try {
+                created.push(presentAsset(await createAsset(entry)));
+            } catch (error) {
+                if (/already monitored/i.test(error.message)) duplicates.push(entry.value);
+                else failed.push({ value: entry.value, error: error.message });
+            }
+        }
+
+        res.status(201).json({ total: entries.length, created, duplicates, failed });
     });
 
     router.patch('/assets/:id', async (req, res) => {

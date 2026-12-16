@@ -91,6 +91,49 @@ describe('Breach Monitor API', () => {
         expect(afterDelete.body.assets).toHaveLength(0);
     });
 
+    test('bulk import adds a list, auto-detecting kinds and skipping duplicates', async () => {
+        await request(app).post(`${BASE}/assets`).set(KEY).send({ kind: 'domain', value: 'acme.com' });
+
+        const res = await request(app)
+            .post(`${BASE}/assets/bulk`)
+            .set(KEY)
+            .send({ text: 'acme.com\nceo@acme.com\n*@acme.com\n10.0.0.1\nACME.com' });
+
+        expect(res.status).toBe(201);
+        expect(res.body.total).toBe(4); // ACME.com collapsed with acme.com
+        expect(res.body.created.map(a => a.kind)).toEqual(['EMAIL', 'EMAIL_PATTERN', 'IP_ADDRESS']);
+        expect(res.body.duplicates).toEqual(['acme.com']); // already monitored
+        expect(res.body.failed).toEqual([]);
+
+        const listed = await request(app).get(`${BASE}/assets`).set(KEY);
+        expect(listed.body.assets).toHaveLength(4);
+    });
+
+    test('bulk import with an explicit kind applies it to every value', async () => {
+        const res = await request(app)
+            .post(`${BASE}/assets/bulk`)
+            .set(KEY)
+            .send({ text: 'alice, bob', kind: 'username' });
+
+        expect(res.status).toBe(201);
+        expect(res.body.created.map(a => a.kind)).toEqual(['USERNAME', 'USERNAME']);
+        expect(res.body.created.map(a => a.value)).toEqual(['alice', 'bob']);
+    });
+
+    test('bulk import validates empty text and an unknown kind', async () => {
+        const empty = await request(app).post(`${BASE}/assets/bulk`).set(KEY).send({ text: '  \n , ' });
+        expect(empty.status).toBe(400);
+
+        const noText = await request(app).post(`${BASE}/assets/bulk`).set(KEY).send({});
+        expect(noText.status).toBe(400);
+
+        const badKind = await request(app)
+            .post(`${BASE}/assets/bulk`)
+            .set(KEY)
+            .send({ text: 'acme.com', kind: 'nope' });
+        expect(badKind.status).toBe(400);
+    });
+
     test('a manual import of a credential dump raises a CRITICAL incident with no plaintext secret', async () => {
         await request(app).post(`${BASE}/assets`).set(KEY).send({ kind: 'email', value: 'you@acme.com' });
 
