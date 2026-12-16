@@ -12,6 +12,7 @@ import { runRepoAdd, runRepoRemove, runRepoList, runRepoScan, runRepoScanStatus,
 import { runOwnerAdd, runOwnerRemove, runOwnerList, runOwnerAssign, runOwnerUnassign, runOwnerShow } from './commands/owner.js';
 import { runOrgAdd, runOrgList, runOrgRemove, runOrgUpdate, runOrgImport, runOrgRepos } from './commands/org.js';
 import { runFeedList, runFeedToggle, runFeedReset, runFeedCatalog } from './commands/feed.js';
+import { runInvestigate, runInvestigateShow } from './commands/investigate.js';
 
 const program = new Command();
 
@@ -118,6 +119,33 @@ program
   .option('--json', 'Emit the queued job as JSON')
   .action(async (opts: { json?: boolean }) => {
     await runScan(opts);
+  });
+
+// ── dark-web investigations ──
+
+const investigate = program
+  .command('investigate')
+  .description('Run a dark-web investigation (needs DARKWEB_INVESTIGATIONS_ENABLED), or show one')
+  .argument('[query...]', 'What to look for, e.g. "acme.com employee credentials"')
+  .addOption(new Option('--preset <preset>', 'Report focus').choices(['threat_intel', 'ransomware', 'identity', 'corporate']).default('threat_intel'))
+  .option('--instructions <text>', 'Extra instructions for the report')
+  .option('--wait', 'Wait for the run to finish and print the report')
+  .option('--json', 'Emit JSON')
+  .action(async (words: string[], opts: { preset?: string; instructions?: string; wait?: boolean; json?: boolean }) => {
+    const query = (words ?? []).join(' ').trim();
+    if (!query) {
+      investigate.help({ error: true });
+      return;
+    }
+    await runInvestigate(query, opts);
+  });
+
+investigate
+  .command('show <id>')
+  .description('Show an investigation: status, report, results and pivots')
+  .option('--json', 'Emit JSON')
+  .action(async (id: string, opts: { json?: boolean }) => {
+    await runInvestigateShow(id, opts);
   });
 
 // ── repo command group ──
