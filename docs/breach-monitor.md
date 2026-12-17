@@ -17,7 +17,7 @@ The Breach Monitor **does not** log into forums for you, drive a stealth browser
   - **Ransomware.live** (`ransomwarelive`, off by default, no key) — asks ransomware.live's victim search about each monitored domain (yours or a third party's) and each keyword you opted in to recon, and keeps only the listings that name it: a domain by host (the domain or a subdomain, never a look-alike), a keyword by whole word. Nothing is fetched from the leak sites themselves. The free API is rate limited and its terms may restrict commercial use; store a PRO key (`RANSOMWARELIVE_API_KEY`, or the source's key field) to use the PRO API instead. One listing seen on several ransomware sources is **one** incident per monitored asset and group; a listing of the same asset by another group is a new incident and alerts. A ransomware listing is `CRITICAL` for your own domain and `HIGH` for a third party's domain or a keyword.
   - **RansomLook** (`ransomlook`, off by default, no key) — RansomLook has no victim search, so the source reads its 200 most recent posts once a run and matches them locally: a domain when the post is titled with it, a keyword by whole word. Items link to the group's page on RansomLook, never to the onion site.
   - **Ransomware RSS feeds** (`ransomwarefeeds`, off by default, no key) — follows the RSS feeds the [dark-web catalog](#dark-web-catalog) lists next to ransomware groups. A post titled with a watched domain or opted-in keyword is a ransomware listing by that group, folded into the same incident the trackers raise. Clearweb feeds pass the network guard; onion feeds are read only once Tor is configured.
-  - **Public breach disclosures** (`disclosurefeed`, off by default) — placeholder for a free public disclosure feed; registered but not yet implemented, so it is listed with a clear reason and never collected.
+  - **Public breach disclosures** (`disclosurefeed`, off by default, no key) — reads Have I Been Pwned's public breach list (`/api/v3/breaches`; the request carries nothing of yours) and keeps disclosures added in the last 90 days, skipping fabricated and spam lists. This is the **vendor-breach watch**: it asks "was a service I depend on breached?". A disclosure raises a finding when it names a monitored `DOMAIN` or `KEYWORD`, or a service in your stack — see [Vendor breaches and the stack](#vendor-breaches-and-the-stack).
 - **Licensed vendor APIs** — SpyCloud, Recorded Future, Flashpoint and Intel 471 run the restricted collection under their own compliance. Atalaia only queries their APIs for your assets.
 - **Forum collectors** (`darkforums`, `xss`, `exploit`, the seized-and-likely-defunct `breachforums`, and a generic `playwright`, all off by default) — an operator-authorized, credentialed Playwright login into a forum **you have your own account on**. The opt-in, automated extension of manual import. See [Forum collector (Playwright)](#forum-collector-playwright).
 
@@ -39,6 +39,7 @@ curl -X POST -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
 | `USERNAME` | a handle, on a word boundary; one shorter than four characters is reported as `unverified`, never claimed |
 | `KEYWORD` | a term (a project name, an internal codename) |
 | `HASH` | a password hash to spot in a dump |
+| `TECHNOLOGY` | a vendor or service you depend on (`stripe`), matched by name in public breach disclosures; added by hand or created from your stack |
 | `IP_ADDRESS` | an IPv4 or IPv6 address, matched **exactly** and never as a prefix — `192.168.1.1` does not match `192.168.1.10`, and `::1` does not match `::10` |
 
 A `DOMAIN` asset is your own unless you mark it otherwise. Set `ownership` to `third_party` (or tick **Third party** in the console, or pass `ownership` on a bulk import to mark every domain in the list) for a supplier's or partner's domain. A third-party domain is matched by every breach and dark-web source exactly like your own, but recon never searches it, and a ransomware listing of it is `HIGH` rather than `CRITICAL`. Only domains can be third-party; the API answers `400` for any other kind.
@@ -58,6 +59,14 @@ curl -X POST -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
 Matching obeys the same rule as the advisory matcher — **nothing unverified is claimed**. A clear, bounded hit is a `match`; a plausible but unprovable one (a too-short username, a near-miss within one edit) is `unverified` with a reason; anything else is dropped and never becomes a finding. `application/breachExposure.js` is the single place that decides which content reaches which asset, so a dashboard count can never disagree with the findings under it.
 
 Severity is read from the kind of data exposed: a plaintext credential is `CRITICAL`, a hashed one `HIGH`, a bare email/domain mention `MEDIUM`, a keyword-only mention `LOW`. A premium (vendor) source or a bulk dump nudges a mention up one step; a secret is already at the top and does not move.
+
+### Vendor breaches and the stack
+
+Your own assets are watched whatever your stack is: a leaked password for your domain is a finding whether or not the dump mentions a technology you use, so the stack never filters those. The stack applies to the other question, a breach at someone else.
+
+When the disclosure source is on, each breached service is compared, by whole name, with the stack read from the imported repositories (languages, topics, ecosystems, package and image names; the same profile the recon checklist uses). A match — `trello` in a disclosure and a `trello` package in a repository — creates a `TECHNOLOGY` asset labelled *From your stack*, and from there it is an ordinary finding and incident with an alert. A breach at a service you do not use matches nothing and is dropped. With no repositories imported the stack is unknown and nothing is claimed.
+
+A vendor breach is not a leak of your data, so a `TECHNOLOGY` mention is `LOW`, nudged to `MEDIUM` by a large record count. An asset you remove stays removed, and one you switch off stays off; the source never revives either. Add a `TECHNOLOGY` asset by hand for a service the repositories do not show (an SSO provider, a SaaS you only use through its dashboard).
 
 ## Findings, incidents and alerts
 
