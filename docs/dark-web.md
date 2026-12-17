@@ -5,7 +5,7 @@ Atalaia watches the dark web in two ways:
 - **Monitoring**: Breach Monitor sources that look for your own domains and keywords on ransomware leak sites, onion search engines and the sites that track them. A match becomes a breach incident and raises an alert, like any other breach finding.
 - **Investigations**: on-demand searches. You type a query and pick a focus. Atalaia searches onion engines over Tor, lets the configured model choose and read the relevant pages, and writes a report that cites them, with follow-up queries to try next.
 
-Every part is off by default. Monitoring needs the Breach Monitor (`BREACH_MONITOR_ENABLED`). Investigations have their own switch (`DARKWEB_INVESTIGATIONS_ENABLED`). Anything that reads an onion address needs Tor.
+Every part is off by default. Monitoring needs the Breach Monitor (`BREACH_MONITOR_ENABLED`). Investigations have their own switch (`DARKWEB_INVESTIGATIONS_ENABLED`), and previewing their results another (`DARKWEB_PREVIEW_ENABLED`). Anything that reads an onion address needs Tor.
 
 ## Sources
 
@@ -63,6 +63,14 @@ An investigation that stops early says why:
 Follow-up questions are answered from the saved report and result list only. The pages are not kept, so the model cannot go beyond what the report already says.
 
 You can run investigations from the console (**Dark Web → Investigations**), the REST API (`/api/v1/darkweb/investigations`), the CLI (`atalaia investigate "<query>" --wait`) or an agent (`darkweb_investigate` and `darkweb_investigation_get` over [MCP](mcp.md)). One investigation runs at a time and the rest wait in the queue.
+
+### Previewing a result
+
+The Results table lists every page the engines found, but the model reads only the few it picks. To judge the rest before opening one in Tor Browser, turn on previews with `DARKWEB_PREVIEW_ENABLED=true` or under **Settings** (**Dark-web result previews**). They are off by default.
+
+With previews on, each result has a **Preview** button. It asks the Atalaia server to fetch that one page over Tor right then, with the same limits as an investigation's reads: onion addresses only, at most three onion-to-onion redirects, text only, 2 MB at most, and images, media and scripts stripped. You see up to 2,000 characters of its text, with password values, email local parts and hash- or key-like tokens masked. A page that matches the abuse-material filter is withheld and nothing of it is shown.
+
+Nothing is stored. The text exists only in the open row of your browser, and the log records the investigation and the host, never the text. Only an address that the investigation already found can be previewed, matched exactly, so previews cannot be used to reach arbitrary onion pages. The page is fetched from the Atalaia server's Tor client, not from your machine.
 
 **Model choice matters.** In testing, a 4-billion-parameter local model completed the pipeline but picked off-topic pages and ignored the report format. Use a larger hosted or local model if you want reports you can act on.
 
