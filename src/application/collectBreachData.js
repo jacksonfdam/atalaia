@@ -2,6 +2,7 @@ import { collectableSources } from '../infrastructure/breach/breachSourceRegistr
 import { enabledAssets } from '../infrastructure/breach/monitoredAssetStore.js';
 import { evaluateExposure } from './breachExposure.js';
 import { recordExposure } from './recordExposure.js';
+import { recordRun } from '../infrastructure/breach/breachSourceState.js';
 import logger from '../infrastructure/logger.js';
 
 /**
@@ -34,7 +35,7 @@ export async function collectBreachData({ onProgress } = {}) {
         })
     );
 
-    for (const result of results) {
+    for (const [index, result] of results.entries()) {
         progress.done += 1;
         if (result.status === 'fulfilled') {
             progress.items += result.value.items;
@@ -42,8 +43,9 @@ export async function collectBreachData({ onProgress } = {}) {
             progress.incidents += result.value.incidents;
         } else {
             progress.errors.push(String(result.reason?.message ?? result.reason));
-            logger.error({ err: result.reason }, 'A breach vendor source failed');
+            logger.error({ err: result.reason, source: sources[index].name }, 'A breach source failed');
         }
+        await saveOutcome(sources[index].name, result);
         if (onProgress) await onProgress({ ...progress });
     }
 
@@ -52,4 +54,22 @@ export async function collectBreachData({ onProgress } = {}) {
         'Breach collection complete'
     );
     return { sources: progress.sources, items: progress.items, findings: progress.findings, incidents: progress.incidents };
+}
+
+/** What a settled source run says about the source. */
+function outcomeOf(result) {
+    if (result.status === 'rejected') {
+        return { state: 'failed', items: 0, error: String(result.reason?.message ?? result.reason) };
+    }
+    const items = result.value.items;
+    return { state: items > 0 ? 'ok' : 'EMPTY', items, error: null };
+}
+
+/** Recording an outcome is best-effort: it never takes the cycle down. */
+async function saveOutcome(name, result) {
+    try {
+        await recordRun(name, outcomeOf(result));
+    } catch (err) {
+        logger.warn({ err, source: name }, 'Failed to record a breach source run outcome');
+    }
 }
