@@ -46,3 +46,35 @@ export async function clearOverride(name) {
     await query('DELETE FROM breach_source_state WHERE name = @name', { name });
     logger.info({ source: name }, 'Breach source override cleared');
 }
+
+/**
+ * Record how a source's collection run ended, replacing the previous outcome.
+ * @param {string} name
+ * @param {{ state: 'ok'|'EMPTY'|'failed', items?: number, error?: string|null }} outcome
+ */
+export async function recordRun(name, { state, items = 0, error = null }) {
+    await query(
+        `INSERT INTO breach_source_runs (name, state, items, error, ran_at)
+         VALUES (@name, @state, @items, @error, now())
+         ON CONFLICT (name) DO UPDATE SET
+            state = excluded.state,
+            items = excluded.items,
+            error = excluded.error,
+            ran_at = excluded.ran_at`,
+        { name, state, items, error }
+    );
+}
+
+/** @returns {Promise<Map<string, { state: string, items: number, error: string|null, ranAt: string }>>} */
+export async function listRuns() {
+    try {
+        const rows = await queryAll('SELECT name, state, items, error, ran_at FROM breach_source_runs');
+        return new Map(
+            rows.map(row => [row.name, { state: row.state, items: row.items, error: row.error, ranAt: row.ran_at }])
+        );
+    } catch (err) {
+        // An un-migrated database reads as "never run", never as healthy.
+        logger.warn({ err }, 'Failed to read breach source run outcomes');
+        return new Map();
+    }
+}
