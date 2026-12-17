@@ -6,9 +6,13 @@ import {
     listTemplates,
     getTemplate,
     setTemplateEnabled,
+    setTemplatesEnabled,
 } from '../../infrastructure/recon/dorkTemplateStore.js';
 import { importDorkCatalog } from '../../application/importDorkCatalog.js';
-import { generateReconChecklist } from '../../application/generateReconChecklist.js';
+import { generateReconChecklists } from '../../application/generateReconChecklist.js';
+import { parseDomainList, MAX_DOMAINS } from '../../application/parseDomainList.js';
+import { loadStackProfile } from '../../application/loadStackProfile.js';
+import { templateRelevance } from '../../application/reconStackRelevance.js';
 import { DorkCategory } from '../../domain/enums/DorkCategory.js';
 import {
     listProviders,
@@ -67,13 +71,15 @@ function presentFinding(f, available) {
         reason: f.reason,
         severity: f.severity,
         status: f.status,
+        remediation: f.remediation,
         assessment: presentAssessment(f.assessment, available),
         firstObservedAt: f.firstObservedAt,
         observedAt: f.observedAt,
     };
 }
 
-function presentTemplate(t) {
+function presentTemplate(t, profile = null) {
+    const relevance = profile ? templateRelevance(t, profile) : { relevant: true, reason: null };
     return {
         id: t.id,
         source: t.source,
@@ -82,11 +88,14 @@ function presentTemplate(t) {
         title: t.title,
         dork: t.dork,
         description: t.description,
+        remediation: t.remediation,
         severityHint: t.severityHint,
         tags: t.tags,
         enabled: t.enabled,
         target: t.target,
         lastScannedAt: t.lastScannedAt,
+        relevant: relevance.relevant,
+        relevanceReason: relevance.reason,
     };
 }
 
@@ -102,7 +111,11 @@ export function createReconRoutes() {
             category: category ? String(category) : null,
             search: search ? String(search) : null,
         });
-        res.json({ templates: templates.map(presentTemplate) });
+        const profile = await loadStackProfile();
+        res.json({
+            stack: { filtered: profile.filtered, source: profile.source, repositories: profile.repositories },
+            templates: templates.map(t => presentTemplate(t, profile)),
+        });
     });
 
     router.get('/catalog/categories', (_req, res) => {
@@ -112,6 +125,18 @@ export function createReconRoutes() {
     router.post('/catalog/refresh', async (_req, res) => {
         const result = await importDorkCatalog();
         res.json(result);
+    });
+
+    // Bulk switch: the "select all / none" of the catalog. Named ids only, so the
+    // client decides exactly which rows (e.g. the filtered view) it means.
+    router.patch('/catalog', async (req, res) => {
+        const { ids, enabled } = req.body ?? {};
+        if (typeof enabled !== 'boolean') return res.status(400).json({ error: 'enabled must be a boolean' });
+        if (!Array.isArray(ids) || ids.length === 0 || !ids.every(id => Number.isInteger(id))) {
+            return res.status(400).json({ error: 'ids must be a non-empty array of template ids' });
+        }
+        const updated = await setTemplatesEnabled(ids, enabled);
+        res.json({ updated: updated.length, enabled });
     });
 
     router.patch('/catalog/:id', async (req, res) => {
@@ -125,13 +150,26 @@ export function createReconRoutes() {
 
     // --- Checklist (passive, outbound-free) ---------------------------------
 
-    router.get('/checklist', async (req, res) => {
-        const domain = req.query.domain ? String(req.query.domain).trim() : '';
-        if (!domain) return res.status(400).json({ error: 'domain is required' });
-        const templates = await listTemplates({ enabledOnly: true });
-        const groups = generateReconChecklist(domain, templates);
-        res.json({ domain, groups });
-    });
+    // One or many domains. GET takes `domain` / `domains` (single or pasted list);
+    // POST takes `{ domains }` as a string or an array, for a long list. `all`
+    // ignores the stack filter and returns the whole catalog.
+    async function checklist(input, res) {
+        const { domains, invalid } = parseDomainList(input.domains);
+        if (domains.length === 0) {
+            return res.status(400).json({ error: 'at least one valid domain is required', invalid });
+        }
+        if (domains.length > MAX_DOMAINS) {
+            return res.status(400).json({ error: `at most ${MAX_DOMAINS} domains per checklist`, received: domains.length });
+        }
+        const [templates, profile] = await Promise.all([listTemplates({ enabledOnly: true }), loadStackProfile()]);
+        res.json({ ...generateReconChecklists(domains, templates, { profile, includeAll: input.all }), invalid });
+    }
+
+    router.get('/checklist', (req, res) =>
+        checklist({ domains: req.query.domains ?? req.query.domain, all: req.query.all === 'true' }, res));
+
+    router.post('/checklist', (req, res) =>
+        checklist({ domains: req.body?.domains ?? req.body?.domain, all: req.body?.all === true }, res));
 
     // --- Search providers ---------------------------------------------------
 

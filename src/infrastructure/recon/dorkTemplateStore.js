@@ -24,6 +24,7 @@ function toEntity(row) {
         title: row.title,
         dork: row.dork,
         description: row.description,
+        remediation: row.remediation,
         severityHint: row.severity_hint,
         tags: row.tags,
         enabled: row.enabled,
@@ -45,15 +46,16 @@ export async function upsertTemplate(input) {
     const tags = JSON.stringify(Array.isArray(input.tags) ? input.tags : []);
     const row = await queryOne(
         `INSERT INTO dork_templates
-            (source, external_id, category, title, dork, description, severity_hint, tags, enabled, target)
+            (source, external_id, category, title, dork, description, remediation, severity_hint, tags, enabled, target)
          VALUES
-            (@source, @externalId, @category, @title, @dork, @description, @severityHint, @tags::jsonb,
+            (@source, @externalId, @category, @title, @dork, @description, @remediation, @severityHint, @tags::jsonb,
              COALESCE(@enabled, true), @target)
          ON CONFLICT (source, external_id) DO UPDATE SET
             category = EXCLUDED.category,
             title = EXCLUDED.title,
             dork = EXCLUDED.dork,
             description = EXCLUDED.description,
+            remediation = EXCLUDED.remediation,
             severity_hint = EXCLUDED.severity_hint,
             tags = EXCLUDED.tags,
             target = EXCLUDED.target,
@@ -66,6 +68,7 @@ export async function upsertTemplate(input) {
             title: input.title ?? null,
             dork: input.dork,
             description: input.description ?? null,
+            remediation: input.remediation ?? null,
             severityHint: input.severityHint ?? null,
             tags,
             enabled: input.enabled === undefined ? null : Boolean(input.enabled),
@@ -103,4 +106,18 @@ export async function setTemplateEnabled(id, enabled) {
         { id, enabled: Boolean(enabled) }
     );
     return toEntity(row);
+}
+
+/**
+ * Switch many templates at once.
+ * @param {Array<number|string>} ids
+ * @param {boolean} enabled
+ * @returns {Promise<DorkTemplate[]>} the rows that changed
+ */
+export async function setTemplatesEnabled(ids, enabled) {
+    const rows = await queryAll(
+        'UPDATE dork_templates SET enabled = @enabled, updated_at = now() WHERE id = ANY(@ids::bigint[]) RETURNING *',
+        { ids, enabled: Boolean(enabled) }
+    );
+    return rows.map(toEntity);
 }
