@@ -22,12 +22,19 @@ import logger from '../infrastructure/logger.js';
  * job, the alert goes out directly — a down queue must not cost an alert.
  */
 
-/** Stable identity for an incident: one per monitored asset per source. */
+/**
+ * Stable identity for an incident. By default one per monitored asset per
+ * source. A source that knows what the sighting is about (a ransomware listing
+ * by a group) supplies an incident key instead, so the same thing seen on
+ * several sources folds into one incident, and a different thing on the same
+ * source does not.
+ */
 function fingerprintFor(match) {
-    return `${match.assetId}:${match.sourceName}`;
+    return match.incidentKey ? `${match.assetId}:${match.incidentKey}` : `${match.assetId}:${match.sourceName}`;
 }
 
 function titleFor(match) {
+    if (match.incidentTitle) return match.incidentTitle;
     const what = match.secret ? 'Leaked credentials for' : 'Exposure of';
     return `${what} ${match.assetValue} via ${match.sourceName}`;
 }

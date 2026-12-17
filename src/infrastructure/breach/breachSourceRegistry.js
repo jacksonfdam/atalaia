@@ -84,6 +84,15 @@ const REGISTRY = [
         disabledReason: 'Deferred: no public disclosure feed wired yet.',
     },
     {
+        name: 'ransomwarelive',
+        label: 'Ransomware.live (victim listings)',
+        kind: 'open',
+        tier: 'standard',
+        load: () => import('./sources/ransomwareLive.js'),
+        defaultEnabled: false,
+        disabledReason: 'Free public API, no key needed; its terms may restrict commercial use — add a PRO key for that.',
+    },
+    {
         name: 'spycloud',
         label: 'SpyCloud',
         kind: 'vendor',
