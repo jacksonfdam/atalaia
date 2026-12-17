@@ -117,7 +117,7 @@ const REGISTRY = [
         tier: 'standard',
         load: () => import('./sources/darkwebSearch.js'),
         defaultEnabled: false,
-        disabledReason: 'Searches onion search engines over Tor for your domains and opted-in terms; reads result titles only, never the pages. Without Tor it tries Ahmia\'s clearweb front end.',
+        disabledReason: 'Searches onion search engines over Tor for your domains and opted-in terms; reads result titles only, never the pages. Needs Tor.',
     },
     {
         name: 'ransomwareleaksites',

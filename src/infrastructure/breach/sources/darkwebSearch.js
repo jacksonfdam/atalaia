@@ -1,5 +1,5 @@
 import { torConfigured } from '../../tor/torHttp.js';
-import { searchOnion, ahmiaClearwebSearch } from '../../darkweb/searchOnion.js';
+import { searchOnion } from '../../darkweb/searchOnion.js';
 import { activeEngines } from '../../darkweb/onionSearchEngines.js';
 import { listEntries, loadCursor, stampUnits } from '../../darkweb/catalogStore.js';
 import { evaluateAssetMatch } from '../../../application/assetMatch.js';
@@ -18,21 +18,18 @@ import logger from '../../logger.js';
  * page is ever opened here: monitoring reads search results, not the sites
  * they point at. One incident per asset and onion host.
  *
- * Without Tor it falls back to Ahmia's clearweb front end, and says so.
+ * It needs Tor. Ahmia's clearweb front end no longer answers automated
+ * searches, so a fallback would only send the watched names off-box to fail.
  */
 
 const NAME = 'darkwebsearch';
 const KIND = 'search';
-const FALLBACK_ENGINE = 'ahmia';
 const DEFAULT_MAX = 20;
+// Shares the collection job's 900 s with the other sources.
+const BUDGET_MS = 300_000;
 
 export async function unconfiguredReason() {
-    return null;
-}
-
-/** Shown beside the source: how it is searching right now. */
-export async function statusNote() {
-    return torConfigured() ? null : 'Ahmia clearweb fallback (Tor not configured)';
+    return torConfigured() ? null : 'Requires Tor: set TOR_SOCKS_URL, or start Atalaia with ./scripts/atalaia.sh up --tor.';
 }
 
 function maxQueries() {
@@ -59,7 +56,9 @@ function toItem(asset, result) {
     const host = hostOf(result.url);
     const label = result.hostLabel ? ` (catalogued as ${result.hostLabel.replace(/_/g, ' ')})` : '';
     return {
-        text: result.title,
+        // Title and address: the exposure check matches this text again, and a
+        // name that is only in the address must survive it.
+        text: `${result.title}\n${result.url}`,
         ref: result.url,
         recordCount: 1,
         reason: `Named in a dark-web search result on ${host}${label}, found through ${result.engine}`,
@@ -75,36 +74,46 @@ function matches(asset, result) {
 
 /**
  * @param {Array<object>} assets
- * @param {{ search?: Function, fallback?: Function }} [deps]
+ * @param {{ search?: Function, now?: () => number, budgetMs?: number }} [deps]
  */
-export async function fetch(assets = [], { search = searchOnion, fallback = ahmiaClearwebSearch } = {}) {
+export async function fetch(assets = [], { search = searchOnion, now = Date.now, budgetMs = BUDGET_MS } = {}) {
+    if (!torConfigured()) return [];
     const watched = searchedAssets(assets);
     if (watched.length === 0) return [];
 
-    const viaTor = torConfigured();
-    const engines = viaTor ? activeEngines(await listEntries({ category: 'search_engines' })).queryable : [];
-    const units = viaTor
-        ? watched.flatMap(asset => engines.map(engine => ({ key: `${asset.id}:${engine.host}`, asset, engine })))
-        : watched.map(asset => ({ key: `${asset.id}:${FALLBACK_ENGINE}`, asset, engine: null }));
+    const engines = activeEngines(await listEntries({ category: 'search_engines' })).queryable;
+    const units = watched.flatMap(asset => engines.map(engine => ({ key: `${asset.id}:${engine.host}`, asset, engine })));
 
     const picked = pickUnits(units, await loadCursor(KIND), maxQueries());
     const byAsset = new Map();
     for (const unit of picked) {
         const group = byAsset.get(unit.asset.id) ?? { asset: unit.asset, engines: [], keys: [] };
-        if (unit.engine) group.engines.push(unit.engine);
+        group.engines.push(unit.engine);
         group.keys.push(unit.key);
         byAsset.set(unit.asset.id, group);
     }
 
+    const started = now();
     const items = [];
+    let searched = 0;
+    let failed = 0;
+    let lastError = null;
     for (const { asset, engines: used, keys } of byAsset.values()) {
+        if (now() - started >= budgetMs) break;
         try {
-            const { results } = viaTor ? await search(asset.value, { engines: used }) : await fallback(asset.value);
+            const { results } = await search(asset.value, { engines: used });
             for (const result of results) if (matches(asset, result)) items.push(toItem(asset, result));
+            searched += 1;
+            // Only a search that ran counts: a failed one goes first next run.
+            await stampUnits(KIND, keys);
         } catch (err) {
+            failed += 1;
+            lastError = err;
             logger.warn({ err: err.message, source: NAME, assetId: asset.id }, 'Dark-web search failed for an asset');
         }
-        await stampUnits(KIND, keys);
+    }
+    if (failed > 0 && searched === 0) {
+        throw new Error(`No asset could be searched: ${lastError?.message ?? 'unknown error'}`);
     }
     return items;
 }

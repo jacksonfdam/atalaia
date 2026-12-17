@@ -21,6 +21,7 @@ jest.unstable_mockModule('#app/infrastructure/darkweb/catalogStore.js', () => st
 
 const source = await import('#app/infrastructure/breach/sources/darkwebSearch.js');
 const { ONION_ENGINES } = await import('#app/infrastructure/darkweb/onionSearchEngines.js');
+const { evaluateExposure } = await import('#app/application/breachExposure.js');
 
 const DOMAIN = { id: 1, kind: 'DOMAIN', value: 'acme.com', ownership: 'third_party' };
 const KEYWORD = { id: 2, kind: 'KEYWORD', value: 'acmecorp', reconEnabled: true };
@@ -47,7 +48,7 @@ describe('darkwebSearch', () => {
         expect(items).toHaveLength(1);
         expect(items[0]).toMatchObject({
             ref: HIT,
-            text: 'acme.com employee dump for sale',
+            text: `acme.com employee dump for sale\n${HIT}`,
             incidentKey: 'darkweb:abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrstuv.onion',
             incidentTitle: 'Mention of acme.com on abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrstuv.onion',
         });
@@ -78,18 +79,36 @@ describe('darkwebSearch', () => {
         expect(seen.size).toBe(2 * engines.length);
     });
 
-    test('without Tor it searches Ahmia clearweb and says so', async () => {
+    test('without Tor it is unconfigured and sends nothing anywhere', async () => {
         torConfigured.mockReturnValue(false);
         const search = jest.fn();
-        const fallback = jest.fn(async () => ({ results: [{ url: HIT, title: 'acmecorp leak', engine: 'Ahmia (clearweb)', hostLabel: null }], engines: [] }));
-        const items = await source.fetch([KEYWORD], { search, fallback });
+        expect(await source.unconfiguredReason()).toMatch(/TOR_SOCKS_URL/);
+        expect(await source.fetch([KEYWORD], { search })).toEqual([]);
         expect(search).not.toHaveBeenCalled();
-        expect(fallback).toHaveBeenCalledWith('acmecorp');
+    });
+
+    test('a hit named only in the onion address survives the exposure check', async () => {
+        const url = 'http://cbcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrstuv.onion/leaks/acme.com';
+        const search = jest.fn(async () => ({ results: [{ url, title: 'New leaks posted', engine: 'Torgle', hostLabel: null }], engines: [] }));
+        const items = await source.fetch([DOMAIN], { search });
         expect(items).toHaveLength(1);
-        expect(await source.unconfiguredReason()).toBeNull();
-        expect(await source.statusNote()).toBe('Ahmia clearweb fallback (Tor not configured)');
-        torConfigured.mockReturnValue(true);
-        expect(await source.statusNote()).toBeNull();
+        const proto = evaluateExposure([DOMAIN], items, { sourceName: 'darkwebsearch', sourceTier: 'open' });
+        expect(proto.findings ?? proto).not.toHaveLength(0);
+    });
+
+    test('an asset whose search failed is not marked as searched, and all failing is an error', async () => {
+        const search = jest.fn(async () => { throw new Error('every engine refused'); });
+        await expect(source.fetch([DOMAIN], { search })).rejects.toThrow(/every engine refused|could be searched/);
+        expect(store.stampUnits).not.toHaveBeenCalled();
+    });
+
+    test('stops at its time budget and leaves the rest for the next run', async () => {
+        let clock = 0;
+        const now = () => clock;
+        const search = jest.fn(async () => { clock += 600; return { results: [], engines: [] }; });
+        await source.fetch([DOMAIN, KEYWORD], { search, now, budgetMs: 500 });
+        expect(search).toHaveBeenCalledTimes(1);
+        expect(store.stampUnits).toHaveBeenCalledTimes(1);
     });
 
     test('a search that throws does not stop the other assets', async () => {

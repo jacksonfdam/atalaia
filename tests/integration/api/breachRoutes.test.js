@@ -200,11 +200,11 @@ describe('Breach Monitor API', () => {
         );
     });
 
-    test('a source can say how it is running: the dark-web search without Tor', async () => {
+    test('without Tor the dark-web search says it needs Tor', async () => {
         delete process.env.TOR_SOCKS_URL;
         const res = await request(app).get(`${BASE}/sources`).set(KEY);
         const search = res.body.sources.find(s => s.name === 'darkwebsearch');
-        expect(search).toMatchObject({ defaultEnabled: false, unconfiguredReason: null, statusNote: 'Ahmia clearweb fallback (Tor not configured)' });
+        expect(search).toMatchObject({ defaultEnabled: false, unconfiguredReason: expect.stringMatching(/TOR_SOCKS_URL/), statusNote: null });
         expect(res.body.sources.find(s => s.name === 'hibp').statusNote).toBeNull();
     });
 
