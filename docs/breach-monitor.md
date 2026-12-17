@@ -84,6 +84,14 @@ curl -X POST -H "X-API-Key: $API_KEY" http://localhost:3000/api/v1/breach-monito
 curl       -H "X-API-Key: $API_KEY" http://localhost:3000/api/v1/breach-monitor/scan   # progress
 ```
 
+## Dark-web catalog
+
+The ransomware and dark-web sources read a catalog built from [fastfire/deepdarkCTI](https://github.com/fastfire/deepdarkCTI): Markdown lists of onion search engines, ransomware leak sites and trackers, forums, markets, Telegram channels, defacement archives and a most-exploited CVE list, each marked ONLINE or OFFLINE. Atalaia reads those files from GitHub at runtime (`darkweb.catalog.refresh`, daily at 05:00, `DARKWEB_CATALOG_CRON`) and keeps the rows in Postgres. Nothing from them is copied into Atalaia's repository or images: deepdarkCTI is GPL-3.0 and Atalaia is MIT, so the lists are used, not redistributed.
+
+A refresh never wipes the catalog. An unchanged file keeps its rows, a file that parses to nothing is recorded `EMPTY` and keeps its rows, an unreadable file is recorded `failed`, and a row that disappears upstream is marked removed rather than deleted. New entries are used on the next run with no approval step, so every web address from the catalog passes a network guard before the worker touches it: clearweb addresses must be `https` and resolve only to public addresses (checked again at connect time and on every redirect), and onion addresses are only ever reached through Tor. A refused address keeps the reason on its row.
+
+The console's **Dark Web → Catalog** page lists the rows by category with their status and any refusal, and refreshes on demand. Addresses are shown as text to copy, not as links. The API is `GET /api/v1/darkweb/catalog?category=&status=`, `GET …/catalog/state`, and `POST …/catalog/refresh` (`202`, `409` while one runs; progress on `GET …/catalog/refresh`), all behind the Breach Monitor flag.
+
 ## Forum collector (Playwright)
 
 The forum sources (`darkforums`, `xss`, `exploit`, the seized `breachforums`, and a generic `playwright`) are the opt-in, automated extension of manual import: instead of pasting pages by hand, a worker-side Playwright session logs into a forum **you already have your own account on**, searches your monitored assets, and feeds the result pages into the same matcher. Everything else — matching, incident folding, severity, alerts — is unchanged.

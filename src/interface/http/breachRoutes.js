@@ -47,8 +47,8 @@ import logger from '../../infrastructure/logger.js';
  * only a masked hint, and source config exposes only "configured + hint".
  */
 
-/** Feature flag gate. */
-async function requireBreachEnabled(_req, res, next) {
+/** Feature flag gate. Also guards the dark-web catalog, part of the same monitor. */
+export async function requireBreachEnabled(_req, res, next) {
     try {
         if (await getSetting('breachMonitor.enabled')) return next();
     } catch (err) {

@@ -12,6 +12,7 @@ import { createScanRoutes } from './scanRoutes.js';
 import { createReportRoutes } from './reportRoutes.js';
 import { createBreachRoutes } from './breachRoutes.js';
 import { createReconRoutes } from './reconRoutes.js';
+import { createDarkwebRoutes } from './darkwebRoutes.js';
 import { createAuthRoutes } from './authRoutes.js';
 import { attachSession, requireSessionIfPresent } from '../../middleware/session.js';
 import { currentCallbackUrl } from '../../infrastructure/callbackUrls.js';
@@ -54,6 +55,7 @@ export function createApiRoutes(cache) {
     router.use('/reports', createReportRoutes(cache));
     router.use('/breach-monitor', createBreachRoutes());
     router.use('/recon-monitor', createReconRoutes());
+    router.use('/darkweb', createDarkwebRoutes());
 
     // GET /stats
     router.get('/stats', async (_req, res) => {

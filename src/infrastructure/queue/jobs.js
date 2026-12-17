@@ -38,6 +38,8 @@ export const QUEUES = {
     RECON_SCAN: 'recon.scan',
     /** Write the model's assessment of one new breach incident or recon finding, then send its alert. */
     INTEL_ASSESS_AND_NOTIFY: 'intel.assessAndNotify',
+    /** Re-read the deepdarkCTI category files into the dark-web catalog. */
+    DARKWEB_CATALOG_REFRESH: 'darkweb.catalog.refresh',
 };
 
 /**
@@ -156,6 +158,14 @@ export const QUEUE_DEFINITIONS = [
         expireInSeconds: 900,
         why: 'One scan at a time: two would query every provider for the same domains and spend the metered search quota twice. Retried once, late, because the usual failure is a provider rate limit.',
     },
+    {
+        name: QUEUES.DARKWEB_CATALOG_REFRESH,
+        policy: 'exclusive',
+        retryLimit: 1,
+        retryDelay: 600,
+        expireInSeconds: 600,
+        why: 'One refresh at a time: two would read the same twenty files and race to replace the same rows. Retried once, late, because the usual failure is GitHub being briefly unreachable.',
+    },
 ];
 
 /**
@@ -182,5 +192,11 @@ export const SCHEDULES = [
         setting: 'reconMonitor.scanCron',
         fallback: '0 */12 * * *',
         enabledSetting: 'reconMonitor.scanEnabled',
+    },
+    {
+        queue: QUEUES.DARKWEB_CATALOG_REFRESH,
+        env: 'DARKWEB_CATALOG_CRON',
+        fallback: '0 5 * * *',
+        enabledSetting: 'breachMonitor.enabled',
     },
 ];
