@@ -10,14 +10,25 @@ export interface DorkTemplateView {
   title: string | null;
   dork: string;
   description: string | null;
+  remediation: string | null;
   severityHint: string | null;
   tags: string[];
   enabled: boolean;
   target: 'domain' | 'term';
   lastScannedAt: string | null;
+  /** False when the dork targets technology none of the repositories use. */
+  relevant: boolean;
+  relevanceReason: string | null;
+}
+
+export interface StackView {
+  filtered: boolean;
+  source: 'repositories' | 'config' | 'none';
+  repositories: number;
 }
 
 export interface CatalogPayload {
+  stack: StackView;
   templates: DorkTemplateView[];
 }
 
@@ -28,6 +39,7 @@ export interface ChecklistItem {
   url: string | null;
   skipped: boolean;
   reason?: string;
+  remediation?: string;
 }
 
 export interface ChecklistGroup {
@@ -36,8 +48,9 @@ export interface ChecklistGroup {
 }
 
 export interface ChecklistPayload {
-  domain: string;
-  groups: ChecklistGroup[];
+  stack: StackView & { omitted: Array<{ id: number; title: string | null; reason: string }> };
+  domains: Array<{ domain: string; groups: ChecklistGroup[] }>;
+  invalid: string[];
 }
 
 export interface SearchProviderView {
@@ -71,6 +84,7 @@ export interface DorkFindingView {
   reason: string | null;
   severity: string;
   status: string;
+  remediation: string | null;
   assessment: Assessment | null;
   firstObservedAt: string | null;
   observedAt: string | null;

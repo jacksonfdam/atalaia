@@ -21,7 +21,7 @@ A dork is one query template with a category. The catalog ships as a bundled sna
 
 ```bash
 curl -X POST -H "X-API-Key: $API_KEY" http://localhost:3000/api/v1/recon-monitor/catalog/refresh
-# → { "imported": 16, "total": 16 }
+# → { "imported": 43, "total": 43 }
 ```
 
 Re-importing never clobbers your enable/disable choices: the upsert touches the template text, never the `enabled` flag. Categories group the catalog the way the Google Hacking Database does:
@@ -35,23 +35,45 @@ Re-importing never clobbers your enable/disable choices: the upsert touches the 
 | `ERROR_MESSAGES` | stack traces and SQL errors |
 | `VULNERABLE_FILES` / `ADVISORIES_VULNS` | known-risky files and version strings |
 | `NETWORK_VULN_DATA` / `FOOTHOLDS` / `ONLINE_DEVICES` | infrastructure and device exposure |
+| `BACKUPS` | `.bak`, `.old`, `.swp` and archive leftovers |
+| `CONFIGURATION` | ini, yaml, compose and `.htpasswd` files holding secrets |
+| `LOGS_DEBUG` | application and server logs reachable by URL |
+| `DOCUMENTS` | internal documents and spreadsheets that are indexed |
+| `SOURCE_CONTROL` | exposed `.git`, `.svn` and `.hg` metadata |
+| `CLOUD_STORAGE` | public buckets and pages that point at them |
+
+Severity follows the category: `BACKUPS`, `CONFIGURATION` and `SOURCE_CONTROL` are `CRITICAL`, `LOGS_DEBUG` and `CLOUD_STORAGE` `HIGH`, `DOCUMENTS` `MEDIUM`.
+
+### Remediation
+
+Every bundled dork carries a **remediation**: what to do about the exposure it finds, in a sentence or two. It is shown under each checklist item and catalog row ("How to fix"), on the finding's detail panel, as a `Fix:` line in the alert, and as `remediation` on the API and MCP responses. A finding reads it from its template when it is shown, so improving the text improves every open finding. A dork you add by hand may leave it empty.
 
 ## The passive checklist
 
-Give it a domain and it returns the enabled dorks, scoped and grouped, each with a Google search URL to open by hand. Because it is outbound-free it accepts any domain you type:
+Give it one domain or a whole list and it returns the enabled dorks, scoped and grouped per domain, each with a Google search URL to open by hand. Because it is outbound-free it accepts any domains you type. Paste them one per line or comma separated; URLs, `*.` wildcards, ports and paths are reduced to the host, duplicates collapse, and anything that is not a hostname comes back in `invalid` instead of being dropped (at most 100 per call):
 
 ```bash
-curl -H "X-API-Key: $API_KEY" \
-  "http://localhost:3000/api/v1/recon-monitor/checklist?domain=example.com"
+curl -X POST -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
+  -d '{"domains": "example.com\nexample.org"}' \
+  "http://localhost:3000/api/v1/recon-monitor/checklist"
+# or, for one domain:  GET /recon-monitor/checklist?domain=example.com
 ```
 
 A dork that pins a foreign `site:` comes back `skipped` with a reason instead of a link.
+
+### Matched to your stack
+
+A dork tagged for a technology (`jenkins`, `wordpress`, `phpmyadmin`, `phpinfo`, `apache`, `laravel`, `swagger`, `camera`, `iot`) is only listed when that technology is in what you ship. The stack is read from the imported repositories — languages, topics, dependency ecosystems, package and image names — and falls back to `config/technologies.json`, the same order the vulnerability filter uses. Dorks tagged only for a kind of exposure (`secrets`, `backup`, `listing`…) apply to any site and are always listed. With no repositories and no config the checklist cannot tell, so it lists everything and says so.
+
+Nothing is hidden silently: the response's `stack.omitted` lists each dork left out with the reason, and `all=true` (`"all": true` on POST) returns the whole catalog. The active scan applies the same filter, so no query budget is spent on technology you do not run. The match table is `STACK_TAGS` in `src/application/reconStackRelevance.js`; a new technology-specific dork is supported by adding its tag there.
+
+The catalog carries the verdict on every template (`relevant`, `relevanceReason`), and both the Catalog and the Builder's Dork library have an **Only my stack** filter.
 
 ## Advanced Dork Builder
 
 The console carries an **Advanced Dork Builder** (Recon → Builder) for composing a one-off Google query by hand, outside the catalog. It assembles the query from labelled operator fields — `site`, free terms, an exact `"phrase"`, `filetype`, `intitle`, `inurl`, `intext`, an `exclude` term, and `after`/`before` dates — in the narrowing order Google recommends: scope first, then shape, then content, then subtraction, then dates. Values that contain spaces are quoted automatically.
 
-It is **outbound-free, like the rest of the Recon Monitor**: the query is built entirely in the browser and nothing is sent anywhere until the operator clicks **Run on Google** and runs it themselves. Each operator carries a status badge taken from Google's own position — only six operators are `DOCUMENTED`; the rest work today but are `UNDOCUMENTED` and may be removed without notice — so you know what you are relying on.
+It is **outbound-free, like the rest of the Recon Monitor**: the query is built entirely in the browser and nothing is sent anywhere until the operator clicks **Run on Google** and runs it themselves. Each operator carries a status badge taken from Google's own position — only six operators are `DOCUMENTED`; most of the rest work today but are `UNDOCUMENTED` and may be removed without notice, and a few are `UNRELIABLE`, `DEGRADED` or `RETIRED` — so you know what you are relying on. An **Operator reference** table on the same page lists all 22 operators with their state, including the retired ones (`cache:`, `link:`, `+term`) the builder deliberately has no field for. Besides the operators above, the builder offers `ext:` and a comma-separated **a OR b** field that is parenthesised for you.
 
 ## The active scan
 
@@ -138,7 +160,7 @@ Every new finding also gets the configured model's **assessment** — a short su
 
 ## MCP tools
 
-Agents at `/mcp` get four recon tools: `recon_list_dorks`, `recon_checklist` (outbound-free), `recon_list_findings` (masked — the raw snippet is never returned over MCP), and `recon_scan` (queues a scan).
+Agents at `/mcp` get four recon tools: `recon_list_dorks`, `recon_checklist` (outbound-free; takes a `domains` array and reports what the stack filter left out), `recon_list_findings` (masked — the raw snippet is never returned over MCP), and `recon_scan` (queues a scan).
 
 ## Configuration
 
