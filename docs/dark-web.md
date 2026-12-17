@@ -14,12 +14,12 @@ Every part is off by default. Monitoring needs the Breach Monitor (`BREACH_MONIT
 | Ransomware.live | `ransomwarelive` | nothing (optional PRO key) | The victim search of ransomware.live's API, for each monitored domain and opted-in keyword. Nothing is fetched from the leak sites themselves. |
 | RansomLook | `ransomlook` | nothing | RansomLook's 200 most recent posts, matched locally. |
 | Ransomware RSS feeds | `ransomwarefeeds` | nothing; Tor for onion feeds | The RSS feeds the catalog lists next to ransomware groups. |
-| Dark-web search | `darkwebsearch` | Tor (Ahmia clearweb fallback without it) | Each monitored domain and opted-in keyword, email or username, searched on the onion search engines the catalog lists as online. |
+| Dark-web search | `darkwebsearch` | Tor | Each monitored domain and opted-in keyword, email or username, searched on the onion search engines the catalog lists as online. |
 | Ransomware leak sites | `ransomwareleaksites` | Tor | The landing pages of the ransomware group sites the catalog lists as online, read as text. |
 | Public exploit references | (catalog refresh) | nothing | deepdarkCTI's most-exploited CVE list, stored on the matching vulnerabilities as `public_exploit_refs`. It never changes `exploited`. |
 | Defacement archives | Recon Monitor templates | a search provider | `site:` dorks against zone-h, mirror-h and zone-xsec for your domains. See [Recon Monitor](recon-monitor.md). |
 
-All sources start disabled, and you turn them on one at a time under **Breach Monitor → Sources**. Each one reports `ok`, `EMPTY` or `failed`, and gives a reason when it cannot run. A source that needs Tor and has none says that it needs `TOR_SOCKS_URL`, instead of reporting a clean result. Per-source details are in [Breach Monitor](breach-monitor.md#collection).
+All sources start disabled, and you turn them on one at a time under **Breach Monitor → Sources**. A source that needs Tor and has none says that it needs `TOR_SOCKS_URL` instead of reporting a clean result. A site or search that fails is retried first on the next run; a run where every read fails is reported as a failed source in the collection job's errors and the log, never as an empty one. Each Tor source stops after five minutes of reading and leaves the rest for the next run. Per-source details are in [Breach Monitor](breach-monitor.md#collection).
 
 **Ransomware.live terms.** The free API is rate limited, and its terms may restrict commercial use. If your use is commercial, store a PRO key (`RANSOMWARELIVE_API_KEY`, or the source's key field) and Atalaia uses the PRO API instead.
 
@@ -36,7 +36,7 @@ Forum, market and Telegram entries are catalogued only. Atalaia uses them to lab
 Turn them on with `DARKWEB_INVESTIGATIONS_ENABLED=true`, or under **Settings**. While they are off, every investigation route answers `404`.
 
 1. **Refine.** The model shortens the query to five words or fewer for search engines, and keeps identifiers verbatim. Without a model, the query is used as typed.
-2. **Search.** The query runs on up to 16 onion search engines over Tor. A host appears at most three times and tracking parameters are removed. Each engine reports `ok`, `empty` or `failed`. Without Tor, Atalaia asks Ahmia's clearweb site, which usually refuses automated searches and then reports that as a failure.
+2. **Search.** The query runs on up to 16 onion search engines over Tor. A host appears at most three times and tracking parameters are removed. Each engine reports `ok`, `empty` or `failed`. Without Tor the investigation stops with `engines_unreachable` and sends the query nowhere.
 3. **Filter.** The model sees a numbered list of titles and addresses and picks at most ten by number.
 4. **Read.** The chosen pages are fetched over Tor as text, at most 4,000 characters each.
 5. **Report.** The model writes the report for the chosen focus. Each preset has fixed `##` sections, and a section the model leaves out is added with a note that the pages did not cover it.

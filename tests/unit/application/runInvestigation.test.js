@@ -53,6 +53,19 @@ describe('runInvestigation', () => {
         expect(row.engine_stats).toEqual([{ engine: 'A', status: 'failed', results: 0, error: 'timeout' }]);
     });
 
+    test('without Tor nothing is sent anywhere: engines_unreachable, saying Tor is needed', async () => {
+        const saved = process.env.TOR_SOCKS_URL;
+        delete process.env.TOR_SOCKS_URL;
+        try {
+            const store = memoryStore();
+            const row = await runInvestigation(7, { store, llm: stubModel(), fetchText: jest.fn() });
+            expect(row.status).toBe('engines_unreachable');
+            expect(row.engine_stats).toEqual([expect.objectContaining({ status: 'failed', error: expect.stringMatching(/TOR_SOCKS_URL/) })]);
+        } finally {
+            if (saved !== undefined) process.env.TOR_SOCKS_URL = saved;
+        }
+    });
+
     test('engines answered with nothing: no_results', async () => {
         const store = memoryStore();
         const search = jest.fn(async () => ({ results: [], engines: [{ engine: 'A', status: 'empty', results: 0, error: '' }] }));
