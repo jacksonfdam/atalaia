@@ -11,7 +11,19 @@ import { jest } from '@jest/globals';
 const collectableSources = jest.fn();
 jest.unstable_mockModule('#app/infrastructure/breach/breachSourceRegistry.js', () => ({ collectableSources }));
 const enabledAssets = jest.fn(async () => [{ id: 1, kind: 'domain', value: 'acme.test' }]);
-jest.unstable_mockModule('#app/infrastructure/breach/monitoredAssetStore.js', () => ({ enabledAssets }));
+// The module's whole surface: a partial ESM mock fails to load as soon as
+// anything collectBreachData imports asks for another of its exports.
+jest.unstable_mockModule('#app/infrastructure/breach/monitoredAssetStore.js', () => ({
+    enabledAssets,
+    listAssets: jest.fn(async () => []),
+    isReconTermKind: jest.fn(() => false),
+    reconTermAssets: jest.fn(async () => []),
+    getAsset: jest.fn(async () => null),
+    createAsset: jest.fn(),
+    updateAsset: jest.fn(),
+    deleteAsset: jest.fn(),
+    findAssetAnyState: jest.fn(async () => null),
+}));
 const recordExposure = jest.fn(async () => ({ findings: [], incidents: [] }));
 jest.unstable_mockModule('#app/application/recordExposure.js', () => ({ recordExposure }));
 const recordRun = jest.fn(async () => {});
