@@ -15,6 +15,12 @@
  *   FOOTHOLDS            — entry points an attacker uses to get a foothold
  *   ONLINE_DEVICES       — internet-connected devices (cameras, printers)
  *   LEAKED_DATA          — an opted-in term found on a leak site or own domain
+ *   BACKUPS              — backup copies and editor leftovers served as files
+ *   CONFIGURATION        — config files (ini, yaml, compose, htpasswd) holding secrets
+ *   LOGS_DEBUG           — application and server logs reachable by URL
+ *   DOCUMENTS            — internal documents and spreadsheets that are indexed
+ *   SOURCE_CONTROL       — exposed .git / .svn / .hg metadata
+ *   CLOUD_STORAGE        — public storage buckets and pages that point at them
  *   OTHER                — anything the snapshot does not map to the above
  */
 export const DorkCategory = Object.freeze({
@@ -30,6 +36,12 @@ export const DorkCategory = Object.freeze({
   FOOTHOLDS: 'FOOTHOLDS',
   ONLINE_DEVICES: 'ONLINE_DEVICES',
   LEAKED_DATA: 'LEAKED_DATA',
+  BACKUPS: 'BACKUPS',
+  CONFIGURATION: 'CONFIGURATION',
+  LOGS_DEBUG: 'LOGS_DEBUG',
+  DOCUMENTS: 'DOCUMENTS',
+  SOURCE_CONTROL: 'SOURCE_CONTROL',
+  CLOUD_STORAGE: 'CLOUD_STORAGE',
   OTHER: 'OTHER',
 });
 

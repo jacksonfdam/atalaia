@@ -33,6 +33,7 @@ export function summarize(finding) {
         `URL: ${finding.url}`,
         `Provider: ${finding.provider}`,
         finding.evidenceHint ? `Evidence: ${finding.evidenceHint}` : null,
+        finding.remediation ? `Fix: ${finding.remediation}` : null,
         finding.verdict === 'unverified' && finding.reason ? `Note: ${finding.reason}` : null,
         ...assessmentLines(finding.assessment),
     ].filter(Boolean);

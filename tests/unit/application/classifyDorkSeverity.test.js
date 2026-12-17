@@ -30,6 +30,15 @@ describe('classifyDorkSeverity', () => {
         expect(classifyDorkSeverity({ category: 'NONSENSE' })).toBe('LOW');
         expect(classifyDorkSeverity({})).toBe('LOW');
     });
+    test('the curated exposure categories carry their own severity', () => {
+        for (const category of ['BACKUPS', 'CONFIGURATION', 'SOURCE_CONTROL']) {
+            expect(classifyDorkSeverity({ category })).toBe('CRITICAL');
+        }
+        for (const category of ['LOGS_DEBUG', 'CLOUD_STORAGE']) {
+            expect(classifyDorkSeverity({ category })).toBe('HIGH');
+        }
+        expect(classifyDorkSeverity({ category: 'DOCUMENTS' })).toBe('MEDIUM');
+    });
     test('leaked data found by a term dork is HIGH', () => {
         expect(classifyDorkSeverity({ category: 'LEAKED_DATA' })).toBe('HIGH');
     });

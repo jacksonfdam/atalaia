@@ -1178,6 +1178,17 @@ a {
     background: var(--ink-behind);
 }
 
+.op-status[data-status='UNRELIABLE'],
+.op-status[data-status='DEGRADED'] {
+    background: var(--ink-behind);
+    opacity: 0.8;
+}
+
+.op-status[data-status='RETIRED'] {
+    background: var(--win-mid);
+    text-decoration: line-through;
+}
+
 /* The assembled query, shown as a dark terminal line like the reference. */
 .dork-output {
     margin-top: 1rem;
@@ -1208,6 +1219,11 @@ a {
     justify-content: space-between;
     align-items: flex-start;
     gap: 1rem;
+}
+
+.library-row > div:not(.library-row-actions) {
+    flex: 1;
+    min-width: 0;
 }
 
 .library-row-actions {
