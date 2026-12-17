@@ -182,18 +182,30 @@ export function TableScroll({
 }
 
 /** Timestamps from SQLite are UTC without a zone marker. */
+/**
+ * Parse a timestamp as the API sends it. Postgres timestamptz arrives as text,
+ * `2026-12-17 00:31:17.43+00`: a space instead of `T`, and an hour-only offset
+ * that `Date` refuses. ISO strings pass through; a value with no zone at all is
+ * read as UTC.
+ */
+export function parseTimestamp(value: string): Date {
+  let normalised = value.trim().replace(' ', 'T');
+  if (!normalised.includes('T')) return new Date(normalised); // a bare date
+  if (/T[\d:.]+[+-]\d{2}$/.test(normalised)) normalised += ':00';
+  else if (!/(Z|[+-]\d{2}:?\d{2})$/i.test(normalised)) normalised += 'Z';
+  return new Date(normalised);
+}
+
 export function formatDate(value: string | null | undefined): string {
   if (!value) return '—';
-  const normalised = value.includes('T') ? value : value.replace(' ', 'T') + 'Z';
-  const date = new Date(normalised);
+  const date = parseTimestamp(value);
   if (Number.isNaN(date.getTime())) return value;
   return date.toISOString().slice(0, 16).replace('T', ' ');
 }
 
 export function relativeTime(value: string | null | undefined): string {
   if (!value) return 'never';
-  const normalised = value.includes('T') ? value : value.replace(' ', 'T') + 'Z';
-  const then = new Date(normalised).getTime();
+  const then = parseTimestamp(value).getTime();
   if (Number.isNaN(then)) return value;
 
   const seconds = Math.max(0, Math.round((Date.now() - then) / 1000));

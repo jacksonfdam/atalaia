@@ -1,4 +1,5 @@
 import { createClient } from '../lib/api.js';
+import { safeTerminalText } from '../lib/terminalText.js';
 
 /**
  * Dark-web investigations from the terminal.
@@ -73,7 +74,8 @@ function render(row: Investigation): string {
     for (const r of row.results.slice(0, 20)) lines.push(`  ${r.title}  ${r.url}${r.hostLabel ? `  [${r.hostLabel}]` : ''}`);
   }
   if (row.pivots?.length) lines.push('', `Pivots: ${row.pivots.map(p => `"${p}"`).join(', ')}`);
-  return lines.join('\n') + '\n';
+  // Titles, addresses and the report come from dark-web pages.
+  return safeTerminalText(lines.join('\n')) + '\n';
 }
 
 export async function runInvestigate(query: string, opts: StartOpts): Promise<void> {

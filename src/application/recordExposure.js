@@ -79,7 +79,7 @@ export async function recordExposure(matches) {
         findings.push(finding);
 
         const fingerprint = fingerprintFor(match);
-        const { incident, created, escalated } = await upsertIncident({
+        const { incident, created, escalated, reopened } = await upsertIncident({
             fingerprint,
             title: titleFor(match),
             severity: match.severity,
@@ -87,13 +87,17 @@ export async function recordExposure(matches) {
             sourceName: match.sourceName,
             recordCount: 1,
             evidence: evidenceFor(match),
+            // A ransomware listing is an event: the same group listing the
+            // asset again after it was resolved is a new attack, not noise.
+            reopenable: match.signal === 'ransomware_listing',
+            discoveredAt: match.discoveredAt ?? null,
         });
         incidents.push(incident);
 
-        // Alert once per incident per batch, on a new or escalating exposure.
-        if ((created || escalated) && !alerted.has(fingerprint)) {
+        // Alert once per incident per batch, on a new, escalating or reopened exposure.
+        if ((created || escalated || reopened) && !alerted.has(fingerprint)) {
             alerted.add(fingerprint);
-            await queueAlert(incident, { escalated: escalated && !created });
+            await queueAlert(incident, { escalated: (escalated || reopened) && !created });
         }
     }
 

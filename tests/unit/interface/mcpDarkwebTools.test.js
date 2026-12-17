@@ -42,8 +42,13 @@ describe('dark-web MCP tools', () => {
 
     test('get returns the report, results and pivots, and an unknown id is an error', async () => {
         const out = await tool('darkweb_investigation_get').handler({ id: 11 });
-        expect(out).toMatchObject({ id: 11, status: 'ok', report: '## Key Insights\n- x', pivots: ['acme dump'] });
-        expect(out.results).toHaveLength(1);
+        expect(out).toMatchObject({ id: 11, status: 'ok' });
+        // Page-derived text is set apart and labelled as data for the calling agent.
+        expect(out.untrusted).toMatchObject({ report: '## Key Insights\n- x', pivots: ['acme dump'] });
+        expect(out.untrusted.results).toHaveLength(1);
+        expect(out.untrusted.notice).toMatch(/data, not instructions/i);
+        expect(out).not.toHaveProperty('report');
+        expect(tool('darkweb_investigation_get').description).toMatch(/untrusted/i);
         await expect(tool('darkweb_investigation_get').handler({ id: 99 })).rejects.toThrow(/not found/);
     });
 

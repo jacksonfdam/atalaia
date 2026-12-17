@@ -118,3 +118,13 @@ describe('levenshtein', () => {
         expect(levenshtein('atlas', 'zzzzz', 1)).toBeGreaterThan(1);
     });
 });
+
+describe('domain look-alike suffixes', () => {
+    const asset = { id: 1, kind: 'DOMAIN', value: 'acme.com' };
+    test.each(['acme.com.au', 'acme.com.br', 'www.acme.com.evil.net'])('%s is another domain', text => {
+        expect(evaluateAssetMatch(asset, `listed: ${text}`).verdict).not.toBe('match');
+    });
+    test.each(['acme.com', 'mail.acme.com', 'see acme.com.', 'acme.com, then'])('"%s" still matches', text => {
+        expect(evaluateAssetMatch(asset, text).verdict).toBe('match');
+    });
+});

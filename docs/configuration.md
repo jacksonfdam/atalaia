@@ -114,6 +114,7 @@ Cloudflare's quick tunnel needs no account and no token, and downloads its binar
 | `DARKWEB_SEARCH_MAX_QUERIES` | `20` | Asset × engine queries one Breach Monitor run may send to onion search engines. The rest wait for the next run, least recently searched first. |
 | `DARKWEB_LEAKSITE_MAX_PER_RUN` | `25` | Ransomware leak-site landing pages one Breach Monitor run may read over Tor. The rest wait for later runs, least recently read first. |
 | `DARKWEB_CATALOG_CRON` | `0 5 * * *` | When the dark-web catalog is re-read from deepdarkCTI. Runs only with the Breach Monitor on. |
+| `DARKWEB_INVESTIGATIONS_ENABLED` | `false` | Turns on dark-web investigations in the API, console, CLI and MCP. While off, their routes answer `404`. An investigation sends its query and the pages it reads to the configured model provider. See [dark-web.md](dark-web.md). |
 
 ## LLM summaries
 

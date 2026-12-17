@@ -78,4 +78,25 @@ describe('ransomwareLeakSites', () => {
         expect(items).toHaveLength(1);
         expect(items[0].incidentKey).toBe('ransomware:akira');
     });
+
+    test('a site that failed is not marked as read; one that was read is', async () => {
+        store.listEntries.mockResolvedValue([site(1), site(2)]);
+        torFetchText.mockRejectedValueOnce(new Error('HostUnreachable')).mockResolvedValueOnce({ status: 200, finalUrl: '', title: '', text: 'nothing' });
+        await source.fetch([KEYWORD]);
+        expect(store.stampUnits.mock.calls.flatMap(c => c[1])).toEqual([site(2).url]);
+    });
+
+    test('every site failing is an error, not an empty run', async () => {
+        store.listEntries.mockResolvedValue([site(1), site(2)]);
+        torFetchText.mockRejectedValue(new Error('Tor is down'));
+        await expect(source.fetch([KEYWORD])).rejects.toThrow(/could be read/);
+    });
+
+    test('stops at its time budget and leaves the rest for the next run', async () => {
+        store.listEntries.mockResolvedValue([site(1), site(2), site(3)]);
+        let clock = 0;
+        torFetchText.mockImplementation(async () => { clock += 600; return { status: 200, finalUrl: '', title: '', text: 'x' }; });
+        await source.fetch([KEYWORD], { now: () => clock, budgetMs: 1000 });
+        expect(torFetchText).toHaveBeenCalledTimes(2);
+    });
 });

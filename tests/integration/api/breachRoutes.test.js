@@ -200,11 +200,40 @@ describe('Breach Monitor API', () => {
         );
     });
 
-    test('a source can say how it is running: the dark-web search without Tor', async () => {
+    test('each source carries its last run outcome: failed with the reason, EMPTY, ok, or never run', async () => {
+        const { recordRun } = await import('#app/infrastructure/breach/breachSourceState.js');
+        await recordRun('darkwebsearch', { state: 'failed', items: 0, error: 'every onion engine was unreachable over Tor' });
+        await recordRun('ransomwarefeeds', { state: 'EMPTY', items: 0, error: null });
+        await recordRun('ransomlook', { state: 'ok', items: 3, error: null });
+
+        const res = await request(app).get(`${BASE}/sources`).set(KEY);
+        const byName = Object.fromEntries(res.body.sources.map(s => [s.name, s]));
+        expect(byName.darkwebsearch.lastRun).toMatchObject({
+            state: 'failed',
+            items: 0,
+            error: 'every onion engine was unreachable over Tor',
+            ranAt: expect.any(String),
+        });
+        expect(byName.ransomwarefeeds.lastRun).toMatchObject({ state: 'EMPTY', items: 0, error: null });
+        expect(byName.ransomlook.lastRun).toMatchObject({ state: 'ok', items: 3, error: null });
+        expect(byName.hibp.lastRun).toBeNull();
+
+        // A later run replaces the outcome rather than piling up beside it.
+        await recordRun('darkwebsearch', { state: 'ok', items: 1, error: null });
+        const again = await request(app).get(`${BASE}/sources`).set(KEY);
+        expect(again.body.sources.find(s => s.name === 'darkwebsearch').lastRun).toMatchObject({ state: 'ok', error: null });
+    });
+
+    test('an unknown run state is refused by the database', async () => {
+        const { recordRun } = await import('#app/infrastructure/breach/breachSourceState.js');
+        await expect(recordRun('ransomlook', { state: 'healthy', items: 0, error: null })).rejects.toThrow();
+    });
+
+    test('without Tor the dark-web search says it needs Tor', async () => {
         delete process.env.TOR_SOCKS_URL;
         const res = await request(app).get(`${BASE}/sources`).set(KEY);
         const search = res.body.sources.find(s => s.name === 'darkwebsearch');
-        expect(search).toMatchObject({ defaultEnabled: false, unconfiguredReason: null, statusNote: 'Ahmia clearweb fallback (Tor not configured)' });
+        expect(search).toMatchObject({ defaultEnabled: false, unconfiguredReason: expect.stringMatching(/TOR_SOCKS_URL/), statusNote: null });
         expect(res.body.sources.find(s => s.name === 'hibp').statusNote).toBeNull();
     });
 

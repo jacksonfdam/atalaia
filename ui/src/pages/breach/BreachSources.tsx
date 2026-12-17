@@ -10,7 +10,7 @@ import {
   relativeTime,
   identifierProps,
 } from '../../components/ui';
-import type { BreachSource } from '../../types';
+import type { BreachSource, BreachSourceRun } from '../../types';
 import { BreachTabs } from './BreachTabs';
 
 /**
@@ -241,6 +241,8 @@ export function BreachSources({ onAuthLost }: { onAuthLost: () => void }) {
                     </p>
                   ) : null}
 
+                  <LastRun run={source.lastRun ?? null} />
+
                   {source.requiresKey ?? source.kind === 'vendor' ? (
                     <div className="row" style={{ marginTop: '0.3rem', gap: '0.3rem' }}>
                       <button
@@ -454,5 +456,41 @@ export function BreachSources({ onAuthLost }: { onAuthLost: () => void }) {
         </Body>
       </Window>
     </>
+  );
+}
+
+/** The badge each run state wears, in the same colours as the feed health badges. */
+const RUN_HEALTH: Record<BreachSourceRun['state'], string> = { ok: 'OK', EMPTY: 'EMPTY', failed: 'ERROR' };
+
+/**
+ * How the source's last collection run ended. EMPTY (answered with nothing) and
+ * failed (never answered, with the reason) are kept apart, so a silent source
+ * never reads as a healthy one.
+ */
+function LastRun({ run }: { run: BreachSourceRun | null }) {
+  if (!run) {
+    return (
+      <p className="muted" style={{ marginTop: '0.3rem', fontSize: '0.62rem' }}>
+        never run
+      </p>
+    );
+  }
+  return (
+    <div style={{ marginTop: '0.3rem' }}>
+      <div className="row" style={{ gap: '0.4rem' }}>
+        <span className="badge" data-health={RUN_HEALTH[run.state]}>
+          {run.state}
+        </span>
+        <span className="mono" style={{ fontSize: '0.62rem' }}>
+          {run.state === 'ok' ? `${run.items} item${run.items === 1 ? '' : 's'} · ` : ''}
+          last run {relativeTime(run.ranAt)}
+        </span>
+      </div>
+      {run.state === 'failed' && run.error ? (
+        <p className="muted" style={{ marginTop: '0.2rem', color: 'var(--health-error)' }}>
+          {run.error}
+        </p>
+      ) : null}
+    </div>
   );
 }

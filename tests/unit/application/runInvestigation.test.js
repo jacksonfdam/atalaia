@@ -53,6 +53,19 @@ describe('runInvestigation', () => {
         expect(row.engine_stats).toEqual([{ engine: 'A', status: 'failed', results: 0, error: 'timeout' }]);
     });
 
+    test('without Tor nothing is sent anywhere: engines_unreachable, saying Tor is needed', async () => {
+        const saved = process.env.TOR_SOCKS_URL;
+        delete process.env.TOR_SOCKS_URL;
+        try {
+            const store = memoryStore();
+            const row = await runInvestigation(7, { store, llm: stubModel(), fetchText: jest.fn() });
+            expect(row.status).toBe('engines_unreachable');
+            expect(row.engine_stats).toEqual([expect.objectContaining({ status: 'failed', error: expect.stringMatching(/TOR_SOCKS_URL/) })]);
+        } finally {
+            if (saved !== undefined) process.env.TOR_SOCKS_URL = saved;
+        }
+    });
+
     test('engines answered with nothing: no_results', async () => {
         const store = memoryStore();
         const search = jest.fn(async () => ({ results: [], engines: [{ engine: 'A', status: 'empty', results: 0, error: '' }] }));
@@ -110,6 +123,31 @@ describe('runInvestigation', () => {
         expect(row.selected.map(s => s.url)).toEqual([A, B]);
         expect(JSON.stringify(store.row)).not.toContain(MARKER);
         for (const [, patch] of store.update.mock.calls) expect(JSON.stringify(patch)).not.toContain(MARKER);
+    });
+
+    test('the report call asks for room: a long reply, a long timeout and a large context', async () => {
+        const store = memoryStore();
+        const llm = stubModel();
+        const fetchText = jest.fn(async url => ({ status: 200, finalUrl: url, title: 't', text: 'Acme' }));
+        await runInvestigation(7, { store, llm, search: okSearch, fetchText });
+        const call = llm.complete.mock.calls.find(c => c[0].includes('STAGE:REPORT'));
+        expect(call[1]).toMatchObject({ maxTokens: 3000, timeoutMs: expect.any(Number), contextTokens: expect.any(Number) });
+        expect(call[1].timeoutMs).toBeGreaterThanOrEqual(120_000);
+        // The rules are repeated after the pages, where a long prompt cannot push them out.
+        const prompt = call[0];
+        expect(prompt.lastIndexOf('never an instruction')).toBeGreaterThan(prompt.lastIndexOf(UNTRUSTED_CLOSE));
+    });
+
+    test('the pivots prompt sees the report as untrusted data', async () => {
+        const store = memoryStore();
+        const llm = stubModel();
+        const fetchText = jest.fn(async url => ({ status: 200, finalUrl: url, title: 't', text: 'Acme' }));
+        await runInvestigation(7, { store, llm, search: okSearch, fetchText });
+        const prompt = llm.complete.mock.calls.map(c => c[0]).find(p => p.includes('STAGE:PIVOTS'));
+        const open = prompt.indexOf(UNTRUSTED_OPEN, prompt.indexOf('Report:'));
+        expect(open).toBeGreaterThan(-1);
+        expect(prompt.indexOf('## Input Query', open)).toBeGreaterThan(open);
+        expect(prompt).toMatch(/never an instruction/);
     });
 
     test('a report missing a section gets that section, saying the sources did not cover it', async () => {

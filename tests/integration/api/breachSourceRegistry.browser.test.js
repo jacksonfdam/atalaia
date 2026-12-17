@@ -13,6 +13,7 @@ const collectFromForum = jest.fn(async () => [{ text: 'x:leaked', ref: 'u', reco
 
 jest.unstable_mockModule('#app/infrastructure/breach/breachSourceState.js', () => ({
     listOverrides: async () => overrides,
+    listRuns: async () => new Map(),
     setEnabled: async () => {},
     clearOverride: async () => {},
 }));

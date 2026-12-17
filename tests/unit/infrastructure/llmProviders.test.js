@@ -135,3 +135,21 @@ describe('reply length', () => {
         expect(post.mock.calls[1][1].max_tokens).toBe(800);
     });
 });
+
+describe('long calls', () => {
+    test('every provider takes a caller\'s longer timeout', async () => {
+        post.mockResolvedValue({ data: { choices: [{ message: { content: 'yes' } }], content: [{ type: 'text', text: 'yes' }], response: 'yes' } });
+        await new OpenAIProvider('key', 'gpt-4o-mini').complete('hi', { timeoutMs: 180_000 });
+        await new AnthropicProvider({ apiKey: 'k', model: 'claude-x' }).complete('hi', { timeoutMs: 180_000 });
+        await new OllamaProvider('http://localhost:11434', 'llama3.1').complete('hi', { timeoutMs: 180_000 });
+        expect(post.mock.calls.map(c => c[2].timeout)).toEqual([180_000, 180_000, 180_000]);
+    });
+
+    test('Ollama is given a context large enough for the prompt, and a reply limit', async () => {
+        post.mockResolvedValue({ data: { response: 'yes' } });
+        await new OllamaProvider('http://localhost:11434', 'llama3.1').complete('hi', { contextTokens: 16384, maxTokens: 3000 });
+        await new OllamaProvider('http://localhost:11434', 'llama3.1').complete('hi');
+        expect(post.mock.calls[0][1].options).toEqual({ num_ctx: 16384, num_predict: 3000 });
+        expect(post.mock.calls[1][1].options).toBeUndefined();
+    });
+});

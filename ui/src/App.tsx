@@ -50,7 +50,7 @@ const ReconCatalog = page<AuthProps>(() => import('./pages/recon/ReconCatalog'),
 const ReconProviders = page<AuthProps>(() => import('./pages/recon/ReconProviders'), 'ReconProviders');
 const ReconFindings = page<AuthProps>(() => import('./pages/recon/ReconFindings'), 'ReconFindings');
 
-type NavItem = { to: string; label: string; end?: boolean; flag?: 'breach' | 'recon' };
+type NavItem = { to: string; label: string; end?: boolean; flag?: 'breach' | 'recon' | 'darkweb' };
 
 const NAV: NavItem[] = [
   { to: '/', label: 'Overview', end: true },
@@ -59,7 +59,7 @@ const NAV: NavItem[] = [
   { to: '/feeds', label: 'Sources' },
   { to: '/repositories', label: 'Repositories' },
   { to: '/breach', label: 'Breach Monitor', flag: 'breach' },
-  { to: '/darkweb/catalog', label: 'Dark Web', flag: 'breach' },
+  { to: '/darkweb', label: 'Dark Web', flag: 'darkweb' },
   { to: '/recon', label: 'Recon Monitor', flag: 'recon' },
   { to: '/settings', label: 'Settings' },
 ];
@@ -116,7 +116,16 @@ function Shell({ onAuthLost, session }: { onAuthLost: () => void; session: Sessi
   const reconEnabled =
     settings.data?.settings.find(item => item.key === 'reconMonitor.enabled')?.value !== false;
 
-  const flags: Record<'breach' | 'recon', boolean> = { breach: breachEnabled, recon: reconEnabled };
+  // Dark Web holds the catalog (a Breach Monitor feature) and investigations
+  // (their own flag): the section shows when either is on, each tab with its own.
+  const investigationsEnabled =
+    settings.data?.settings.find(item => item.key === 'darkweb.investigationsEnabled')?.value === true;
+
+  const flags: Record<'breach' | 'recon' | 'darkweb', boolean> = {
+    breach: breachEnabled,
+    recon: reconEnabled,
+    darkweb: breachEnabled || investigationsEnabled,
+  };
 
   // Runs wherever the operator is in the console, not only on the
   // notifications page.
@@ -215,9 +224,19 @@ function Shell({ onAuthLost, session }: { onAuthLost: () => void; session: Sessi
                 <Route path="/breach/sources" element={<BreachSources onAuthLost={onAuthLost} />} />
                 <Route path="/breach/import" element={<BreachImport onAuthLost={onAuthLost} />} />
                 <Route path="/darkweb/catalog" element={<DarkwebCatalog onAuthLost={onAuthLost} />} />
+              </>
+            ) : null}
+            {investigationsEnabled ? (
+              <>
                 <Route path="/darkweb/investigations" element={<DarkwebInvestigations onAuthLost={onAuthLost} />} />
                 <Route path="/darkweb/investigations/:id" element={<DarkwebInvestigationDetail onAuthLost={onAuthLost} />} />
               </>
+            ) : null}
+            {flags.darkweb ? (
+              <Route
+                path="/darkweb"
+                element={<Navigate to={breachEnabled ? '/darkweb/catalog' : '/darkweb/investigations'} replace />}
+              />
             ) : null}
             {/* The recon section is feature-flagged like breach: when off, the
                 routes are not mounted and the catch-all sends deep links home. */}

@@ -34,15 +34,27 @@ export class OllamaProvider {
         this.model = model;
     }
 
-    async complete(prompt, { signal } = {}) {
+    /**
+     * @param {string} prompt
+     * @param {{ signal?: AbortSignal, timeoutMs?: number, contextTokens?: number, maxTokens?: number }} [options]
+     *   contextTokens: Ollama's default context silently drops the start of a
+     *   longer prompt, which is where the instructions are.
+     */
+    async complete(prompt, { signal, timeoutMs = TIMEOUT_MS, contextTokens, maxTokens } = {}) {
         const start = Date.now();
 
         try {
             const data = await withReachableHost(this.url, async base => {
                 const response = await axios.post(
                     `${base}/api/generate`,
-                    { model: this.model, prompt, stream: false, think: THINK },
-                    { timeout: TIMEOUT_MS, signal }
+                    {
+                        model: this.model,
+                        prompt,
+                        stream: false,
+                        think: THINK,
+                        ...(contextTokens ? { options: { num_ctx: contextTokens, ...(maxTokens ? { num_predict: maxTokens } : {}) } } : {}),
+                    },
+                    { timeout: timeoutMs, signal }
                 );
                 return response.data;
             });

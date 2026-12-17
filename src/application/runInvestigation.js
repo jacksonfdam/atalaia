@@ -1,5 +1,5 @@
 import * as investigationStore from '../infrastructure/darkweb/investigationStore.js';
-import { searchOnion, ahmiaClearwebSearch } from '../infrastructure/darkweb/searchOnion.js';
+import { searchOnion } from '../infrastructure/darkweb/searchOnion.js';
 import { torConfigured, torFetchText } from '../infrastructure/tor/torHttp.js';
 import { createLLMAdapter, renderPrompt } from '../infrastructure/llm/llmAdapter.js';
 import { resolveLlmConfig } from '../infrastructure/llm/llmConfig.js';
@@ -21,7 +21,18 @@ import logger from '../infrastructure/logger.js';
 
 const DEFAULTS = { maxResults: 50, maxScrape: 10, contentChars: 4000 };
 const REPORT_TOKENS = 3000;
+// Ten pages of 4,000 characters is about 10k tokens in; a hosted model writing
+// 3,000 tokens out needs minutes, not the 20 s a short explanation gets.
+const LONG_CALL = { timeoutMs: 180_000, contextTokens: 16_384 };
 const MISSING_SECTION = '- Nothing in the pages read addressed this.';
+
+/**
+ * Without Tor there is nothing to search: Ahmia's clearweb front end refuses
+ * automated searches, so asking it would only send the query off-box to fail.
+ */
+async function noTorSearch() {
+    return { results: [], engines: [{ engine: 'Tor', status: 'failed', results: 0, error: 'Tor is not configured: set TOR_SOCKS_URL, or start Atalaia with ./scripts/atalaia.sh up --tor.' }] };
+}
 
 /** The model, or null when none is configured. */
 async function defaultModel() {
@@ -96,7 +107,7 @@ export async function runInvestigation(id, options = {}) {
     } else {
         ({ llm, model } = await defaultModel());
     }
-    const search = options.search ?? (torConfigured() ? searchOnion : ahmiaClearwebSearch);
+    const search = options.search ?? (torConfigured() ? searchOnion : noTorSearch);
     const fetchText = options.fetchText ?? torFetchText;
 
     const finish = patch => store.update(id, { ...patch, finished_at: new Date() });
@@ -156,7 +167,7 @@ export async function runInvestigation(id, options = {}) {
                 customInstructions: row.custom_instructions ?? '',
                 sources: pages.map(p => untrustedBlock(p.url, p.text)).join('\n\n'),
             }),
-            { maxTokens: REPORT_TOKENS }
+            { maxTokens: REPORT_TOKENS, ...LONG_CALL }
         );
         pages.length = 0;
         if (!report) return finish({ status: 'failed', error: 'The model returned no report.' });
@@ -166,7 +177,7 @@ export async function runInvestigation(id, options = {}) {
         await progress('pivots');
         let pivots = [];
         try {
-            pivots = pivotsFrom(await llm.complete(renderPrompt('darkwebPivots.txt', { query: row.query, report: reportMd })));
+            pivots = pivotsFrom(await llm.complete(renderPrompt('darkwebPivots.txt', { query: row.query, report: untrustedBlock(`investigation ${id} report`, reportMd) })));
         } catch (err) {
             logger.info({ investigation: id, err: err.message }, 'Pivot suggestions failed');
         }

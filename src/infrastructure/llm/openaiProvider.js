@@ -18,7 +18,7 @@ export class OpenAIProvider {
         this.baseUrl = normalizeVersionedBaseUrl(baseUrl) || 'https://api.openai.com/v1';
     }
 
-    async complete(prompt, { signal, maxTokens = 150 } = {}) {
+    async complete(prompt, { signal, maxTokens = 150, timeoutMs = TIMEOUT_MS } = {}) {
         const start = Date.now();
 
         try {
@@ -35,7 +35,7 @@ export class OpenAIProvider {
                         // A local server needs no key, and sending an empty bearer
                         // makes some of them reject the request outright.
                         headers: this.apiKey ? { Authorization: `Bearer ${this.apiKey}` } : {},
-                        timeout: TIMEOUT_MS,
+                        timeout: timeoutMs,
                         signal,
                     }
                 );

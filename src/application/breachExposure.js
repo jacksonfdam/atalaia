@@ -88,6 +88,7 @@ export function evaluateExposure(assets, items, { sourceName, sourceTier = 'stan
                 ...(item.signal ? { signal: item.signal } : {}),
                 ...(item.incidentKey ? { incidentKey: item.incidentKey } : {}),
                 ...(item.incidentTitle ? { incidentTitle: item.incidentTitle } : {}),
+                ...(item.discoveredAt ? { discoveredAt: item.discoveredAt } : {}),
             });
         }
     }

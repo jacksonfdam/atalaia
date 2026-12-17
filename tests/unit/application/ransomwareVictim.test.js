@@ -94,6 +94,11 @@ describe('victimToContentItem', () => {
         expect(item.text).toContain('acme.com');
     });
 
+    test('the item carries when the tracker says the listing appeared', () => {
+        const item = victimToContentItem(normalizeVictim({ post_title: 'Acme', group_name: 'Akira', discovered: '2026-12-01 10:00:00' }), 'ransomwarelive');
+        expect(item.discoveredAt).toBe('2026-12-01 10:00:00');
+    });
+
     test('the same listing from two trackers has the same incident key', () => {
         const a = victimToContentItem(normalizeVictim({ post_title: 'Acme', group_name: 'Akira', website: 'www.acme.com' }), 'ransomwarelive');
         const b = victimToContentItem(normalizeVictim({ post_title: 'ACME Inc.', group_name: 'AKIRA' }), 'ransomlook');

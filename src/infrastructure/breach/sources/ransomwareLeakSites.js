@@ -20,6 +20,9 @@ const NAME = 'ransomwareleaksites';
 const KIND = 'leaksite';
 const DEFAULT_MAX = 25;
 const WINDOW = 60;
+// The collection job expires at 900 s; Tor reads stop well before that and
+// the sites left over go first next run.
+const BUDGET_MS = 300_000;
 
 export async function unconfiguredReason() {
     return torConfigured() ? null : 'Requires Tor: set TOR_SOCKS_URL, or start Atalaia with ./scripts/atalaia.sh up --tor.';
@@ -53,7 +56,7 @@ function listingAround(text, asset) {
  * @param {Array<object>} assets
  * @param {{ fetchText?: Function }} [deps]
  */
-export async function fetch(assets = [], { fetchText = torFetchText } = {}) {
+export async function fetch(assets = [], { fetchText = torFetchText, now = Date.now, budgetMs = BUDGET_MS } = {}) {
     if (!torConfigured()) return [];
     const watched = watchedOf(assets);
     if (watched.length === 0) return [];
@@ -64,8 +67,13 @@ export async function fetch(assets = [], { fetchText = torFetchText } = {}) {
         .sort((a, b) => (cursor.get(a.url)?.getTime() ?? -1) - (cursor.get(b.url)?.getTime() ?? -1))
         .slice(0, maxPerRun());
 
+    const started = now();
     const items = [];
+    let read = 0;
+    let failed = 0;
+    let lastError = null;
     for (const site of picked) {
+        if (now() - started >= budgetMs) break;
         try {
             const { text } = await fetchText(site.url);
             for (const asset of watched) {
@@ -74,10 +82,19 @@ export async function fetch(assets = [], { fetchText = torFetchText } = {}) {
                 if (!listing) continue;
                 items.push(victimToContentItem({ group: site.name, victim: listing, website: null, postUrl: site.url, discoveredAt: null }, NAME));
             }
+            read += 1;
+            // Only a site that was read counts as read: a failed one goes
+            // first again next run.
+            await stampUnits(KIND, [site.url]);
         } catch (err) {
+            failed += 1;
+            lastError = err;
             logger.info({ err: err.message, source: NAME, group: site.name }, 'Leak site could not be read');
         }
-        await stampUnits(KIND, [site.url]);
+    }
+    // Every site failing (Tor down, say) is not "no listings".
+    if (failed > 0 && read === 0) {
+        throw new Error(`None of ${failed} leak sites could be read: ${lastError?.message ?? 'unknown error'}`);
     }
     return items;
 }

@@ -53,6 +53,12 @@ Owners have an email address, a Slack id and a Telegram chat id, because that is
 
 ---
 
+## The dark web
+
+Onion pages are fetched over Tor as text only. The Tor client reaches `.onion` hosts only unless a call opts in to clearweb, follows redirects only from one onion address to another, ignores proxy environment variables, and refuses responses that are not text or are larger than 2 MB. Images, media, scripts and `data:` URIs are stripped before anything sees the page. **Page text is never stored**: an investigation keeps addresses, titles and the model's report. Page text reaches a model only between untrusted-content delimiters, and any delimiter text inside a page is removed. An investigation's query and the pages it reads go to the configured model provider. Catalog addresses read from deepdarkCTI pass a guard (https only, public addresses only) before any clearweb request. See [dark-web.md](dark-web.md).
+
+---
+
 ## The boundaries
 
 **The browser holds nothing.** The console's server keeps the API key and attaches it server-side. The session token lives in an HttpOnly cookie and is stripped out of every reply before it reaches the page. Nothing sensitive is in `localStorage`.

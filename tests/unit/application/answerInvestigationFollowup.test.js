@@ -19,6 +19,8 @@ describe('answerInvestigationFollowup', () => {
         expect(prompt).toContain(UNTRUSTED_OPEN);
         expect(prompt).toContain('a corporate-exposure intelligence analyst');
         expect(store.followup).toHaveBeenCalledWith(3, 'who sells it?', 'The report names seller "x" (Key Insights).');
+        expect(llm.complete.mock.calls[0][1]).toMatchObject({ maxTokens: expect.any(Number), timeoutMs: expect.any(Number), contextTokens: expect.any(Number) });
+        expect(llm.complete.mock.calls[0][1].maxTokens).toBeGreaterThanOrEqual(600);
         expect(out.answer).toMatch(/seller/);
     });
 

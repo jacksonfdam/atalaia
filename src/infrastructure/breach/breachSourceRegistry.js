@@ -1,4 +1,4 @@
-import { listOverrides, setEnabled, clearOverride } from './breachSourceState.js';
+import { listOverrides, listRuns, setEnabled, clearOverride } from './breachSourceState.js';
 import { describeSource } from './breachSourceConfig.js';
 
 /**
@@ -117,7 +117,7 @@ const REGISTRY = [
         tier: 'standard',
         load: () => import('./sources/darkwebSearch.js'),
         defaultEnabled: false,
-        disabledReason: 'Searches onion search engines over Tor for your domains and opted-in terms; reads result titles only, never the pages. Without Tor it tries Ahmia\'s clearweb front end.',
+        disabledReason: 'Searches onion search engines over Tor for your domains and opted-in terms; reads result titles only, never the pages. Needs Tor.',
     },
     {
         name: 'ransomwareleaksites',
@@ -237,11 +237,12 @@ function bind(source) {
 
 /** The registry with operator overrides applied. */
 export async function listSources() {
-    const overrides = await listOverrides();
+    const [overrides, runs] = await Promise.all([listOverrides(), listRuns()]);
 
     return REGISTRY.map(source => {
         const override = overrides.get(source.name);
         return {
+            lastRun: runs.get(source.name) ?? null,
             ...bind(source),
             enabled: override ? override.enabled : source.defaultEnabled,
             overridden: Boolean(override),
@@ -293,6 +294,9 @@ export async function describeSourceStatus(source) {
         disabledReason: source.disabledReason ?? null,
         unconfiguredReason: reason,
         statusNote,
+        // How the last collection run ended: ok, EMPTY (answered with nothing)
+        // or failed with its reason. null until the source has run once.
+        lastRun: source.lastRun ?? null,
         requiresKey: Boolean(source.requiresKey ?? source.kind === 'vendor'),
         hasKey: config.hasKey,
         keyHint: config.hint,

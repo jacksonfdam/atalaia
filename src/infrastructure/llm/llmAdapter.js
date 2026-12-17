@@ -138,7 +138,10 @@ export function renderPrompt(templateName, variables) {
     let template = readFileSync(templatePath, 'utf-8');
 
     for (const [key, value] of Object.entries(variables)) {
-        template = template.replaceAll(`{{${key}}}`, String(value ?? 'N/A'));
+        // A function replacer: a string one would read `$\``, `$'` and `$&` in
+        // the value as patterns, and values here include untrusted page text.
+        const text = String(value ?? 'N/A');
+        template = template.replaceAll(`{{${key}}}`, () => text);
     }
 
     return template;

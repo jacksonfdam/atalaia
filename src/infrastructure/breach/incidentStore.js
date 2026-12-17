@@ -59,8 +59,12 @@ function toEntity(row) {
  * @param {string} [input.sourceName]
  * @param {number} [input.recordCount]
  * @param {object} [input.evidence]  Redacted summary only
- * @returns {Promise<{ incident: Incident, created: boolean, escalated: boolean }>}
+ * @param {boolean} [input.reopenable] A resolved incident of this kind comes
+ *        back when the thing it is about happens again (a ransomware listing)
+ * @param {string|null} [input.discoveredAt] When the source says it happened
+ * @returns {Promise<{ incident: Incident, created: boolean, escalated: boolean, reopened: boolean }>}
  *          escalated: an existing incident's severity rose this time.
+ *          reopened: a resolved incident is open again.
  */
 export async function upsertIncident(input) {
     const existing = await queryOne(
@@ -85,8 +89,10 @@ export async function upsertIncident(input) {
                 evidence: JSON.stringify(input.evidence ?? {}),
             }
         );
-        return { incident: toEntity(row), created: true, escalated: false };
+        return { incident: toEntity(row), created: true, escalated: false, reopened: false };
     }
+
+    const reopened = Boolean(input.reopenable) && existing.status === 'RESOLVED' && happenedAgain(existing, input);
 
     const nextSeverity = higherSeverity(existing.severity, input.severity ?? Severity.UNKNOWN);
     const escalated = (SEVERITY_RANK[nextSeverity] ?? 0) > (SEVERITY_RANK[existing.severity] ?? 0);
@@ -97,6 +103,11 @@ export async function upsertIncident(input) {
                 record_count = record_count + @recordCount,
                 severity = @severity,
                 evidence = @evidence,
+                title = CASE WHEN @reopened THEN @title ELSE title END,
+                status = CASE WHEN @reopened THEN 'OPEN' ELSE status END,
+                status_changed_by = CASE WHEN @reopened THEN 'atalaia' ELSE status_changed_by END,
+                status_changed_at = CASE WHEN @reopened THEN now() ELSE status_changed_at END,
+                resolved_at = CASE WHEN @reopened THEN NULL ELSE resolved_at END,
                 updated_at = now()
           WHERE id = @id
           RETURNING *`,
@@ -105,9 +116,26 @@ export async function upsertIncident(input) {
             recordCount: input.recordCount ?? 1,
             severity: nextSeverity,
             evidence: JSON.stringify(input.evidence ?? existing.evidence ?? {}),
+            reopened,
+            title: input.title,
         }
     );
-    return { incident: toEntity(row), created: false, escalated };
+    return { incident: toEntity(row), created: false, escalated, reopened };
+}
+
+const QUIET_DAYS_BEFORE_REOPEN = 30;
+
+/**
+ * A resolved incident's subject happened again: the source dates the sighting
+ * after the resolution, or it is seen after a month of silence. A listing that
+ * simply stays up keeps being re-seen, so it never goes quiet and never reopens.
+ */
+function happenedAgain(existing, input) {
+    const discovered = input.discoveredAt ? new Date(input.discoveredAt) : null;
+    const resolvedAt = existing.resolved_at ? new Date(existing.resolved_at) : null;
+    if (discovered && resolvedAt && !Number.isNaN(discovered.getTime()) && discovered > resolvedAt) return true;
+    const lastSeen = new Date(existing.last_seen_at);
+    return Date.now() - lastSeen.getTime() >= QUIET_DAYS_BEFORE_REOPEN * 86_400_000;
 }
 
 /** @param {number|string} id @returns {Promise<Incident|null>} */
