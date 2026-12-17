@@ -202,6 +202,7 @@ export function DarkwebInvestigationDetail({ onAuthLost }: { onAuthLost: () => v
                         {r.title}
                         {row.selected.some(s => s.url === r.url) ? <span className="muted"> · read</span> : null}
                         {r.hostLabel ? <span className="muted"> · {r.hostLabel}</span> : null}
+                        {r.snippet ? <div className="muted">{r.snippet}</div> : null}
                       </td>
                       <td>
                         <CopyText text={r.url} />
