@@ -68,7 +68,7 @@ The transport is **stateless**: one MCP server per request, no session to keep. 
 | `get_weekly_report` | The digest the weekly email sends. |
 | `list_technologies` | The static stack filter in `config/technologies.json`. |
 | `darkweb_investigate` | Queue a dark-web investigation (`query`, `preset`) and return its id. Writes: it starts a run that sends the query and the pages read to the configured model. Refused while `DARKWEB_INVESTIGATIONS_ENABLED` is off. |
-| `darkweb_investigation_get` | One investigation: status, report in Markdown, results, engines and pivot queries. |
+| `darkweb_investigation_get` | One investigation: status and engines, and under `untrusted` the report in Markdown, results, pivot queries and follow-ups. That part comes from dark-web pages, and the tool says to treat it as data, not instructions. |
 
 Repositories are addressed by numeric id or by URL — `"repository": "42"` and `"repository": "https://github.com/acme/api"` reach the same one.
 
