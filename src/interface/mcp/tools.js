@@ -13,7 +13,9 @@ import { listOwners } from '../../application/manageOwner.js';
 import { buildReport } from '../../application/buildReport.js';
 import { relevantVulnerabilityIds, relevanceSummary } from '../../application/exposure.js';
 import { listTemplates } from '../../infrastructure/recon/dorkTemplateStore.js';
-import { generateReconChecklist } from '../../application/generateReconChecklist.js';
+import { generateReconChecklists } from '../../application/generateReconChecklist.js';
+import { parseDomainList, MAX_DOMAINS } from '../../application/parseDomainList.js';
+import { loadStackProfile } from '../../application/loadStackProfile.js';
 import { listFindings as listReconFindings } from '../../infrastructure/recon/dorkFindingStore.js';
 import { enqueue, queueState } from '../../infrastructure/queue/boss.js';
 import { QUEUES } from '../../infrastructure/queue/jobs.js';
@@ -432,6 +434,7 @@ export function createTools(cache) {
                         dork: t.dork,
                         target: t.target,
                         enabled: t.enabled,
+                        remediation: t.remediation,
                     })),
                 };
             },
@@ -440,17 +443,23 @@ export function createTools(cache) {
             name: 'recon_checklist',
             title: 'Generate a recon checklist',
             description:
-                'A manual Google-dork checklist for one domain: every enabled dork scoped to the ' +
-                'domain with a ready search URL, grouped by category. Outbound-free — it builds ' +
-                'URLs, it does not query anything.',
+                'A manual Google-dork checklist for one or more domains: the enabled dorks that fit ' +
+                "the stack of the imported repositories (a Jenkins dork is left out when nothing uses " +
+                'Jenkins), scoped to each domain with a ready search URL, grouped by category. ' +
+                'The result lists what was left out and why. Outbound-free — it builds URLs, it ' +
+                'does not query anything.',
             inputSchema: {
-                domain: z.string().describe('The domain to scope the dorks to, e.g. example.com'),
+                domains: z.array(z.string()).min(1).max(MAX_DOMAINS)
+                    .describe('The domains to scope the dorks to, e.g. ["example.com", "example.org"]'),
+                all: z.boolean().optional().describe('Ignore the stack filter and return every enabled dork'),
             },
             annotations: READ_ONLY,
-            handler: async ({ domain }) => {
+            handler: async ({ domains, all = false }) => {
                 await requireReconEnabled();
-                const templates = await listTemplates({ enabledOnly: true });
-                return { domain, groups: generateReconChecklist(domain, templates) };
+                const parsed = parseDomainList(domains);
+                if (parsed.domains.length === 0) throw new Error('No valid domain given');
+                const [templates, profile] = await Promise.all([listTemplates({ enabledOnly: true }), loadStackProfile()]);
+                return { ...generateReconChecklists(parsed.domains, templates, { profile, includeAll: all }), invalid: parsed.invalid };
             },
         },
         {
@@ -484,6 +493,7 @@ export function createTools(cache) {
                         verdict: f.verdict,
                         severity: f.severity,
                         status: f.status,
+                        remediation: f.remediation ?? null,
                         assessment: f.assessment ?? null,
                         observedAt: f.observedAt,
                     })),
