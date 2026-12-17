@@ -1,5 +1,5 @@
 {
-  "_provenance": "Atalaia's curated leak-site term templates. Each pins one host from src/infrastructure/recon/leakSites.js (the allow-list) and carries a {term} placeholder; own-domain-term pairs each monitored domain with each opted-in term. Keep this file and the allow-list in step.",
+  "_provenance": "Atalaia's curated leak-site term templates. Each pins one host from src/infrastructure/recon/leakSites.js (the allow-list) and carries a {term} placeholder; own-domain-term pairs each monitored domain with each opted-in term. Keep this file and the allow-list in step. Also the defacement-archive domain templates (source 'defacement'): each pins one host from DEFACEMENT_ARCHIVES and fills {domain} with a monitored domain the operator owns.",
   "templates": [
     {
       "source": "leak-sites",
@@ -180,6 +180,51 @@
         "term"
       ],
       "remediation": "Find the page on your own site that shows the term, then remove it or put it behind authentication. If it is a secret, rotate it."
+    },
+    {
+      "source": "defacement",
+      "externalId": "zone-h.org",
+      "target": "domain",
+      "category": "NETWORK_VULN_DATA",
+      "title": "Your domain in the Zone-H defacement archive",
+      "dork": "site:zone-h.org \"{domain}\"",
+      "description": "Your own domain recorded on zone-h.org, an archive of defaced websites. A hit means a page on it was defaced at some point \u2014 check whether it is current and how it happened.",
+      "severityHint": "HIGH",
+      "tags": [
+        "defacement",
+        "domain"
+      ],
+      "remediation": "Find out whether the defacement is current: check the archived page against the live site. If it is, take the page down, restore it from a clean copy, find how the attacker got in (CMS, plugin, credentials) and close that hole before putting it back."
+    },
+    {
+      "source": "defacement",
+      "externalId": "mirror-h.org",
+      "target": "domain",
+      "category": "NETWORK_VULN_DATA",
+      "title": "Your domain in the Mirror-H defacement archive",
+      "dork": "site:mirror-h.org \"{domain}\"",
+      "description": "Your own domain recorded on mirror-h.org, an archive of defaced websites. A hit means a page on it was defaced at some point \u2014 check whether it is current and how it happened.",
+      "severityHint": "HIGH",
+      "tags": [
+        "defacement",
+        "domain"
+      ],
+      "remediation": "Find out whether the defacement is current: check the archived page against the live site. If it is, take the page down, restore it from a clean copy, find how the attacker got in (CMS, plugin, credentials) and close that hole before putting it back."
+    },
+    {
+      "source": "defacement",
+      "externalId": "zone-xsec.com",
+      "target": "domain",
+      "category": "NETWORK_VULN_DATA",
+      "title": "Your domain in the Zone-Xsec defacement archive",
+      "dork": "site:zone-xsec.com \"{domain}\"",
+      "description": "Your own domain recorded on zone-xsec.com, an archive of defaced websites. A hit means a page on it was defaced at some point \u2014 check whether it is current and how it happened.",
+      "severityHint": "HIGH",
+      "tags": [
+        "defacement",
+        "domain"
+      ],
+      "remediation": "Find out whether the defacement is current: check the archived page against the live site. If it is, take the page down, restore it from a clean copy, find how the attacker got in (CMS, plugin, credentials) and close that hole before putting it back."
     }
   ]
 }

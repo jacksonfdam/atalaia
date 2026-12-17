@@ -25,12 +25,22 @@ export const LEAK_SITES = Object.freeze([
 ]);
 
 /**
- * Whether a host is a listed leak site or a subdomain of one.
+ * Archives of defaced websites. Domain templates may pin these, with the
+ * operator's own domain in `{domain}`: a hit is the domain's own defacement
+ * record. Kept apart from LEAK_SITES because no term template searches them.
+ */
+export const DEFACEMENT_ARCHIVES = Object.freeze(['zone-h.org', 'mirror-h.org', 'zone-xsec.com']);
+
+const PINNABLE = Object.freeze([...LEAK_SITES, ...DEFACEMENT_ARCHIVES]);
+
+/**
+ * Whether a host is a listed leak site or defacement archive, or a subdomain
+ * of one — the hosts a template may pin besides the operator's own domain.
  * @param {string} host
  * @returns {boolean}
  */
 export function isLeakSite(host) {
     const h = String(host ?? '').trim().toLowerCase();
     if (!h) return false;
-    return LEAK_SITES.some(site => h === site || h.endsWith(`.${site}`));
+    return PINNABLE.some(site => h === site || h.endsWith(`.${site}`));
 }

@@ -18,7 +18,7 @@ const { importDorkCatalog } = await import('#app/application/importDorkCatalog.j
 const { loadSeed } = await import('#app/infrastructure/recon/dorkCatalog.js');
 const { listTemplates } = await import('#app/infrastructure/recon/dorkTemplateStore.js');
 const { buildQuery } = await import('#app/application/reconQuery.js');
-const { LEAK_SITES } = await import('#app/infrastructure/recon/leakSites.js');
+const { LEAK_SITES, DEFACEMENT_ARCHIVES } = await import('#app/infrastructure/recon/leakSites.js');
 
 beforeAll(async () => {
     if (!hasDatabase) return;
@@ -65,5 +65,12 @@ describe('importDorkCatalog', () => {
             expect(built.skipped).toBe(false);
         }
         expect(terms.some(t => t.dork === 'site:{domain} {term}')).toBe(true);
+    });
+
+    test('imports one defacement domain template per archive, each building a query', async () => {
+        await importDorkCatalog();
+        const archives = (await listTemplates()).filter(t => t.source === 'defacement');
+        expect(archives.map(t => t.externalId ?? t.external_id).sort()).toEqual([...DEFACEMENT_ARCHIVES].sort());
+        for (const t of archives) expect(buildQuery(t, { domain: 'acme.com' }).query).toMatch(/"acme\.com"$/);
     });
 });
