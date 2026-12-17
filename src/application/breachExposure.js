@@ -23,6 +23,10 @@ import { classifyBreachSeverity } from './classifyBreachSeverity.js';
  * @property {string} [ref]         Where it came from (a URL)
  * @property {number} [recordCount] How many records the item represents
  * @property {string} [reason]      Optional source-supplied explanation for the match
+ * @property {string} [signal]      What kind of sighting this is, e.g. 'ransomware_listing'
+ * @property {string} [incidentKey] Folds sightings into one incident across sources;
+ *                                  without it an incident is one per asset per source
+ * @property {string} [incidentTitle] The incident's title, when the source can name it better
  *
  * @typedef {object} ProtoFinding
  * @property {number} assetId
@@ -38,10 +42,13 @@ import { classifyBreachSeverity } from './classifyBreachSeverity.js';
  * @property {string} rawEvidence     The unmasked line, for encrypted storage only
  * @property {'plaintext'|'hash'|null} secret
  * @property {string} severity
+ * @property {string} [signal]
+ * @property {string} [incidentKey]
+ * @property {string} [incidentTitle]
  */
 
 /**
- * @param {Array<{ id:number, kind:string, value:string, pattern?:string }>} assets
+ * @param {Array<{ id:number, kind:string, value:string, pattern?:string, ownership?:string }>} assets
  *        Enabled monitored assets.
  * @param {ContentItem[]} items
  * @param {{ sourceName: string, sourceTier?: 'premium'|'standard' }} context
@@ -60,6 +67,8 @@ export function evaluateExposure(assets, items, { sourceName, sourceTier = 'stan
                 assetKind: asset.kind,
                 sourceTier,
                 recordCount: item.recordCount ?? 1,
+                signal: item.signal ?? null,
+                ownership: asset.ownership ?? 'owned',
             });
 
             findings.push({
@@ -76,6 +85,9 @@ export function evaluateExposure(assets, items, { sourceName, sourceTier = 'stan
                 rawEvidence: result.excerpt,
                 secret: result.secret,
                 severity,
+                ...(item.signal ? { signal: item.signal } : {}),
+                ...(item.incidentKey ? { incidentKey: item.incidentKey } : {}),
+                ...(item.incidentTitle ? { incidentTitle: item.incidentTitle } : {}),
             });
         }
     }

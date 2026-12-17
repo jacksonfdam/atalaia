@@ -80,3 +80,31 @@ describe('recordExposure', () => {
         expect(notifyBreachIncident).toHaveBeenCalledWith(expect.objectContaining({ id: 7 }));
     });
 });
+
+describe('recordExposure incident identity', () => {
+    test('an item without its own key folds by asset and source', async () => {
+        upsertIncident.mockResolvedValue(incidentResult(1, {}));
+        await recordExposure([match()]);
+        expect(upsertIncident.mock.calls[0][0].fingerprint).toBe('1:manual');
+    });
+
+    test('the same listing from two sources shares one incident', async () => {
+        upsertIncident.mockResolvedValue(incidentResult(1, {}));
+        const key = { incidentKey: 'ransomware:akira:acme.com', incidentTitle: 'Ransomware listing of Acme by Akira' };
+        await recordExposure([match({ sourceName: 'ransomwarelive', ...key }), match({ sourceName: 'ransomlook', ...key })]);
+        const [first, second] = upsertIncident.mock.calls.map(c => c[0]);
+        expect(first.fingerprint).toBe('1:ransomware:akira:acme.com');
+        expect(second.fingerprint).toBe(first.fingerprint);
+        expect(first.title).toBe('Ransomware listing of Acme by Akira');
+    });
+
+    test('a listing by another group is a different incident', async () => {
+        upsertIncident.mockResolvedValue(incidentResult(1, {}));
+        await recordExposure([
+            match({ sourceName: 'ransomwarelive', incidentKey: 'ransomware:akira:acme.com' }),
+            match({ sourceName: 'ransomwarelive', incidentKey: 'ransomware:play:acme.com' }),
+        ]);
+        const [a, b] = upsertIncident.mock.calls.map(c => c[0].fingerprint);
+        expect(a).not.toBe(b);
+    });
+});

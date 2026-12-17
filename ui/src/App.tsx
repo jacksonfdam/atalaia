@@ -40,6 +40,8 @@ const BreachIncidentDetail = page<AuthProps>(
 const BreachSources = page<AuthProps>(() => import('./pages/breach/BreachSources'), 'BreachSources');
 const BreachImport = page<AuthProps>(() => import('./pages/breach/BreachImport'), 'BreachImport');
 
+const DarkwebCatalog = page<AuthProps>(() => import('./pages/darkweb/DarkwebCatalog'), 'DarkwebCatalog');
+
 const ReconOverview = page<AuthProps>(() => import('./pages/recon/ReconOverview'), 'ReconOverview');
 const ReconBuilder = page<AuthProps>(() => import('./pages/recon/ReconBuilder'), 'ReconBuilder');
 const ReconCatalog = page<AuthProps>(() => import('./pages/recon/ReconCatalog'), 'ReconCatalog');
@@ -55,6 +57,7 @@ const NAV: NavItem[] = [
   { to: '/feeds', label: 'Sources' },
   { to: '/repositories', label: 'Repositories' },
   { to: '/breach', label: 'Breach Monitor', flag: 'breach' },
+  { to: '/darkweb/catalog', label: 'Dark Web', flag: 'breach' },
   { to: '/recon', label: 'Recon Monitor', flag: 'recon' },
   { to: '/settings', label: 'Settings' },
 ];
@@ -209,6 +212,7 @@ function Shell({ onAuthLost, session }: { onAuthLost: () => void; session: Sessi
                 />
                 <Route path="/breach/sources" element={<BreachSources onAuthLost={onAuthLost} />} />
                 <Route path="/breach/import" element={<BreachImport onAuthLost={onAuthLost} />} />
+                <Route path="/darkweb/catalog" element={<DarkwebCatalog onAuthLost={onAuthLost} />} />
               </>
             ) : null}
             {/* The recon section is feature-flagged like breach: when off, the

@@ -196,7 +196,7 @@ describe('Breach Monitor API', () => {
         expect(res.status).toBe(200);
         const names = res.body.sources.map(s => s.name);
         expect(names.sort()).toEqual(
-            ['manual', 'pwnedpasswords', 'hibp', 'reddit', 'localdataset', 'disclosurefeed', 'spycloud', 'recordedfuture', 'flashpoint', 'intel471', 'darkforums', 'breachforums', 'xss', 'exploit', 'playwright'].sort()
+            ['manual', 'pwnedpasswords', 'hibp', 'reddit', 'localdataset', 'disclosurefeed', 'spycloud', 'recordedfuture', 'flashpoint', 'intel471', 'darkforums', 'breachforums', 'xss', 'exploit', 'playwright', 'ransomwarelive', 'ransomlook'].sort()
         );
     });
 
@@ -231,6 +231,39 @@ describe('Breach Monitor API', () => {
         const second = await request(app).post(`${BASE}/scan`).set(KEY);
         expect(second.status).toBe(409);
     });
+    test('a domain asset can be marked third-party, and ownership round-trips', async () => {
+        const res = await request(app).post(`${BASE}/assets`).set(KEY)
+            .send({ kind: 'DOMAIN', value: 'supplier.com', ownership: 'third_party' });
+        expect(res.status).toBe(201);
+        expect(res.body.ownership).toBe('third_party');
+
+        const patched = await request(app).patch(`${BASE}/assets/${res.body.id}`).set(KEY).send({ ownership: 'owned' });
+        expect(patched.status).toBe(200);
+        expect(patched.body.ownership).toBe('owned');
+    });
+
+    test('ownership defaults to owned and an unknown value is a 400', async () => {
+        const plain = await request(app).post(`${BASE}/assets`).set(KEY).send({ kind: 'DOMAIN', value: 'mine.com' });
+        expect(plain.body.ownership).toBe('owned');
+
+        const bad = await request(app).post(`${BASE}/assets`).set(KEY).send({ kind: 'DOMAIN', value: 'x.com', ownership: 'nope' });
+        expect(bad.status).toBe(400);
+    });
+
+    test('third-party ownership is refused for a kind that is not a domain', async () => {
+        const res = await request(app).post(`${BASE}/assets`).set(KEY)
+            .send({ kind: 'EMAIL', value: 'a@b.com', ownership: 'third_party' });
+        expect(res.status).toBe(400);
+    });
+
+    test('bulk import can mark every domain in the list third-party', async () => {
+        const res = await request(app).post(`${BASE}/assets/bulk`).set(KEY)
+            .send({ text: 'supplier.com\nops@supplier.com', ownership: 'third_party' });
+        expect(res.status).toBe(201);
+        const byKind = Object.fromEntries(res.body.created.map(a => [a.kind, a.ownership]));
+        expect(byKind).toEqual({ DOMAIN: 'third_party', EMAIL: 'owned' });
+    });
+
     test('a term asset can opt in to recon searches', async () => {
         const created = await request(app)
             .post(`${BASE}/assets`)

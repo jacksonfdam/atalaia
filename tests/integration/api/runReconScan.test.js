@@ -76,6 +76,17 @@ describe('runReconScan', () => {
         expect(rows[0].n).toBe(1);
     });
 
+    test('never targets a third-party domain', async () => {
+        await seedAsset();
+        await query(`INSERT INTO monitored_assets (kind, value, ownership) VALUES ('DOMAIN','supplier.com','third_party')`);
+        await seedTemplate('a', 'FILES_PASSWORDS', 'filetype:env');
+
+        await runReconScan();
+
+        const queries = searchMock.mock.calls.map(c => c[0]);
+        expect(queries).toEqual(['site:ex.com filetype:env']);
+    });
+
     test('never queries a template that pins a foreign site:', async () => {
         await seedAsset();
         await seedTemplate('foreign', 'FILES_PASSWORDS', 'site:other.com password');

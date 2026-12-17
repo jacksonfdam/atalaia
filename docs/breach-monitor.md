@@ -14,6 +14,8 @@ The Breach Monitor **does not** log into forums for you, drive a stealth browser
   - **Have I Been Pwned** (`hibp`, off by default) — queries HIBP v3 breached-account and domain-search APIs with an individual API key (`HIBP_API_KEY`); reports breach mentions (`MEDIUM`), never passwords.
   - **Local dataset** (`localdataset`, off by default) — streams breach dump files you already hold lawfully in `BREACH_LOCAL_DATASET_DIR` (walked recursively) line by line, offline, with no network or third party.
   - **Reddit** (`reddit`, off by default, no key) — reads a list of subreddit listings you configure in the console and matches each post against your monitored breach assets. Each entry is a bare subreddit (`netsec`, `r/netsec`), a combined listing, a saved search, or a full RSS URL — add and edit them on the source's card under **Breach → Sources**. Off until at least one subreddit is set. This is the breach-chatter source; the separate Reddit *vulnerability* feed (CVE-only) is unrelated.
+  - **Ransomware.live** (`ransomwarelive`, off by default, no key) — asks ransomware.live's victim search about each monitored domain (yours or a third party's) and each keyword you opted in to recon, and keeps only the listings that name it: a domain by host (the domain or a subdomain, never a look-alike), a keyword by whole word. Nothing is fetched from the leak sites themselves. The free API is rate limited and its terms may restrict commercial use; store a PRO key (`RANSOMWARELIVE_API_KEY`, or the source's key field) to use the PRO API instead. One listing seen on several ransomware sources is **one** incident per monitored asset and group; a listing of the same asset by another group is a new incident and alerts. A ransomware listing is `CRITICAL` for your own domain and `HIGH` for a third party's domain or a keyword.
+  - **RansomLook** (`ransomlook`, off by default, no key) — RansomLook has no victim search, so the source reads its 200 most recent posts once a run and matches them locally: a domain when the post is titled with it, a keyword by whole word. Items link to the group's page on RansomLook, never to the onion site.
   - **Public breach disclosures** (`disclosurefeed`, off by default, no key) — reads Have I Been Pwned's public breach list (`/api/v3/breaches`; the request carries nothing of yours) and keeps disclosures added in the last 90 days, skipping fabricated and spam lists. This is the **vendor-breach watch**: it asks "was a service I depend on breached?". A disclosure raises a finding when it names a monitored `DOMAIN` or `KEYWORD`, or a service in your stack — see [Vendor breaches and the stack](#vendor-breaches-and-the-stack).
 - **Licensed vendor APIs** — SpyCloud, Recorded Future, Flashpoint and Intel 471 run the restricted collection under their own compliance. Atalaia only queries their APIs for your assets.
 - **Forum collectors** (`darkforums`, `xss`, `exploit`, the seized-and-likely-defunct `breachforums`, and a generic `playwright`, all off by default) — an operator-authorized, credentialed Playwright login into a forum **you have your own account on**. The opt-in, automated extension of manual import. See [Forum collector (Playwright)](#forum-collector-playwright).
@@ -38,6 +40,8 @@ curl -X POST -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
 | `HASH` | a password hash to spot in a dump |
 | `TECHNOLOGY` | a vendor or service you depend on (`stripe`), matched by name in public breach disclosures; added by hand or created from your stack |
 | `IP_ADDRESS` | an IPv4 or IPv6 address, matched **exactly** and never as a prefix — `192.168.1.1` does not match `192.168.1.10`, and `::1` does not match `::10` |
+
+A `DOMAIN` asset is your own unless you mark it otherwise. Set `ownership` to `third_party` (or tick **Third party** in the console, or pass `ownership` on a bulk import to mark every domain in the list) for a supplier's or partner's domain. A third-party domain is matched by every breach and dark-web source exactly like your own, but recon never searches it, and a ransomware listing of it is `HIGH` rather than `CRITICAL`. Only domains can be third-party; the API answers `400` for any other kind.
 
 Assets are soft-deleted, like repositories: removing one keeps its row so an import never silently resurrects it, and re-adding the same value revives it rather than colliding. Values are stored lower-cased; matching is case-insensitive.
 
@@ -89,6 +93,14 @@ curl -X POST -H "X-API-Key: $API_KEY" http://localhost:3000/api/v1/breach-monito
 curl       -H "X-API-Key: $API_KEY" http://localhost:3000/api/v1/breach-monitor/scan   # progress
 ```
 
+## Dark-web catalog
+
+The ransomware and dark-web sources read a catalog built from [fastfire/deepdarkCTI](https://github.com/fastfire/deepdarkCTI): Markdown lists of onion search engines, ransomware leak sites and trackers, forums, markets, Telegram channels, defacement archives and a most-exploited CVE list, each marked ONLINE or OFFLINE. Atalaia reads those files from GitHub at runtime (`darkweb.catalog.refresh`, daily at 05:00, `DARKWEB_CATALOG_CRON`) and keeps the rows in Postgres. Nothing from them is copied into Atalaia's repository or images: deepdarkCTI is GPL-3.0 and Atalaia is MIT, so the lists are used, not redistributed.
+
+A refresh never wipes the catalog. An unchanged file keeps its rows, a file that parses to nothing is recorded `EMPTY` and keeps its rows, an unreadable file is recorded `failed`, and a row that disappears upstream is marked removed rather than deleted. New entries are used on the next run with no approval step, so every web address from the catalog passes a network guard before the worker touches it: clearweb addresses must be `https` and resolve only to public addresses (checked again at connect time and on every redirect), and onion addresses are only ever reached through Tor. A refused address keeps the reason on its row.
+
+The console's **Dark Web → Catalog** page lists the rows by category with their status and any refusal, and refreshes on demand. Addresses are shown as text to copy, not as links. The API is `GET /api/v1/darkweb/catalog?category=&status=`, `GET …/catalog/state`, and `POST …/catalog/refresh` (`202`, `409` while one runs; progress on `GET …/catalog/refresh`), all behind the Breach Monitor flag.
+
 ## Forum collector (Playwright)
 
 The forum sources (`darkforums`, `xss`, `exploit`, the seized `breachforums`, and a generic `playwright`) are the opt-in, automated extension of manual import: instead of pasting pages by hand, a worker-side Playwright session logs into a forum **you already have your own account on**, searches your monitored assets, and feeds the result pages into the same matcher. Everything else — matching, incident folding, severity, alerts — is unchanged.
@@ -122,8 +134,8 @@ All under `/api/v1/breach-monitor`, all behind the API key and the feature flag.
 |--------|------|---------|
 | `GET` | `/overview` | dashboard: asset and incident counts, recent incidents, per-source status, scan state |
 | `GET` `POST` | `/assets` | list, add |
-| `PATCH` `DELETE` | `/assets/:id` | edit (including `reconEnabled` for keywords, emails and usernames), soft-delete |
-| `POST` | `/assets/bulk` | add a pasted list (`reconEnabled` opts its keyword, email and username entries in to recon) |
+| `PATCH` `DELETE` | `/assets/:id` | edit (including `reconEnabled` for keywords, emails and usernames, and `ownership` for domains), soft-delete |
+| `POST` | `/assets/bulk` | add a pasted list (`reconEnabled` opts its keyword, email and username entries in to recon; `ownership` marks its domains) |
 | `GET` | `/sources` | every source with its status and key state |
 | `PATCH` | `/sources/:name` | enable / disable |
 | `PUT` | `/sources/:name/config` | store a vendor API key (409 if env-pinned) |

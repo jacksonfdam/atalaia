@@ -1,6 +1,6 @@
 import { query, queryAll, queryOne } from '../db/pool.js';
 import MonitoredAsset from '../../domain/entities/MonitoredAsset.js';
-import { normalizeAssetKind, RECON_TERM_KINDS } from '../../domain/enums/AssetKind.js';
+import { AssetKind, AssetOwnership, isValidOwnership, normalizeAssetKind, RECON_TERM_KINDS } from '../../domain/enums/AssetKind.js';
 
 /**
  * Persistence for the assets the Breach Monitor watches.
@@ -21,10 +21,25 @@ function toEntity(row) {
         label: row.label,
         enabled: row.enabled,
         reconEnabled: row.recon_enabled,
+        ownership: row.ownership,
         createdAt: row.created_at,
         updatedAt: row.updated_at,
         deletedAt: row.deleted_at,
     });
+}
+
+/**
+ * The ownership to store: 'owned' unless the caller asks for 'third_party' on a
+ * DOMAIN. Throws on an unknown value, and on third_party for any other kind —
+ * only a domain can belong to someone else in a way that changes behaviour.
+ */
+function resolveOwnership(kind, ownership) {
+    if (ownership === undefined || ownership === null) return AssetOwnership.OWNED;
+    if (!isValidOwnership(ownership)) throw new Error(`Unknown ownership: ${ownership}`);
+    if (ownership === AssetOwnership.THIRD_PARTY && kind !== AssetKind.DOMAIN) {
+        throw new Error('ownership_not_applicable');
+    }
+    return ownership;
 }
 
 /** Store form of an asset value: trimmed, lower-cased. */
@@ -84,7 +99,7 @@ export async function getAsset(id) {
  * Add an asset, or revive a previously-deleted one with the same (kind, value)
  * rather than colliding with its leftover row.
  *
- * @param {{ kind: string, value: string, pattern?: string, label?: string, reconEnabled?: boolean }} input
+ * @param {{ kind: string, value: string, pattern?: string, label?: string, reconEnabled?: boolean, ownership?: string }} input
  * @returns {Promise<MonitoredAsset>}
  * @throws {Error} on an unknown kind, or when the live asset already exists
  */
@@ -103,6 +118,7 @@ export async function createAsset(input) {
 
     const reconEnabled = input.reconEnabled === true;
     if (reconEnabled && !isReconTermKind(kind)) throw new Error('recon_not_applicable');
+    const ownership = resolveOwnership(kind, input.ownership);
 
     // A prior deleted row with the same key blocks the insert's partial unique
     // index path only if it were live; it is not, but the key may still exist —
@@ -116,19 +132,20 @@ export async function createAsset(input) {
         const row = await queryOne(
             `UPDATE monitored_assets
                 SET pattern = @pattern, label = @label, enabled = true,
-                    recon_enabled = @reconEnabled, deleted_at = NULL, updated_at = now()
+                    recon_enabled = @reconEnabled, ownership = @ownership,
+                    deleted_at = NULL, updated_at = now()
               WHERE id = @id
               RETURNING *`,
-            { id: deleted.id, pattern: input.pattern ?? null, label: input.label ?? null, reconEnabled }
+            { id: deleted.id, pattern: input.pattern ?? null, label: input.label ?? null, reconEnabled, ownership }
         );
         return toEntity(row);
     }
 
     const row = await queryOne(
-        `INSERT INTO monitored_assets (kind, value, pattern, label, recon_enabled)
-         VALUES (@kind, @value, @pattern, @label, @reconEnabled)
+        `INSERT INTO monitored_assets (kind, value, pattern, label, recon_enabled, ownership)
+         VALUES (@kind, @value, @pattern, @label, @reconEnabled, @ownership)
          RETURNING *`,
-        { kind, value, pattern: input.pattern ?? null, label: input.label ?? null, reconEnabled }
+        { kind, value, pattern: input.pattern ?? null, label: input.label ?? null, reconEnabled, ownership }
     );
     return toEntity(row);
 }
@@ -136,7 +153,7 @@ export async function createAsset(input) {
 /**
  * Patch an asset's mutable fields. Only provided keys change.
  * @param {number|string} id
- * @param {{ label?: string, pattern?: string, enabled?: boolean, reconEnabled?: boolean }} patch
+ * @param {{ label?: string, pattern?: string, enabled?: boolean, reconEnabled?: boolean, ownership?: string }} patch
  * @returns {Promise<MonitoredAsset|null>}
  */
 export async function updateAsset(id, patch) {
@@ -153,6 +170,13 @@ export async function updateAsset(id, patch) {
         }
         sets.push('recon_enabled = @reconEnabled');
         params.reconEnabled = patch.reconEnabled === true;
+    }
+
+    if (patch.ownership !== undefined) {
+        const current = await getAsset(id);
+        if (!current) return null;
+        sets.push('ownership = @ownership');
+        params.ownership = resolveOwnership(current.kind, patch.ownership);
     }
 
     if (sets.length === 0) return getAsset(id);

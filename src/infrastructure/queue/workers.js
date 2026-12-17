@@ -20,6 +20,7 @@ import { sweepSessions } from '../auth/sessionStore.js';
 import { collectBreachData } from '../../application/collectBreachData.js';
 import { runReconScan } from '../../application/runReconScan.js';
 import { assessAndNotify } from '../../application/assessAndNotify.js';
+import { refreshDarkwebCatalog } from '../../application/refreshDarkwebCatalog.js';
 
 /**
  * Who does the work.
@@ -278,6 +279,19 @@ export async function registerWorkers() {
                 onProgress: progress => writeProgress(job.id, QUEUES.RECON_SCAN, progress),
             });
             logger.info({ jobId: job.id, ...result }, 'Recon scan finished');
+            return result;
+        })
+    );
+
+    // Re-read deepdarkCTI into the dark-web catalog. Exclusive: one refresh at a time.
+    await boss.work(
+        QUEUES.DARKWEB_CATALOG_REFRESH,
+        { batchSize: 1 },
+        one(async job => {
+            const result = await refreshDarkwebCatalog({
+                onProgress: progress => writeProgress(job.id, QUEUES.DARKWEB_CATALOG_REFRESH, progress),
+            });
+            logger.info({ jobId: job.id, categories: result.categories.length }, 'Dark-web catalog refreshed');
             return result;
         })
     );

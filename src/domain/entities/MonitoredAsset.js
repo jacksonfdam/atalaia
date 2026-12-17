@@ -15,6 +15,7 @@ class MonitoredAsset {
         label = null,
         enabled = true,
         reconEnabled = false,
+        ownership = 'owned',
         createdAt = null,
         updatedAt = null,
         deletedAt = null,
@@ -29,6 +30,8 @@ class MonitoredAsset {
         this.enabled = enabled === true || enabled === 1;
         // Opt-in for term kinds to be searched by the active recon scan.
         this.reconEnabled = reconEnabled === true;
+        // Whose domain this is; only meaningful for DOMAIN assets.
+        this.ownership = ownership === 'third_party' ? 'third_party' : 'owned';
         this.createdAt = createdAt;
         this.updatedAt = updatedAt;
         this.deletedAt = deletedAt;
