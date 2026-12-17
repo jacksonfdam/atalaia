@@ -4,6 +4,13 @@ import { CATALOG_CATEGORIES, CATALOG_SOURCE } from '../../infrastructure/darkweb
 import { listEntries, categoryState } from '../../infrastructure/darkweb/catalogStore.js';
 import { enqueue, queueState } from '../../infrastructure/queue/boss.js';
 import { QUEUES } from '../../infrastructure/queue/jobs.js';
+import * as investigations from '../../infrastructure/darkweb/investigationStore.js';
+import { INVESTIGATION_PRESETS, presetById } from '../../application/investigationPresets.js';
+import { answerInvestigationFollowup } from '../../application/answerInvestigationFollowup.js';
+import { createLLMAdapter } from '../../infrastructure/llm/llmAdapter.js';
+import { resolveLlmConfig } from '../../infrastructure/llm/llmConfig.js';
+import { getSetting } from '../../infrastructure/settings.js';
+import logger from '../../infrastructure/logger.js';
 
 /**
  * Dark-web REST surface.
@@ -13,6 +20,29 @@ import { QUEUES } from '../../infrastructure/queue/jobs.js';
  * with where they came from and under which licence: the lists are read at
  * runtime, never redistributed.
  */
+
+const MAX_QUERY = 500;
+const MAX_INSTRUCTIONS = 2000;
+const MAX_QUESTION = 1000;
+
+/**
+ * Investigations are hidden, not refused, while off: a 404 says nothing about
+ * a feature the operator has not turned on.
+ */
+async function requireInvestigationsEnabled(_req, res, next) {
+    try {
+        if (await getSetting('darkweb.investigationsEnabled')) return next();
+    } catch (err) {
+        logger.warn({ err }, 'Failed to read the investigations flag');
+    }
+    return res.status(404).json({ error: 'Not found' });
+}
+
+/** Who asked, as the other routes record it: the caller's `changedBy`, else 'api'. */
+function actor(req) {
+    const who = req.body?.changedBy;
+    return typeof who === 'string' && who.trim() ? who.trim().slice(0, 200) : 'api';
+}
 
 const SOURCE = { url: CATALOG_SOURCE, license: 'GPL-3.0', note: 'Read at runtime from GitHub; not copied into Atalaia.' };
 const KNOWN = new Set(CATALOG_CATEGORIES.map(c => c.category));
@@ -54,5 +84,60 @@ export function createDarkwebRoutes() {
     });
 
     router.use('/catalog', catalog);
+
+    const inv = express.Router();
+    inv.use(requireInvestigationsEnabled);
+
+    inv.get('/', async (req, res) => {
+        res.json({ investigations: await investigations.list({ limit: req.query.limit }) });
+    });
+
+    inv.post('/', async (req, res) => {
+        const { query, preset = 'threat_intel', customInstructions = null } = req.body ?? {};
+        const text = typeof query === 'string' ? query.trim() : '';
+        if (!text) return res.status(400).json({ error: 'query is required' });
+        if (text.length > MAX_QUERY) return res.status(400).json({ error: `query is longer than ${MAX_QUERY} characters` });
+        if (!presetById(preset)) return res.status(400).json({ error: `Unknown preset: ${preset}`, presets: INVESTIGATION_PRESETS.map(p => p.id) });
+        if (customInstructions !== null && (typeof customInstructions !== 'string' || customInstructions.length > MAX_INSTRUCTIONS)) {
+            return res.status(400).json({ error: `customInstructions must be text of at most ${MAX_INSTRUCTIONS} characters` });
+        }
+
+        const row = await investigations.create({ query: text, preset, customInstructions: customInstructions?.trim() || null, createdBy: actor(req) });
+        const { jobId } = await enqueue(QUEUES.DARKWEB_INVESTIGATE, { id: row.id });
+        res.status(202).json({ id: Number(row.id), jobId, status: row.status });
+    });
+
+    inv.get('/:id', async (req, res) => {
+        const row = await investigations.get(req.params.id);
+        if (!row) return res.status(404).json({ error: 'Investigation not found' });
+        res.json({ investigation: row });
+    });
+
+    inv.delete('/:id', async (req, res) => {
+        if (!(await investigations.softDelete(req.params.id))) return res.status(404).json({ error: 'Investigation not found' });
+        res.status(204).end();
+    });
+
+    inv.post('/:id/followup', async (req, res) => {
+        const row = await investigations.get(req.params.id);
+        if (!row) return res.status(404).json({ error: 'Investigation not found' });
+        if (row.status !== 'ok' || !row.report_md) return res.status(409).json({ error: 'Follow-up questions need a finished report', status: row.status });
+        const question = typeof req.body?.question === 'string' ? req.body.question.trim() : '';
+        if (!question || question.length > MAX_QUESTION) return res.status(400).json({ error: `question is required, at most ${MAX_QUESTION} characters` });
+        const config = await resolveLlmConfig();
+        if (!config.ready) return res.status(409).json({ error: 'No model configured: follow-up questions need one' });
+
+        try {
+            const out = await answerInvestigationFollowup(row, question, { llm: await createLLMAdapter() });
+            res.json({ question: out.question, answer: out.answer, followups: out.investigation.followups });
+        } catch (err) {
+            res.status(502).json({ error: err.message });
+        }
+    });
+
+    router.use('/investigations', inv);
+    router.get('/presets', requireInvestigationsEnabled, (_req, res) => {
+        res.json({ presets: INVESTIGATION_PRESETS.map(({ id, label, description, sections }) => ({ id, label, description, sections })) });
+    });
     return router;
 }

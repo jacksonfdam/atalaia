@@ -67,6 +67,11 @@ curl -X PATCH -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
 | `POST` | `/api/v1/owners/:id/assignments` | Assign an ecosystem / dependency / repository. |
 | `DELETE` | `/api/v1/owners/:id/assignments/:assignmentId` | Remove an assignment. |
 | `GET` `POST` | `/api/v1/scan` | Monitoring cycle status / queue one (`202`, or `409` while one runs). |
+| `GET` | `/api/v1/darkweb/catalog` | The dark-web catalog read from deepdarkCTI: `?category=&status=`. `GET /catalog/state` for each list's last refresh; `GET` `POST` `/catalog/refresh` to follow / queue one. Hidden (`404`) while the Breach Monitor is off. |
+| `GET` `POST` | `/api/v1/darkweb/investigations` | List investigations / start one: `{"query", "preset", "customInstructions"?}` answers `202` with its `id`. `400` on an empty query (or one over 500 characters) or an unknown preset. |
+| `GET` `DELETE` | `/api/v1/darkweb/investigations/:id` | One investigation: status, engines, results, report and pivots / delete it (soft, `204`). |
+| `POST` | `/api/v1/darkweb/investigations/:id/followup` | Ask a question about a finished report: `{"question"}`. Answered from the saved report and result list only; `409` while the report is not ready or no model is configured. |
+| `GET` | `/api/v1/darkweb/presets` | The investigation presets and the report sections each one writes. |
 | `GET` `PUT` | `/api/v1/settings` | Runtime settings. |
 | `GET` `PUT` | `/api/v1/settings/email` | Email provider catalog and delivery configuration. |
 | `GET` `PUT` | `/api/v1/settings/slack` | Slack integration: webhook or bot token, and the destination. |
@@ -86,6 +91,8 @@ curl -X PATCH -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
 | `POST` | `/api/v1/slack/actions` | Slack interactive callbacks (signature-verified). |
 | `POST` | `/api/v1/telegram/webhook` | Telegram button callbacks (secret-token-verified). |
 | `POST` | `/mcp` | Model Context Protocol, for agents. Stateless; `GET`/`DELETE` answer `405`. |
+
+Every `/darkweb/investigations` and `/darkweb/presets` route answers `404` while `DARKWEB_INVESTIGATIONS_ENABLED` is off: the feature is not there rather than refused. See [dark-web.md](dark-web.md).
 
 ## Batch actions
 

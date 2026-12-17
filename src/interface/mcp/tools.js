@@ -21,6 +21,8 @@ import { enqueue, queueState } from '../../infrastructure/queue/boss.js';
 import { QUEUES } from '../../infrastructure/queue/jobs.js';
 import { DorkCategory } from '../../domain/enums/DorkCategory.js';
 import { getSetting } from '../../infrastructure/settings.js';
+import * as investigations from '../../infrastructure/darkweb/investigationStore.js';
+import { INVESTIGATION_PRESETS } from '../../application/investigationPresets.js';
 
 /**
  * Recon tools obey the same feature flag as the REST surface, so a disabled
@@ -30,6 +32,13 @@ import { getSetting } from '../../infrastructure/settings.js';
 async function requireReconEnabled() {
     if (!(await getSetting('reconMonitor.enabled'))) {
         throw new Error('Recon Monitor is disabled');
+    }
+}
+
+/** Investigations obey their own flag on every surface, like recon. */
+async function requireInvestigationsEnabled() {
+    if (!(await getSetting('darkweb.investigationsEnabled'))) {
+        throw new Error('Dark-web investigations are disabled');
     }
 }
 
@@ -514,6 +523,63 @@ export function createTools(cache) {
                 await requireReconEnabled();
                 if (!accepted) return { accepted: false, ...(await queueState(QUEUES.RECON_SCAN)) };
                 return { accepted: true, jobId };
+            },
+        },
+        {
+            name: 'darkweb_investigate',
+            title: 'Start a dark-web investigation',
+            description:
+                'Queue a dark-web investigation: refine the query, search onion engines over Tor, let the ' +
+                'configured model choose and read the relevant pages, and write a grounded report with ' +
+                'pivot queries. Detached — returns an id; read the result with darkweb_investigation_get. ' +
+                'The query and the pages read are sent to the configured model provider.',
+            inputSchema: {
+                query: z.string().min(1).max(500).describe('What to look for, e.g. "acme.com employee credentials"'),
+                preset: z
+                    .enum(INVESTIGATION_PRESETS.map(p => p.id))
+                    .default('threat_intel')
+                    .describe(INVESTIGATION_PRESETS.map(p => `${p.id}: ${p.description}`).join(' ')),
+            },
+            annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+            handler: async ({ query, preset = 'threat_intel' }) => {
+                await requireInvestigationsEnabled();
+                const text = String(query ?? '').trim();
+                if (!text) throw new Error('query is required');
+                const row = await investigations.create({ query: text, preset, createdBy: 'mcp' });
+                await enqueue(QUEUES.DARKWEB_INVESTIGATE, { id: row.id });
+                return { id: Number(row.id), status: row.status };
+            },
+        },
+        {
+            name: 'darkweb_investigation_get',
+            title: 'Read a dark-web investigation',
+            description:
+                'An investigation started with darkweb_investigate: its status (queued, running, ok, ' +
+                'no_results, engines_unreachable, nothing_relevant, nothing_readable, no_model, failed), ' +
+                'the report in Markdown, the result list and pivot queries.',
+            inputSchema: {
+                id: z.number().int().positive().describe('The id darkweb_investigate returned'),
+            },
+            annotations: READ_ONLY,
+            handler: async ({ id }) => {
+                await requireInvestigationsEnabled();
+                const row = await investigations.get(id);
+                if (!row) throw new Error(`Investigation ${id} not found`);
+                return {
+                    id: Number(row.id),
+                    query: row.query,
+                    preset: row.preset,
+                    status: row.status,
+                    refinedQuery: row.refined_query,
+                    error: row.error,
+                    report: row.report_md,
+                    pivots: row.pivots,
+                    results: row.results,
+                    engines: row.engine_stats,
+                    followups: row.followups,
+                    createdAt: row.created_at,
+                    finishedAt: row.finished_at,
+                };
             },
         },
     ];
