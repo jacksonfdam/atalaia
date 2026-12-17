@@ -62,6 +62,13 @@ describe('torHttp', () => {
         expect(loop).toHaveBeenCalledTimes(4);
     });
 
+    test('a non-2xx answer is a failure, not a page to read', async () => {
+        for (const status of [403, 429, 503]) {
+            const transport = jest.fn(async () => ({ ...html('<p>slow down</p>'), status }));
+            await expect(torFetchText(ONION, { transport })).rejects.toThrow(new RegExp(String(status)));
+        }
+    });
+
     test('a non-text response is refused', async () => {
         const transport = jest.fn(async () => ({ status: 200, headers: { 'content-type': 'image/png' }, body: 'PNG' }));
         await expect(torFetchText(ONION, { transport })).rejects.toBeInstanceOf(NotTextError);

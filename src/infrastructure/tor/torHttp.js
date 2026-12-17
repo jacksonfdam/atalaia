@@ -33,6 +33,11 @@ export class NotTextError extends Error {
     constructor(type) { super(`not a text response: ${type || 'no content type'}`); this.name = 'NotTextError'; }
 }
 
+/** A site that answered with an error, a challenge or a rate limit: nothing to read. */
+export class HttpStatusError extends Error {
+    constructor(status) { super(`the site answered ${status}`); this.name = 'HttpStatusError'; this.status = status; }
+}
+
 const MAX_REDIRECTS = 3;
 const CONNECT_TIMEOUT_MS = 30000;
 const CHECK_URL = 'https://check.torproject.org/api/ip';
@@ -98,6 +103,7 @@ async function torGet(url, { maxBytes = 2 * 1024 * 1024, allowClearweb = false, 
             current = next;
             continue;
         }
+        if (res.status < 200 || res.status >= 300) throw new HttpStatusError(res.status);
         const type = res.headers?.['content-type'] ?? '';
         if (!TEXT_TYPES.test(type)) throw new NotTextError(type);
         return { status: res.status, finalUrl: current, contentType: type, body: res.body };
