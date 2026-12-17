@@ -37,17 +37,20 @@ export function BreachAssets({ onAuthLost }: { onAuthLost: () => void }) {
     pattern: string;
     label: string;
     reconEnabled: boolean;
+    thirdParty: boolean;
   }>({
     kind: 'DOMAIN',
     value: '',
     pattern: '',
     label: '',
     reconEnabled: false,
+    thirdParty: false,
   });
   // New keywords are searched in recon by default; emails and usernames name
   // people, so they stay off until the operator chooses.
   const reconDefault = (kind: AssetKind) => kind === 'KEYWORD';
   const [bulkRecon, setBulkRecon] = useState(false);
+  const [bulkThirdParty, setBulkThirdParty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
   const [showBulk, setShowBulk] = useState(false);
@@ -74,8 +77,9 @@ export function BreachAssets({ onAuthLost }: { onAuthLost: () => void }) {
       if (form.pattern.trim()) body.pattern = form.pattern.trim();
       if (form.label.trim()) body.label = form.label.trim();
       if (RECON_TERM_KINDS.includes(form.kind)) body.reconEnabled = form.reconEnabled;
+      if (form.kind === 'DOMAIN' && form.thirdParty) body.ownership = 'third_party';
       const asset = await api.post<MonitoredAsset>('/breach-monitor/assets', body);
-      setForm({ kind: form.kind, value: '', pattern: '', label: '', reconEnabled: form.reconEnabled });
+      setForm({ ...form, value: '', pattern: '', label: '' });
       return `Added ${asset.kind} ${asset.value}`;
     });
   }
@@ -83,6 +87,7 @@ export function BreachAssets({ onAuthLost }: { onAuthLost: () => void }) {
   async function bulkImport() {
     await run(async () => {
       const body: Record<string, unknown> = { text: bulkText, reconEnabled: bulkRecon };
+      if (bulkThirdParty) body.ownership = 'third_party';
       if (bulkKind !== 'AUTO') body.kind = bulkKind;
       const res = await api.post<{
         total: number;
@@ -109,6 +114,14 @@ export function BreachAssets({ onAuthLost }: { onAuthLost: () => void }) {
     await run(async () => {
       await api.patch(`/breach-monitor/assets/${asset.id}`, { reconEnabled: !asset.reconEnabled });
       return `${asset.value} ${asset.reconEnabled ? 'no longer' : 'now'} searched in recon`;
+    });
+  }
+
+  async function toggleOwnership(asset: MonitoredAsset) {
+    const next = asset.ownership === 'third_party' ? 'owned' : 'third_party';
+    await run(async () => {
+      await api.patch(`/breach-monitor/assets/${asset.id}`, { ownership: next });
+      return `${asset.value} is now ${next === 'owned' ? 'your own domain' : 'a third-party domain'}`;
     });
   }
 
@@ -199,6 +212,16 @@ export function BreachAssets({ onAuthLost }: { onAuthLost: () => void }) {
                 Search in recon
               </label>
             ) : null}
+            {form.kind === 'DOMAIN' ? (
+              <label title="A supplier's or partner's domain: watched in breach and dark-web sources, never searched by recon">
+                <input
+                  type="checkbox"
+                  checked={form.thirdParty}
+                  onChange={e => setForm({ ...form, thirdParty: e.target.checked })}
+                />{' '}
+                Third party
+              </label>
+            ) : null}
             <button className="primary" type="submit" disabled={busy}>
               Add asset
             </button>
@@ -245,6 +268,10 @@ export function BreachAssets({ onAuthLost }: { onAuthLost: () => void }) {
                 <input type="checkbox" checked={bulkRecon} onChange={e => setBulkRecon(e.target.checked)} /> Search the
                 keywords, emails and usernames in this list in recon (sent to your search provider)
               </label>
+              <label style={{ display: 'block', marginBottom: '0.4rem' }}>
+                <input type="checkbox" checked={bulkThirdParty} onChange={e => setBulkThirdParty(e.target.checked)} /> The
+                domains in this list belong to a third party (a supplier or partner): never searched by recon
+              </label>
               <div className="row">
                 <button className="primary" type="button" disabled={busy || !bulkText.trim()} onClick={bulkImport}>
                   Import list
@@ -278,13 +305,18 @@ export function BreachAssets({ onAuthLost }: { onAuthLost: () => void }) {
                 <tbody>
                   {list.data.assets.map(asset => (
                     <tr key={asset.id} style={{ opacity: asset.enabled ? 1 : 0.6 }}>
-                      <td className="tight mono">{asset.kind}</td>
+                      <td className="tight mono">
+                        {asset.kind}
+                        {asset.kind === 'DOMAIN' && asset.ownership === 'third_party' ? (
+                          <span className="muted"> · third party</span>
+                        ) : null}
+                      </td>
                       <td className="mono">{asset.value}</td>
                       <td className="tight">{asset.label ?? <span className="muted">—</span>}</td>
                       <td className="tight">{asset.enabled ? 'enabled' : 'disabled'}</td>
                       <td className="tight">
                         {asset.kind === 'DOMAIN' ? (
-                          <span className="muted">always</span>
+                          <span className="muted">{asset.ownership === 'third_party' ? 'never' : 'always'}</span>
                         ) : RECON_TERM_KINDS.includes(asset.kind) ? (
                           <button disabled={busy} onClick={() => toggleRecon(asset)}>
                             {asset.reconEnabled ? 'On' : 'Off'}
@@ -296,6 +328,11 @@ export function BreachAssets({ onAuthLost }: { onAuthLost: () => void }) {
                       <td className="tight">{relativeTime(asset.updatedAt)}</td>
                       <td className="tight">
                         <div className="row" style={{ gap: '0.3rem' }}>
+                          {asset.kind === 'DOMAIN' ? (
+                            <button disabled={busy} onClick={() => toggleOwnership(asset)}>
+                              {asset.ownership === 'third_party' ? 'Mark owned' : 'Mark third party'}
+                            </button>
+                          ) : null}
                           <button disabled={busy} onClick={() => toggle(asset)}>
                             {asset.enabled ? 'Disable' : 'Enable'}
                           </button>

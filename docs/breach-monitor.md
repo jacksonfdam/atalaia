@@ -38,6 +38,8 @@ curl -X POST -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
 | `HASH` | a password hash to spot in a dump |
 | `IP_ADDRESS` | an IPv4 or IPv6 address, matched **exactly** and never as a prefix — `192.168.1.1` does not match `192.168.1.10`, and `::1` does not match `::10` |
 
+A `DOMAIN` asset is your own unless you mark it otherwise. Set `ownership` to `third_party` (or tick **Third party** in the console, or pass `ownership` on a bulk import to mark every domain in the list) for a supplier's or partner's domain. A third-party domain is matched by every breach and dark-web source exactly like your own, but recon never searches it, and a ransomware listing of it is `HIGH` rather than `CRITICAL`. Only domains can be third-party; the API answers `400` for any other kind.
+
 Assets are soft-deleted, like repositories: removing one keeps its row so an import never silently resurrects it, and re-adding the same value revives it rather than colliding. Values are stored lower-cased; matching is case-insensitive.
 
 To add many at once, paste or post a list — one value per line, or comma/semicolon separated, so a flat CSV row works too. Omit `kind` (or pass `AUTO`) to detect `EMAIL_PATTERN`, `EMAIL`, `IP_ADDRESS` or `DOMAIN` from each value's shape; pass a `kind` to force all of them to it (the only way to bulk-add usernames, keywords or hashes, which look like plain words). Blanks and in-batch duplicates are dropped, and values already monitored are skipped. The **Bulk import** control on the assets page does the same; the response reports what was added, skipped and rejected:
@@ -113,8 +115,8 @@ All under `/api/v1/breach-monitor`, all behind the API key and the feature flag.
 |--------|------|---------|
 | `GET` | `/overview` | dashboard: asset and incident counts, recent incidents, per-source status, scan state |
 | `GET` `POST` | `/assets` | list, add |
-| `PATCH` `DELETE` | `/assets/:id` | edit (including `reconEnabled` for keywords, emails and usernames), soft-delete |
-| `POST` | `/assets/bulk` | add a pasted list (`reconEnabled` opts its keyword, email and username entries in to recon) |
+| `PATCH` `DELETE` | `/assets/:id` | edit (including `reconEnabled` for keywords, emails and usernames, and `ownership` for domains), soft-delete |
+| `POST` | `/assets/bulk` | add a pasted list (`reconEnabled` opts its keyword, email and username entries in to recon; `ownership` marks its domains) |
 | `GET` | `/sources` | every source with its status and key state |
 | `PATCH` | `/sources/:name` | enable / disable |
 | `PUT` | `/sources/:name/config` | store a vendor API key (409 if env-pinned) |

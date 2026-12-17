@@ -31,7 +31,7 @@ import { listFindings, findingCountsBySource } from '../../infrastructure/breach
 import { listIncidents, getIncident, incidentCounts } from '../../infrastructure/breach/incidentStore.js';
 import { importBreachContent } from '../../application/importBreachContent.js';
 import { parseAssetList } from '../../application/parseAssetList.js';
-import { normalizeAssetKind } from '../../domain/enums/AssetKind.js';
+import { AssetKind, isValidOwnership, normalizeAssetKind } from '../../domain/enums/AssetKind.js';
 import { acknowledgeIncident } from '../../application/acknowledgeIncident.js';
 import { resolveIncident } from '../../application/resolveIncident.js';
 import { enqueue, queueState } from '../../infrastructure/queue/boss.js';
@@ -69,6 +69,7 @@ function presentAsset(asset) {
         label: asset.label,
         enabled: asset.enabled,
         reconEnabled: asset.reconEnabled,
+        ownership: asset.ownership,
         createdAt: asset.createdAt,
         updatedAt: asset.updatedAt,
     };
@@ -154,12 +155,12 @@ export function createBreachRoutes() {
     });
 
     router.post('/assets', async (req, res) => {
-        const { kind, value, pattern, label, reconEnabled } = req.body ?? {};
+        const { kind, value, pattern, label, reconEnabled, ownership } = req.body ?? {};
         if (!kind || !value) {
             return res.status(400).json({ error: 'kind and value are required' });
         }
         try {
-            const asset = await createAsset({ kind, value, pattern, label, reconEnabled });
+            const asset = await createAsset({ kind, value, pattern, label, reconEnabled, ownership });
             res.status(201).json(presentAsset(asset));
         } catch (error) {
             res.status(400).json({ error: error.message });
@@ -172,12 +173,16 @@ export function createBreachRoutes() {
     // value. Each entry runs through the same create path, so stored duplicates
     // are skipped and soft-deleted assets are revived.
     router.post('/assets/bulk', async (req, res) => {
-        const { text, kind, reconEnabled } = req.body ?? {};
+        const { text, kind, reconEnabled, ownership } = req.body ?? {};
         if (!text || !String(text).trim()) {
             return res.status(400).json({ error: 'text is required' });
         }
         if (kind && kind !== 'AUTO' && !normalizeAssetKind(kind)) {
             return res.status(400).json({ error: `Unknown asset kind: ${kind}` });
+        }
+
+        if (ownership !== undefined && !isValidOwnership(ownership)) {
+            return res.status(400).json({ error: `Unknown ownership: ${ownership}` });
         }
 
         const entries = parseAssetList(text, kind);
@@ -193,7 +198,9 @@ export function createBreachRoutes() {
                 // The opt-in applies to the term kinds in the list; a domain or an
                 // IP in the same paste is still added, just not as a recon term.
                 const optIn = reconEnabled === true && isReconTermKind(normalizeAssetKind(entry.kind));
-                created.push(presentAsset(await createAsset({ ...entry, reconEnabled: optIn })));
+                // Likewise ownership: it marks the domains in the list, nothing else.
+                const owner = normalizeAssetKind(entry.kind) === AssetKind.DOMAIN ? ownership : undefined;
+                created.push(presentAsset(await createAsset({ ...entry, reconEnabled: optIn, ownership: owner })));
             } catch (error) {
                 if (/already monitored/i.test(error.message)) duplicates.push(entry.value);
                 else failed.push({ value: entry.value, error: error.message });
@@ -204,10 +211,10 @@ export function createBreachRoutes() {
     });
 
     router.patch('/assets/:id', async (req, res) => {
-        const { label, pattern, enabled, reconEnabled } = req.body ?? {};
+        const { label, pattern, enabled, reconEnabled, ownership } = req.body ?? {};
         let asset;
         try {
-            asset = await updateAsset(req.params.id, { label, pattern, enabled, reconEnabled });
+            asset = await updateAsset(req.params.id, { label, pattern, enabled, reconEnabled, ownership });
         } catch (error) {
             return res.status(400).json({ error: error.message });
         }
