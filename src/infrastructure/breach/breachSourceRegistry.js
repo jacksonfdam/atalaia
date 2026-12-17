@@ -102,6 +102,15 @@ const REGISTRY = [
         disabledReason: 'Free public API, no key needed. Reads the latest posts and matches them locally.',
     },
     {
+        name: 'ransomwarefeeds',
+        label: 'Ransomware RSS feeds (dark-web catalog)',
+        kind: 'open',
+        tier: 'standard',
+        load: () => import('./sources/ransomwareFeeds.js'),
+        defaultEnabled: false,
+        disabledReason: 'Follows the ransomware RSS feeds listed in the dark-web catalog. Onion feeds need Tor.',
+    },
+    {
         name: 'spycloud',
         label: 'SpyCloud',
         kind: 'vendor',

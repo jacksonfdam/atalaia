@@ -13,6 +13,7 @@ jest.unstable_mockModule('#app/infrastructure/logger.js', () => ({ default: logs
 
 const dbState = { findings: [], incidents: [], seq: 1 };
 jest.unstable_mockModule('#app/infrastructure/db/pool.js', () => ({
+    withTransaction: jest.fn(async fn => fn(null)),
     connectionString: jest.fn(() => 'postgres://test'),
     getPool: jest.fn(),
     closePool: jest.fn(),
