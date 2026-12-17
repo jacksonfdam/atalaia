@@ -127,6 +127,13 @@ describe('investigation result preview', () => {
         expect(torFetchText).toHaveBeenCalledWith(U);
     });
 
+    test('masks credentials in the address the page ended at', async () => {
+        torFetchText.mockResolvedValue({ status: 200, finalUrl: `${U}/login?email=john@acme.com`, title: 'Leak', text: 'a page' });
+        const res = await preview(await seeded(), U);
+        expect(res.status).toBe(200);
+        expect(res.body.finalUrl).toBe(`${U}/login?email=j•••@acme.com`);
+    });
+
     test('withholds a page whose text matches the abuse filter', async () => {
         torFetchText.mockResolvedValue({ status: 200, finalUrl: U, title: 'Archive', text: 'jailbait collection' });
         const res = await preview(await seeded(), U);

@@ -29,6 +29,7 @@ const MAX_INSTRUCTIONS = 2000;
 const MAX_QUESTION = 1000;
 const PREVIEW_MAX = 2000;
 const PREVIEW_TITLE_MAX = 200;
+const PREVIEW_URL_MAX = 500;
 
 /**
  * Investigations are hidden, not refused, while off: a 404 says nothing about
@@ -165,7 +166,8 @@ export function createDarkwebRoutes() {
         res.json({
             title: maskSnippet(page.title, PREVIEW_TITLE_MAX),
             text: maskSnippet(page.text, PREVIEW_MAX),
-            finalUrl: page.finalUrl,
+            // A redirect can carry an email or a token in its query string.
+            finalUrl: maskSnippet(page.finalUrl, PREVIEW_URL_MAX),
         });
     });
 
