@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useState, type ComponentType } 
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { auth, type SessionInfo } from './api/client';
 import { useApi } from './hooks/useApi';
+import { useSettingsChanged } from './hooks/settingsChanged';
 import { useDesktopAlerts } from './hooks/useDesktopAlerts';
 import { Login } from './pages/Login';
 import { Loading } from './components/ui';
@@ -104,6 +105,9 @@ function Shell({ onAuthLost, session }: { onAuthLost: () => void; session: Sessi
   const stats = useApi<Stats>('/stats', onAuthLost);
   const health = useApi<FeedHealthReport>('/feeds/health', onAuthLost);
   const settings = useApi<SettingsPayload>('/settings', onAuthLost);
+  // The flags below decide which routes exist, so a switch saved in Settings
+  // has to reach them now, not on the next page load.
+  useSettingsChanged(settings.reload);
 
   // The Breach Monitor is a feature-flagged section: its nav entry and routes
   // only exist when the flag is on, mirroring the API, which answers 403 when

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api/client';
 import { useApi } from '../hooks/useApi';
+import { announceSettingsChanged } from '../hooks/settingsChanged';
 import { Window, Body, Loading, Notice, formatDate } from '../components/ui';
 import type { CallbackState, SettingsPayload } from '../types';
 
@@ -36,6 +37,7 @@ export function GeneralSettings({ onAuthLost }: { onAuthLost: () => void }) {
       await api.put('/settings', { settings: changes, changedBy: 'console' });
       setMessage({ kind: 'ok', text: `Saved ${dirty.length} setting${dirty.length === 1 ? '' : 's'}` });
       payload.reload();
+      announceSettingsChanged();
     } catch (err) {
       setMessage({ kind: 'error', text: (err as Error).message });
     } finally {
