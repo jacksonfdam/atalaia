@@ -21,6 +21,9 @@ import logger from '../infrastructure/logger.js';
 
 const DEFAULTS = { maxResults: 50, maxScrape: 10, contentChars: 4000 };
 const REPORT_TOKENS = 3000;
+// Ten pages of 4,000 characters is about 10k tokens in; a hosted model writing
+// 3,000 tokens out needs minutes, not the 20 s a short explanation gets.
+const LONG_CALL = { timeoutMs: 180_000, contextTokens: 16_384 };
 const MISSING_SECTION = '- Nothing in the pages read addressed this.';
 
 /**
@@ -164,7 +167,7 @@ export async function runInvestigation(id, options = {}) {
                 customInstructions: row.custom_instructions ?? '',
                 sources: pages.map(p => untrustedBlock(p.url, p.text)).join('\n\n'),
             }),
-            { maxTokens: REPORT_TOKENS }
+            { maxTokens: REPORT_TOKENS, ...LONG_CALL }
         );
         pages.length = 0;
         if (!report) return finish({ status: 'failed', error: 'The model returned no report.' });

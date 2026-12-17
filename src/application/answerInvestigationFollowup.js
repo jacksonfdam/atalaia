@@ -23,7 +23,9 @@ export async function answerInvestigationFollowup(row, question, { llm, store = 
             report: untrustedBlock(`investigation ${row.id} report`, row.report_md ?? ''),
             results: untrustedBlock(`investigation ${row.id} results`, results),
             question,
-        })
+        }),
+        // A report and fifty results in, a few paragraphs out.
+        { maxTokens: 800, timeoutMs: 120_000, contextTokens: 16_384 }
     );
     if (!answer || !String(answer).trim()) throw new Error('The model gave no answer.');
     const investigation = await store.followup(row.id, question, String(answer).trim());

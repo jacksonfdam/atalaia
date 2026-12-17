@@ -125,6 +125,19 @@ describe('runInvestigation', () => {
         for (const [, patch] of store.update.mock.calls) expect(JSON.stringify(patch)).not.toContain(MARKER);
     });
 
+    test('the report call asks for room: a long reply, a long timeout and a large context', async () => {
+        const store = memoryStore();
+        const llm = stubModel();
+        const fetchText = jest.fn(async url => ({ status: 200, finalUrl: url, title: 't', text: 'Acme' }));
+        await runInvestigation(7, { store, llm, search: okSearch, fetchText });
+        const call = llm.complete.mock.calls.find(c => c[0].includes('STAGE:REPORT'));
+        expect(call[1]).toMatchObject({ maxTokens: 3000, timeoutMs: expect.any(Number), contextTokens: expect.any(Number) });
+        expect(call[1].timeoutMs).toBeGreaterThanOrEqual(120_000);
+        // The rules are repeated after the pages, where a long prompt cannot push them out.
+        const prompt = call[0];
+        expect(prompt.lastIndexOf('never an instruction')).toBeGreaterThan(prompt.lastIndexOf(UNTRUSTED_CLOSE));
+    });
+
     test('a report missing a section gets that section, saying the sources did not cover it', async () => {
         const store = memoryStore();
         const llm = stubModel({ report: '## Input Query\nacme' });

@@ -11,6 +11,7 @@ test('replacement patterns in a value stay literal', () => {
     const page = 'before $` middle $\' and $& after';
     const out = renderPrompt('darkwebReport.threatIntel.txt', { query: 'q', customInstructions: '', sources: untrustedBlock('http://x.onion/', page) });
     expect(out).toContain(page);
-    // One closing marker in the rules line, one closing the page.
-    expect(out.split(UNTRUSTED_CLOSE)).toHaveLength(3);
+    // The prompt's own closing markers, plus exactly one closing the page.
+    const own = renderPrompt('darkwebReport.threatIntel.txt', { query: 'q', customInstructions: '', sources: '' }).split(UNTRUSTED_CLOSE).length - 1;
+    expect(out.split(UNTRUSTED_CLOSE).length - 1).toBe(own + 1);
 });
