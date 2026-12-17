@@ -10,6 +10,9 @@ import { answerInvestigationFollowup } from '../../application/answerInvestigati
 import { createLLMAdapter } from '../../infrastructure/llm/llmAdapter.js';
 import { resolveLlmConfig } from '../../infrastructure/llm/llmConfig.js';
 import { getSetting } from '../../infrastructure/settings.js';
+import { torConfigured, torFetchText } from '../../infrastructure/tor/torHttp.js';
+import { isAbuseMaterial } from '../../infrastructure/darkweb/searchOnion.js';
+import { maskSnippet } from '../../infrastructure/darkweb/snippet.js';
 import logger from '../../infrastructure/logger.js';
 
 /**
@@ -24,6 +27,8 @@ import logger from '../../infrastructure/logger.js';
 const MAX_QUERY = 500;
 const MAX_INSTRUCTIONS = 2000;
 const MAX_QUESTION = 1000;
+const PREVIEW_MAX = 2000;
+const PREVIEW_TITLE_MAX = 200;
 
 /**
  * Investigations are hidden, not refused, while off: a 404 says nothing about
@@ -133,6 +138,35 @@ export function createDarkwebRoutes() {
         } catch (err) {
             res.status(502).json({ error: err.message });
         }
+    });
+
+    /**
+     * One result's text, fetched over Tor now, shown once, never stored. Only
+     * an address this investigation already found, matched exactly: anything
+     * else is a 404, so this is never a general way to reach onion pages.
+     */
+    inv.post('/:id/preview', async (req, res) => {
+        if (!(await getSetting('darkweb.previewEnabled'))) return res.status(404).json({ error: 'Not found' });
+        const row = await investigations.get(req.params.id);
+        const url = req.body?.url;
+        if (!row || typeof url !== 'string' || !(row.results ?? []).some(r => r.url === url)) {
+            return res.status(404).json({ error: 'Not one of this investigation\'s results' });
+        }
+        if (!torConfigured()) return res.status(409).json({ error: 'Tor is not configured: previews are read over Tor' });
+
+        let page;
+        try {
+            page = await torFetchText(url);
+        } catch (err) {
+            return res.status(502).json({ error: err.message });
+        }
+        logger.info({ investigation: Number(row.id), host: new URL(url).hostname }, 'Investigation result previewed');
+        if (isAbuseMaterial({ title: page.title, url: page.finalUrl, snippet: page.text })) return res.status(422).json({ withheld: true });
+        res.json({
+            title: maskSnippet(page.title, PREVIEW_TITLE_MAX),
+            text: maskSnippet(page.text, PREVIEW_MAX),
+            finalUrl: page.finalUrl,
+        });
     });
 
     router.use('/investigations', inv);
