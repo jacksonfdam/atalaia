@@ -127,5 +127,7 @@ export function victimToContentItem(v, sourceName) {
         signal: 'ransomware_listing',
         incidentKey: `ransomware:${groupKey(v.group)}`,
         incidentTitle: `Ransomware listing of ${v.victim} by ${v.group}`,
+        // Lets a resolved listing reopen when the group posts the asset again.
+        discoveredAt: v.discoveredAt ?? null,
     };
 }

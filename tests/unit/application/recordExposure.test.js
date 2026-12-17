@@ -59,6 +59,20 @@ describe('recordExposure', () => {
         expect(clearNotified.mock.invocationCallOrder[0]).toBeLessThan(enqueueAssessment.mock.invocationCallOrder[0]);
     });
 
+    test('a ransomware listing is reopenable and carries its date; a reopened incident alerts again', async () => {
+        upsertIncident.mockResolvedValue(incidentResult(9, { reopened: true }));
+        await recordExposure([match({ signal: 'ransomware_listing', incidentKey: 'ransomware:lockbit', discoveredAt: '2026-12-01T00:00:00Z' })]);
+        expect(upsertIncident).toHaveBeenCalledWith(expect.objectContaining({ reopenable: true, discoveredAt: '2026-12-01T00:00:00Z' }));
+        expect(clearNotified).toHaveBeenCalledWith(9);
+        expect(enqueueAssessment).toHaveBeenCalledWith({ kind: 'breach', id: 9, notify: true });
+    });
+
+    test('other findings are not reopenable', async () => {
+        upsertIncident.mockResolvedValue(incidentResult(7, {}));
+        await recordExposure([match()]);
+        expect(upsertIncident).toHaveBeenCalledWith(expect.objectContaining({ reopenable: false }));
+    });
+
     test('the same incident twice in one batch is queued once', async () => {
         upsertIncident
             .mockResolvedValueOnce(incidentResult(7, { created: true }))

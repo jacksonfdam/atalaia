@@ -51,3 +51,11 @@ describe('evaluateExposure with a ransomware listing', () => {
         expect(third.severity).toBe('HIGH');
     });
 });
+
+describe('listing dates', () => {
+    test('a discoveredAt on the item reaches the finding', () => {
+        const asset = { id: 1, kind: 'DOMAIN', value: 'acme.com', enabled: true };
+        const [finding] = evaluateExposure([asset], [{ text: 'acme.com listed by Akira', signal: 'ransomware_listing', incidentKey: 'ransomware:akira', discoveredAt: '2026-12-01' }], { sourceName: 'ransomwarelive' });
+        expect(finding.discoveredAt).toBe('2026-12-01');
+    });
+});
