@@ -84,14 +84,14 @@ async function socksTransport(url, { agent, maxBytes, timeoutMs, headers }) {
     });
 }
 
-async function torGet(url, { maxBytes = 2 * 1024 * 1024, allowClearweb = false, timeoutMs = 70000, transport = socksTransport } = {}) {
+async function torGet(url, { maxBytes = 2 * 1024 * 1024, allowClearweb = false, timeoutMs = 70000, transport = socksTransport, accept = 'text/html,text/plain;q=0.9' } = {}) {
     if (!torConfigured()) throw new TorNotConfiguredError();
     if (!allowClearweb && !isOnion(url)) throw new OnionOnlyError(url);
 
     const agent = torAgent();
     let current = url;
     for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-        const res = await transport(current, { agent, maxBytes, timeoutMs, headers: { 'User-Agent': USER_AGENT, Accept: 'text/html,text/plain;q=0.9' } });
+        const res = await transport(current, { agent, maxBytes, timeoutMs, headers: { 'User-Agent': USER_AGENT, Accept: accept } });
         if (res.status >= 300 && res.status < 400 && res.headers?.location) {
             const next = new URL(res.headers.location, current).toString();
             if (!allowClearweb && !isOnion(next)) throw new RedirectRefusedError(`${current} → ${next} leaves the onion space`);
@@ -100,7 +100,7 @@ async function torGet(url, { maxBytes = 2 * 1024 * 1024, allowClearweb = false, 
         }
         const type = res.headers?.['content-type'] ?? '';
         if (!TEXT_TYPES.test(type)) throw new NotTextError(type);
-        return { status: res.status, finalUrl: current, body: res.body };
+        return { status: res.status, finalUrl: current, contentType: type, body: res.body };
     }
     throw new RedirectRefusedError(`more than ${MAX_REDIRECTS} redirects from ${url}`);
 }
@@ -121,6 +121,19 @@ export async function torFetchText(url, options = {}) {
  */
 export async function torFetchHtml(url, options = {}) {
     return sanitizeHtml((await torGet(url, options)).body);
+}
+
+const FEED_TYPES = /(xml|rss|atom)/i;
+
+/**
+ * An RSS or Atom feed's body, for parsing in memory. XML content types only: an
+ * HTML page where a feed was expected is refused, not parsed as one.
+ * @returns {Promise<string>}
+ */
+export async function torFetchFeed(url, options = {}) {
+    const res = await torGet(url, { ...options, accept: 'application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.9' });
+    if (!FEED_TYPES.test(res.contentType)) throw new NotTextError(res.contentType);
+    return res.body;
 }
 
 /**

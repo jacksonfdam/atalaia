@@ -9,6 +9,7 @@ import {
     torConfigured,
     torFetchText,
     torFetchHtml,
+    torFetchFeed,
     torCheck,
     torHealth,
     TorNotConfiguredError,
@@ -114,6 +115,14 @@ describe('torHttp', () => {
         expect(check).toHaveBeenCalledTimes(2);
         delete process.env.TOR_SOCKS_URL;
         expect(torHealth({ check, now: 0 })).toBe('not_configured');
+    });
+
+    test('torFetchFeed returns the feed body as-is, for XML only', async () => {
+        const xml = '<?xml version="1.0"?><rss><channel></channel></rss>';
+        const ok = jest.fn(async () => ({ status: 200, headers: { 'content-type': 'application/rss+xml' }, body: xml }));
+        expect(await torFetchFeed(ONION, { transport: ok })).toBe(xml);
+        const page = jest.fn(async () => html('<p>not a feed</p>'));
+        await expect(torFetchFeed(ONION, { transport: page })).rejects.toBeInstanceOf(NotTextError);
     });
 });
 

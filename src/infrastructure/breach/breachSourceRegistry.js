@@ -120,6 +120,15 @@ const REGISTRY = [
         disabledReason: 'Searches onion search engines over Tor for your domains and opted-in terms; reads result titles only, never the pages. Without Tor it tries Ahmia\'s clearweb front end.',
     },
     {
+        name: 'ransomwareleaksites',
+        label: 'Ransomware leak sites (over Tor)',
+        kind: 'open',
+        tier: 'standard',
+        load: () => import('./sources/ransomwareLeakSites.js'),
+        defaultEnabled: false,
+        disabledReason: 'Visits ransomware group leak sites over Tor (read-only, text only). Requires TOR_SOCKS_URL.',
+    },
+    {
         name: 'spycloud',
         label: 'SpyCloud',
         kind: 'vendor',

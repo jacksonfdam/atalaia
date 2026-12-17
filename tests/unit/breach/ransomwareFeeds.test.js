@@ -9,6 +9,9 @@ const listEntries = jest.fn();
 const guardedFetch = jest.fn();
 jest.unstable_mockModule('#app/infrastructure/darkweb/catalogStore.js', () => ({ listEntries }));
 jest.unstable_mockModule('#app/infrastructure/darkweb/catalogUrlGuard.js', () => ({ guardedFetch }));
+const torConfigured = jest.fn(() => false);
+const torFetchFeed = jest.fn();
+jest.unstable_mockModule('#app/infrastructure/tor/torHttp.js', () => ({ torConfigured, torFetchFeed }));
 
 const { test, expect, describe, beforeEach } = await import('@jest/globals');
 const source = await import('#app/infrastructure/breach/sources/ransomwareFeeds.js');
@@ -25,7 +28,8 @@ const KEYWORD = { id: 2, kind: 'KEYWORD', value: 'acme', reconEnabled: true };
 beforeEach(() => {
     listEntries.mockReset();
     guardedFetch.mockReset();
-    delete process.env.TOR_SOCKS_URL;
+    torFetchFeed.mockReset();
+    torConfigured.mockReturnValue(false);
 });
 
 describe('ransomwareFeeds', () => {
@@ -66,4 +70,15 @@ describe('ransomwareFeeds', () => {
         expect(await source.fetch([{ id: 1, kind: 'EMAIL', value: 'a@b.com' }])).toEqual([]);
         expect(guardedFetch).not.toHaveBeenCalled();
     });
+
+    test('with Tor, onion feeds are read through it', async () => {
+        torConfigured.mockReturnValue(true);
+        listEntries.mockResolvedValue([ONION]);
+        torFetchFeed.mockResolvedValue(rss(['Acme Holdings']));
+        const items = await source.fetch([KEYWORD]);
+        expect(torFetchFeed).toHaveBeenCalledWith('http://akira.onion/feed');
+        expect(guardedFetch).not.toHaveBeenCalled();
+        expect(items[0].incidentKey).toBe('ransomware:akira');
+    });
 });
+

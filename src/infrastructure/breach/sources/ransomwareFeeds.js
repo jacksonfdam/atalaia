@@ -1,6 +1,7 @@
 import Parser from 'rss-parser';
 import { listEntries } from '../../darkweb/catalogStore.js';
 import { guardedFetch } from '../../darkweb/catalogUrlGuard.js';
+import { torConfigured, torFetchFeed } from '../../tor/torHttp.js';
 import { normalizeVictim, victimMatchesAsset, victimToContentItem } from '../../../application/ransomwareVictim.js';
 import { AssetKind } from '../../../domain/enums/AssetKind.js';
 import logger from '../../logger.js';
@@ -15,8 +16,8 @@ import logger from '../../logger.js';
  *
  * Clearweb feeds go through the network guard (https, public addresses only,
  * re-checked on redirect, body capped); a feed the catalog refresh already
- * refused is skipped. Onion feeds need Tor: until a Tor fetcher is passed in
- * they are skipped, and the source says so.
+ * refused is skipped. Onion feeds are read through Tor when it is configured,
+ * and skipped (logged) when it is not.
  */
 
 const NAME = 'ransomwarefeeds';
@@ -41,9 +42,9 @@ const isOnion = url => {
 
 /**
  * @param {Array<object>} assets
- * @param {{ fetchOnion?: ((url: string) => Promise<{ text?: string, body?: string }>) | null }} [options]
+ * @param {{ fetchOnion?: ((url: string) => Promise<string>) | null }} [options]
  */
-export async function fetch(assets = [], { fetchOnion = null } = {}) {
+export async function fetch(assets = [], { fetchOnion = torConfigured() ? torFetchFeed : null } = {}) {
     const watched = watchedOf(assets);
     if (watched.length === 0) return [];
 
@@ -59,8 +60,7 @@ export async function fetch(assets = [], { fetchOnion = null } = {}) {
                     skippedOnion++;
                     continue;
                 }
-                const res = await fetchOnion(entry.rssUrl);
-                body = res.body ?? res.text;
+                body = await fetchOnion(entry.rssUrl);
             } else {
                 body = (await guardedFetch(entry.rssUrl, { maxBytes: MAX_FEED_BYTES })).body;
             }
