@@ -108,6 +108,7 @@ function exactMatcher(asset) {
             return new RegExp(`(?:^|[^0-9a-f])(${escapeRegExp(value)})(?![0-9a-f])`, 'i');
         case AssetKind.USERNAME:
         case AssetKind.KEYWORD:
+        case AssetKind.TECHNOLOGY:
             // Word-boundary token match.
             return new RegExp(`(?:^|[^a-z0-9_])(${escapeRegExp(value)})(?![a-z0-9_])`, 'i');
         default:
