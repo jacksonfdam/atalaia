@@ -63,12 +63,17 @@ It creates `.env` from `.env.example` if it is missing, generates the secrets th
 | `atalaia` | multi-stage `node:24-alpine`, from `Dockerfile` | `3000` | `GET /health` |
 | `atalaia-worker` | the same image, `node src/interface/worker.js` | none | it exits if it cannot reach Postgres, and is restarted |
 | `atalaia-console` | multi-stage `node:24-alpine`, from `ui/Dockerfile` | `3001` | `GET /healthz` |
+| `atalaia-tor` (opt-in) | `alpine` + `tor`, from `docker/tor/Dockerfile` | none published | the `tor` field of the API's `/health` |
 
 The **worker** is where the work happens: feed cycles, repository scans, dependency freshness and the weekly report all run there, taken off the queue. The API only serves requests and enqueues jobs. That separation is why a scan no longer competes with the console for the same event loop, and why killing the API mid-scan no longer loses it. See [queues.md](queues.md).
 
 The console waits for the API to report healthy and reaches it over the compose network at `http://atalaia:3000` — never `localhost`, which inside a container is the container itself.
 
 Nothing mounts a volume: there is no state on this side any more.
+
+**Tor** is opt-in, for the dark-web sources that read onion addresses. `./scripts/atalaia.sh up --tor` (or `TOR_ENABLED=true` in `.env`) starts `atalaia-tor` and sets `TOR_SOCKS_URL=socks5h://atalaia-tor:9050` for the API and the worker; without it every Tor-based source stays inert. The container is a plain Tor client — no relay, no exit, no hidden service — runs as the `tor` user, receives none of `.env`, and its SOCKS port is reachable only from the container network (never published, and its policy refuses anything outside private address space). With Docker directly it is the `tor` profile: `docker compose --profile tor up -d`, with `TOR_SOCKS_URL` exported yourself. To use a Tor you already run, set `TOR_SOCKS_URL` in `.env` and leave `--tor` off.
+
+`/health` reports `tor` as `ok` (a circuit answered and check.torproject.org confirmed Tor), `checking` (the first check has not answered yet), `unreachable`, or `not_configured`. The check runs in the background at most every five minutes, so polling `/health` never waits on Tor. `./scripts/atalaia.sh doctor` prints the same.
 
 ## With Docker directly
 

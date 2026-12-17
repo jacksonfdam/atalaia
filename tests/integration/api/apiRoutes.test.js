@@ -97,6 +97,12 @@ describe('authentication', () => {
         expect(res.status).toBe(200);
         expect(res.body.status).toBe('ok');
     });
+
+    test('/health says Tor is not configured when TOR_SOCKS_URL is unset', async () => {
+        delete process.env.TOR_SOCKS_URL;
+        const res = await request(app).get('/health');
+        expect(res.body.tor).toBe('not_configured');
+    });
 });
 
 describe('GET /vulnerabilities', () => {

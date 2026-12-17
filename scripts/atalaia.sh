@@ -238,13 +238,20 @@ wait_http() {
 # container CLI has no compose at all, so without a single source both would
 # drift — and the drift would only show up as "it works on Docker".
 #
-#   name | image tag | dockerfile | entry command | port variable | health path
+#   name | image tag | dockerfile | entry command | port variable | health path | profile
+#
+# Profile `core` always starts; `tor` only with --tor or TOR_ENABLED=true. Tor
+# comes first so it is bootstrapping while the others start.
 # ---------------------------------------------------------------------------
 
 SERVICES="\
-atalaia|atalaia-api|Dockerfile|node src/interface/index.js|PORT|/health
-atalaia-worker|atalaia-worker|Dockerfile|node src/interface/worker.js||
-atalaia-console|atalaia-console|ui/Dockerfile|node server/index.js|UI_PORT|/healthz"
+atalaia-tor|atalaia-tor|docker/tor/Dockerfile|tor -f /etc/tor/torrc|||tor
+atalaia|atalaia-api|Dockerfile|node src/interface/index.js|PORT|/health|core
+atalaia-worker|atalaia-worker|Dockerfile|node src/interface/worker.js|||core
+atalaia-console|atalaia-console|ui/Dockerfile|node server/index.js|UI_PORT|/healthz|core"
+
+# Where the API and the worker reach Tor, on the shared container network.
+TOR_SOCKS_IN_NETWORK="socks5h://atalaia-tor:9050"
 
 service_field() {
     printf '%s\n' "$SERVICES" | awk -F'|' -v want="$1" -v field="$2" '$1 == want { print $field }'
@@ -281,13 +288,15 @@ up_docker() {
     # environment of the compose command itself, not only in .env.
     DATABASE_URL="$(container_database_url)" \
     PORT="$(API_PORT)" UI_PORT="$(UI_PORT_)" \
+    TOR_SOCKS_URL="$(tor_socks_url)" \
         compose up -d ${REBUILD:+--build} $(services_to_start)
 }
 
 down_docker() {
     docker_ready || return 0
     log "Stopping Docker services"
-    DATABASE_URL="$(container_database_url)" compose down
+    # --profile tor: a profiled service is otherwise left running by down.
+    DATABASE_URL="$(container_database_url)" compose --profile tor down
 }
 
 # ---------------------------------------------------------------------------
@@ -334,6 +343,11 @@ up_container() {
         container stop "$name" >/dev/null 2>&1 || true
         container rm "$name" >/dev/null 2>&1 || true
 
+        # Every Atalaia service gets the env file. The Tor container gets none
+        # of it: it has no use for secrets, so it is never handed them.
+        local env_args=""
+        [ "$name" = "atalaia-tor" ] || env_args="$(container_env_args)"
+
         local publish=""
         [ -n "$port" ] && publish="--publish ${port}:${port}"
 
@@ -342,10 +356,14 @@ up_container() {
         # container is the container itself.
         local extra=""
         [ "$name" = "atalaia-console" ] && extra="--env ATALAIA_API_URL=http://atalaia:$(API_PORT)"
+        # The API (health) and the worker (sources) reach Tor by container name.
+        case "$name" in
+            atalaia|atalaia-worker) if [ -n "$(tor_socks_url)" ]; then extra="--env TOR_SOCKS_URL=$(tor_socks_url)"; fi ;;
+        esac
 
         # shellcheck disable=SC2086
         container run --detach --name "$name" --network "$NETWORK" \
-            $publish $(container_env_args) $extra "$image" $command >/dev/null
+            $publish $env_args $extra "$image" $command >/dev/null
 
         ok "Started $name"
 
@@ -383,12 +401,24 @@ resolve_runtime() {
     esac
 }
 
+# Tor is opt-in: --tor on the command line, or TOR_ENABLED=true in .env.
+tor_wanted() {
+    [ "$WITH_TOR" = "1" ] || [ "$(env_get TOR_ENABLED)" = "true" ]
+}
+
+# TOR_SOCKS_URL for the containers: the bundled Tor when it is started, else
+# whatever .env says (an operator's own Tor), else nothing.
+tor_socks_url() {
+    if tor_wanted; then printf '%s' "$TOR_SOCKS_IN_NETWORK"; else env_get TOR_SOCKS_URL; fi
+}
+
 services_to_start() {
-    if [ "$WITH_CONSOLE" = "1" ]; then
-        service_names
-    else
-        service_names | grep -v atalaia-console
-    fi
+    local name
+    for name in $(service_names); do
+        [ "$WITH_CONSOLE" = "1" ] || [ "$name" != "atalaia-console" ] || continue
+        [ "$(service_field "$name" 7)" != "tor" ] || tor_wanted || continue
+        printf '%s\n' "$name"
+    done
 }
 
 # ---------------------------------------------------------------------------
@@ -547,6 +577,20 @@ cmd_doctor() {
         fi
     fi
 
+    log "Tor"
+    if have curl && curl -fsS --max-time 5 "http://localhost:$(API_PORT)/health" >/dev/null 2>&1; then
+        local tor; tor="$(curl -fsS --max-time 5 "http://localhost:$(API_PORT)/health" | sed -n 's/.*"tor":"\([^"]*\)".*/\1/p')"
+        case "$tor" in
+            ok)             ok "tor: ok — traffic leaves through Tor" ;;
+            checking)       dim "tor: checking — Tor is still bootstrapping; run doctor again in a minute" ;;
+            unreachable)    warn "tor: unreachable — TOR_SOCKS_URL is set but no Tor circuit answered" ;;
+            not_configured) dim "tor: not configured — onion sources stay inert (start with: $0 up --tor)" ;;
+            *)              dim "tor: the API did not say" ;;
+        esac
+    else
+        dim "tor: API not running — start it to check"
+    fi
+
     log "Configuration"
     if [ -f "$ENV_FILE" ]; then
         dim ".env      present"
@@ -618,7 +662,7 @@ Commands:
   restart            down + up.
   status             Health of each service, plus what is currently running.
   logs [service]     Follow logs. Service names: atalaia, atalaia-worker,
-                     atalaia-console.
+                     atalaia-console, atalaia-tor.
   init               Create .env from .env.example and generate missing secrets.
   install            Install dependencies with pnpm (for developing, not running).
   build              Build the console bundle and the CLI.
@@ -630,6 +674,8 @@ Options:
   --container        Force Apple's container CLI.
   --build            Rebuild images before starting.
   --no-console       Start the API and the worker only.
+  --tor              Also start the Tor proxy for the dark-web sources
+                     (or set TOR_ENABLED=true in .env).
   -h, --help         This.
 
 Examples:
@@ -647,6 +693,7 @@ COMMAND=""
 MODE="auto"
 REBUILD="0"
 WITH_CONSOLE="1"
+WITH_TOR="0"
 ARGS=()
 
 while [ $# -gt 0 ]; do
@@ -655,6 +702,7 @@ while [ $# -gt 0 ]; do
         --container)  MODE="container" ;;
         --build)      REBUILD="1" ;;
         --no-console) WITH_CONSOLE="0" ;;
+        --tor)        WITH_TOR="1" ;;
         -h|--help)    usage; exit 0 ;;
         -*)           die "Unknown option: $1" ;;
         *)            if [ -z "$COMMAND" ]; then COMMAND="$1"; else ARGS+=("$1"); fi ;;

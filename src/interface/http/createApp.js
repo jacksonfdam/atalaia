@@ -4,6 +4,7 @@ import { createApiRoutes } from './apiRoutes.js';
 import { createMcpRoutes } from './mcpRoutes.js';
 import { requireSlackSignature, createSlackActionHandler } from '../slack/slackActions.js';
 import { requireTelegramSecret, createTelegramUpdateHandler } from '../telegram/telegramActions.js';
+import { torHealth } from '../../infrastructure/tor/torHttp.js';
 
 /**
  * Build the HTTP application.
@@ -62,7 +63,7 @@ export function createApp(cache) {
     );
 
     app.get('/health', (_req, res) => {
-        res.json({ status: 'ok', timestamp: new Date().toISOString() });
+        res.json({ status: 'ok', timestamp: new Date().toISOString(), tor: torHealth() });
     });
 
     // Slack interactive actions — mounted before the API routes so it is not

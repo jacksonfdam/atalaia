@@ -105,6 +105,14 @@ Cloudflare's quick tunnel needs no account and no token, and downloads its binar
 | `REGISTRY_CONCURRENCY` | `6` | Registry lookups at once during a freshness check. |
 | `SCAN_CONCURRENCY` | `10` | Repositories scanned at once — by a fleet sweep and by one-off scan jobs alike. Parallelism does not reduce the number of GitHub requests, only the rate, and a token allows 5000 an hour: raise it for a fleet in the tens, lower it if GitHub starts refusing. |
 
+## Dark web and Tor
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `TOR_ENABLED` | `false` | Read by the launcher only: `true` starts the bundled Tor container on every `up`, like `--tor`. |
+| `TOR_SOCKS_URL` | — | Where the API and the worker reach Tor, as `socks5h://host:port` (the `h` makes Tor resolve names). Set by the launcher when it starts Tor; set it yourself to use a Tor you already run. Unset, every Tor-based source stays inert and says so. |
+| `DARKWEB_CATALOG_CRON` | `0 5 * * *` | When the dark-web catalog is re-read from deepdarkCTI. Runs only with the Breach Monitor on. |
+
 ## LLM summaries
 
 Normally configured from the console (**Settings → Model**). These still work and **take precedence** — setting `LLM_PROVIDER` turns the console section read-only.
