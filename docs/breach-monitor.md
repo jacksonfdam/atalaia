@@ -87,6 +87,16 @@ curl -X POST -H "X-API-Key: $API_KEY" http://localhost:3000/api/v1/breach-monito
 curl       -H "X-API-Key: $API_KEY" http://localhost:3000/api/v1/breach-monitor/scan   # progress
 ```
 
+Every source a run reaches records how it ended, and the next run replaces it. The source's card under **Breach Monitor → Sources** and `lastRun` on `GET /sources` show it:
+
+| Outcome | Meaning |
+|---------|---------|
+| `ok` | The source answered with items (the count is shown). Items that match none of your assets still count. |
+| `EMPTY` | The source answered with nothing. That is not the same as healthy: a feed with no new posts and a source reading the wrong place look alike. |
+| `failed` | The source threw, so it never answered. The card shows the reason, for example a Tor source where every read failed. |
+
+A source that has not run yet reads *never run*. So does a source that is disabled or not configured, because those are not collected. A cycle with no enabled assets runs nothing, so the last real outcome stays on the card. Failures still go to the collection job's errors and the log too.
+
 ## Dark-web catalog
 
 The ransomware and dark-web sources read a catalog built from [fastfire/deepdarkCTI](https://github.com/fastfire/deepdarkCTI): Markdown lists of onion search engines, ransomware leak sites and trackers, forums, markets, Telegram channels, defacement archives and a most-exploited CVE list, each marked ONLINE or OFFLINE. Atalaia reads those files from GitHub at runtime (`darkweb.catalog.refresh`, daily at 05:00, `DARKWEB_CATALOG_CRON`) and keeps the rows in Postgres. Nothing from them is copied into Atalaia's repository or images: deepdarkCTI is GPL-3.0 and Atalaia is MIT, so the lists are used, not redistributed.
@@ -132,7 +142,7 @@ All under `/api/v1/breach-monitor`, all behind the API key and the feature flag.
 | `GET` `POST` | `/assets` | list, add |
 | `PATCH` `DELETE` | `/assets/:id` | edit (including `reconEnabled` for keywords, emails and usernames, and `ownership` for domains), soft-delete |
 | `POST` | `/assets/bulk` | add a pasted list (`reconEnabled` opts its keyword, email and username entries in to recon; `ownership` marks its domains) |
-| `GET` | `/sources` | every source with its status and key state |
+| `GET` | `/sources` | every source with its status, key state and last run outcome (`lastRun`: `ok`, `EMPTY` or `failed` with the reason) |
 | `PATCH` | `/sources/:name` | enable / disable |
 | `PUT` | `/sources/:name/config` | store a vendor API key (409 if env-pinned) |
 | `PUT` | `/sources/:name/credentials` | store forum credentials for a browser source (409 if env-pinned) |
@@ -147,7 +157,7 @@ All under `/api/v1/breach-monitor`, all behind the API key and the feature flag.
 
 ## Console
 
-The management console has a **Breach Monitor** section (shown only while the feature flag is on, the same gate the API applies). Its tabs cover the whole surface above: an overview dashboard (asset and incident counts, recent incidents, per-source coverage, collection state with a *Collect now* trigger), monitored-asset CRUD, an incident list and detail with the acknowledge/resolve actions, source enable/disable, vendor-key entry and forum-login credentials (with a recipe editor for the generic Playwright entry), and the manual-import form. Every call goes through the console's BFF so the API key never reaches the browser, and evidence stays masked throughout.
+The management console has a **Breach Monitor** section (shown only while the feature flag is on, the same gate the API applies). Its tabs cover the whole surface above: an overview dashboard (asset and incident counts, recent incidents, per-source coverage, collection state with a *Collect now* trigger), monitored-asset CRUD, an incident list and detail with the acknowledge/resolve actions, source enable/disable with each source's last run outcome, vendor-key entry and forum-login credentials (with a recipe editor for the generic Playwright entry), and the manual-import form. Every call goes through the console's BFF so the API key never reaches the browser, and evidence stays masked throughout.
 
 ## Adding a connector
 
