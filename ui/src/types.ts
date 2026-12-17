@@ -896,6 +896,14 @@ export interface BreachFinding {
   observedAt: string;
 }
 
+/** One collection run of a breach source: answered with items, with nothing, or not at all. */
+export interface BreachSourceRun {
+  state: 'ok' | 'EMPTY' | 'failed';
+  items: number;
+  error: string | null;
+  ranAt: string;
+}
+
 export interface BreachSource {
   name: string;
   label: string;
@@ -908,6 +916,8 @@ export interface BreachSource {
   unconfiguredReason: string | null;
   /** How a configured source is running right now, e.g. a fallback. */
   statusNote?: string | null;
+  /** How the last collection run ended; null until the source has run once. */
+  lastRun?: BreachSourceRun | null;
   requiresKey?: boolean;
   hasKey: boolean;
   keyHint: string | null;
