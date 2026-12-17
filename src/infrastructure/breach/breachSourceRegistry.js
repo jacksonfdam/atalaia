@@ -111,6 +111,15 @@ const REGISTRY = [
         disabledReason: 'Follows the ransomware RSS feeds listed in the dark-web catalog. Onion feeds need Tor.',
     },
     {
+        name: 'darkwebsearch',
+        label: 'Dark-web search (onion engines)',
+        kind: 'open',
+        tier: 'standard',
+        load: () => import('./sources/darkwebSearch.js'),
+        defaultEnabled: false,
+        disabledReason: 'Searches onion search engines over Tor for your domains and opted-in terms; reads result titles only, never the pages. Without Tor it tries Ahmia\'s clearweb front end.',
+    },
+    {
         name: 'spycloud',
         label: 'SpyCloud',
         kind: 'vendor',
@@ -209,6 +218,11 @@ function bind(source) {
             const module = await source.load();
             return module.unconfiguredReason ? module.unconfiguredReason() : null;
         },
+        // Optional: how a configured source is running right now (a fallback, say).
+        statusNote: async () => {
+            const module = await source.load();
+            return module.statusNote ? module.statusNote() : null;
+        },
     };
 }
 
@@ -258,7 +272,7 @@ export async function getSource(name) {
 
 /** Everything the console renders for one source, including its key status. */
 export async function describeSourceStatus(source) {
-    const [reason, config] = await Promise.all([source.unconfiguredReason(), describeSource(source.name)]);
+    const [reason, config, statusNote] = await Promise.all([source.unconfiguredReason(), describeSource(source.name), source.statusNote()]);
     return {
         name: source.name,
         label: source.label,
@@ -269,6 +283,7 @@ export async function describeSourceStatus(source) {
         overridden: source.overridden,
         disabledReason: source.disabledReason ?? null,
         unconfiguredReason: reason,
+        statusNote,
         requiresKey: Boolean(source.requiresKey ?? source.kind === 'vendor'),
         hasKey: config.hasKey,
         keyHint: config.hint,
