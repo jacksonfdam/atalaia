@@ -1,0 +1,178 @@
+import * as investigationStore from '../infrastructure/darkweb/investigationStore.js';
+import { searchOnion, ahmiaClearwebSearch } from '../infrastructure/darkweb/searchOnion.js';
+import { torConfigured, torFetchText } from '../infrastructure/tor/torHttp.js';
+import { createLLMAdapter, renderPrompt } from '../infrastructure/llm/llmAdapter.js';
+import { resolveLlmConfig } from '../infrastructure/llm/llmConfig.js';
+import { presetById, untrustedBlock } from './investigationPresets.js';
+import logger from '../infrastructure/logger.js';
+
+/**
+ * One dark-web investigation, as Robin runs one (apurvsinghgautam/robin, MIT):
+ *
+ *   refine → search → filter → scrape → summarize → pivots
+ *
+ * It stops early with a status that says why — the engines did not answer
+ * (`engines_unreachable`), they answered with nothing (`no_results`), the model
+ * judged nothing relevant (`nothing_relevant`), no chosen page could be read
+ * (`nothing_readable`), or there is no model to read with (`no_model`, after the
+ * result list is saved). Pages are fetched as text over Tor, held in memory for
+ * the summary, and dropped: no column ever holds what was read.
+ */
+
+const DEFAULTS = { maxResults: 50, maxScrape: 10, contentChars: 4000 };
+const REPORT_TOKENS = 3000;
+const MISSING_SECTION = '- Nothing in the pages read addressed this.';
+
+/** The model, or null when none is configured. */
+async function defaultModel() {
+    const config = await resolveLlmConfig();
+    if (!config.ready) return { llm: null, model: null };
+    return { llm: await createLLMAdapter(), model: `${config.provider}/${config.model}` };
+}
+
+const oneLine = text => String(text ?? '').replace(/\s+/g, ' ').trim();
+
+/** The refined query, or the original when the model gives nothing usable. */
+function refinedFrom(reply, original) {
+    const line = oneLine(String(reply ?? '').split(/\r?\n/).find(l => l.trim()) ?? '').replace(/^["'`]+|["'`]+$/g, '');
+    if (!line || line.split(' ').length > 8 || /\b(AND|OR|NOT)\b/.test(line)) return original;
+    return line;
+}
+
+/** Result numbers the model chose, 1-based, in range, unique, at most `limit`. */
+function chosenIndices(reply, count, limit) {
+    const picked = [];
+    for (const match of String(reply ?? '').matchAll(/\d+/g)) {
+        const n = Number(match[0]);
+        if (n >= 1 && n <= count && !picked.includes(n)) picked.push(n);
+        if (picked.length >= limit) break;
+    }
+    return picked;
+}
+
+/** Every preset section present, in the preset's words; a missing one says the pages did not cover it. */
+function withAllSections(report, sections) {
+    let out = String(report ?? '').trim();
+    for (const section of sections) {
+        const heading = new RegExp(`^##\\s+${section.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*$`, 'mi');
+        if (!heading.test(out)) out += `\n\n## ${section}\n${MISSING_SECTION}`;
+    }
+    return out.trim();
+}
+
+function pivotsFrom(reply) {
+    const text = String(reply ?? '');
+    let list = [];
+    try {
+        const json = text.slice(text.indexOf('['), text.lastIndexOf(']') + 1);
+        list = JSON.parse(json);
+    } catch {
+        list = text.split(/\r?\n/).map(l => l.replace(/^[-*\d.)\s]+/, ''));
+    }
+    return [...new Set((Array.isArray(list) ? list : []).map(oneLine).filter(q => q && q.split(' ').length <= 8))].slice(0, 5);
+}
+
+/**
+ * @param {number|string} id
+ * @param {{ llm?: object|null, search?: Function, fetchText?: Function, store?: object, onProgress?: Function,
+ *           maxResults?: number, maxScrape?: number, contentChars?: number }} [options]
+ *   `llm: null` means no model; leaving it out resolves the configured one.
+ * @returns {Promise<object>} The stored investigation row
+ */
+export async function runInvestigation(id, options = {}) {
+    const store = options.store ?? investigationStore;
+    const { maxResults, maxScrape, contentChars } = { ...DEFAULTS, ...options };
+    const progress = async stage => { if (options.onProgress) await options.onProgress({ stage }); };
+
+    const row = await store.get(id);
+    if (!row) throw new Error(`Investigation ${id} not found`);
+    const preset = presetById(row.preset) ?? presetById('threat_intel');
+
+    let llm;
+    let model;
+    if ('llm' in options) {
+        llm = options.llm;
+        model = llm ? 'injected' : null;
+    } else {
+        ({ llm, model } = await defaultModel());
+    }
+    const search = options.search ?? (torConfigured() ? searchOnion : ahmiaClearwebSearch);
+    const fetchText = options.fetchText ?? torFetchText;
+
+    const finish = patch => store.update(id, { ...patch, finished_at: new Date() });
+    await store.update(id, { status: 'running', started_at: new Date(), model, error: null });
+
+    try {
+        // Refine.
+        await progress('refine');
+        let refined = row.query;
+        if (llm) refined = refinedFrom(await llm.complete(renderPrompt('darkwebRefine.txt', { query: row.query })), row.query);
+        await store.update(id, { refined_query: refined });
+
+        // Search.
+        await progress('search');
+        const { results: found, engines } = await search(refined, { maxPerEngine: maxResults });
+        const results = found.slice(0, maxResults);
+        await store.update(id, { engine_stats: engines, results });
+
+        const answered = engines.filter(e => e.status !== 'failed').length;
+        if (answered === 0 && engines.some(e => e.status === 'failed')) return finish({ status: 'engines_unreachable' });
+        if (results.length === 0) return finish({ status: 'no_results' });
+        if (!llm) return finish({ status: 'no_model' });
+
+        // Filter.
+        await progress('filter');
+        const listing = results.map((r, i) => untrustedBlock(r.url, `${i + 1}. ${r.title}`)).join('\n');
+        const chosen = chosenIndices(
+            await llm.complete(renderPrompt('darkwebFilter.txt', { query: row.query, limit: maxScrape, results: listing })),
+            results.length,
+            maxScrape
+        ).map(n => results[n - 1]);
+        if (chosen.length === 0) return finish({ status: 'nothing_relevant' });
+        await store.update(id, { selected: chosen.map(({ url, title }) => ({ url, title })) });
+
+        // Scrape — held in memory only.
+        await progress('scrape');
+        const pages = [];
+        for (const result of chosen) {
+            try {
+                const page = await fetchText(result.url);
+                const text = String(page.text ?? '').slice(0, contentChars);
+                if (text.trim()) pages.push({ url: result.url, text });
+            } catch (err) {
+                logger.info({ investigation: id, err: err.message }, 'Investigation page could not be read');
+            }
+        }
+        if (pages.length === 0) return finish({ status: 'nothing_readable' });
+
+        // Summarize.
+        await progress('summarize');
+        const reply = await llm.complete(
+            renderPrompt(preset.prompt, {
+                query: row.query,
+                customInstructions: row.custom_instructions ?? '',
+                sources: pages.map(p => untrustedBlock(p.url, p.text)).join('\n\n'),
+            }),
+            { maxTokens: REPORT_TOKENS }
+        );
+        pages.length = 0;
+        if (!reply) return finish({ status: 'failed', error: 'The model returned no report.' });
+        const report = withAllSections(reply, preset.sections);
+
+        // Pivots — a convenience; a failure here does not fail the report.
+        await progress('pivots');
+        let pivots = [];
+        try {
+            pivots = pivotsFrom(await llm.complete(renderPrompt('darkwebPivots.txt', { query: row.query, report })));
+        } catch (err) {
+            logger.info({ investigation: id, err: err.message }, 'Pivot suggestions failed');
+        }
+
+        return finish({ status: 'ok', report_md: report, pivots });
+    } catch (err) {
+        logger.warn({ investigation: id, err: err.message }, 'Investigation failed');
+        return finish({ status: 'failed', error: err.message });
+    }
+}
+
+export default runInvestigation;

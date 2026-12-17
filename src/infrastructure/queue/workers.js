@@ -21,6 +21,7 @@ import { collectBreachData } from '../../application/collectBreachData.js';
 import { runReconScan } from '../../application/runReconScan.js';
 import { assessAndNotify } from '../../application/assessAndNotify.js';
 import { refreshDarkwebCatalog } from '../../application/refreshDarkwebCatalog.js';
+import { runInvestigation } from '../../application/runInvestigation.js';
 
 /**
  * Who does the work.
@@ -293,6 +294,19 @@ export async function registerWorkers() {
             });
             logger.info({ jobId: job.id, categories: result.categories.length }, 'Dark-web catalog refreshed');
             return result;
+        })
+    );
+
+    // One dark-web investigation. Singleton: they queue rather than overlap.
+    await boss.work(
+        QUEUES.DARKWEB_INVESTIGATE,
+        { batchSize: 1 },
+        one(async job => {
+            const row = await runInvestigation(job.data.id, {
+                onProgress: progress => writeProgress(job.id, QUEUES.DARKWEB_INVESTIGATE, progress),
+            });
+            logger.info({ jobId: job.id, investigation: job.data.id, status: row?.status }, 'Dark-web investigation finished');
+            return { id: job.data.id, status: row?.status };
         })
     );
 

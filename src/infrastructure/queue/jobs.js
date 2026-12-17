@@ -40,6 +40,8 @@ export const QUEUES = {
     INTEL_ASSESS_AND_NOTIFY: 'intel.assessAndNotify',
     /** Re-read the deepdarkCTI category files into the dark-web catalog. */
     DARKWEB_CATALOG_REFRESH: 'darkweb.catalog.refresh',
+    /** Run one dark-web investigation: search, read, report. */
+    DARKWEB_INVESTIGATE: 'darkweb.investigate',
 };
 
 /**
@@ -165,6 +167,15 @@ export const QUEUE_DEFINITIONS = [
         retryDelay: 600,
         expireInSeconds: 600,
         why: 'One refresh at a time: two would read the same twenty files and race to replace the same rows. Retried once, late, because the usual failure is GitHub being briefly unreachable.',
+    },
+    {
+        name: QUEUES.DARKWEB_INVESTIGATE,
+        policy: 'singleton',
+        retryLimit: 0,
+        retryDelay: 0,
+        // Sixteen engines over Tor, up to ten pages, and three model calls.
+        expireInSeconds: 1800,
+        why: 'Singleton: one investigation at a time, so Tor circuits and the model are not shared between runs; the rest wait in the queue rather than being refused. Never retried: a rerun would search and spend the model again for a result the operator can simply start anew.',
     },
 ];
 
