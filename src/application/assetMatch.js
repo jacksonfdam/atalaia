@@ -87,8 +87,9 @@ function exactMatcher(asset) {
     switch (asset.kind) {
         case AssetKind.DOMAIN:
             // The domain or any subdomain of it, not a token that merely ends
-            // with it (so acme.com does not match notacme.com).
-            return new RegExp(`(?:^|[^a-z0-9.-])((?:[a-z0-9-]+\\.)*${escapeRegExp(value)})(?![a-z0-9-])`, 'i');
+            // with it (so acme.com does not match notacme.com), nor one that
+            // carries on past it (acme.com.au is someone else's domain).
+            return new RegExp(`(?:^|[^a-z0-9.-])((?:[a-z0-9-]+\\.)*${escapeRegExp(value)})(?!\\.?[a-z0-9-])`, 'i');
         case AssetKind.EMAIL:
             return new RegExp(`(?:^|[^a-z0-9._%+-])(${escapeRegExp(value)})(?![a-z0-9._%+-])`, 'i');
         case AssetKind.EMAIL_PATTERN: {
