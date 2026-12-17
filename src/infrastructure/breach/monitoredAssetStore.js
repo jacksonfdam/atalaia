@@ -203,3 +203,18 @@ export async function deleteAsset(id) {
     );
     return rowCount > 0;
 }
+
+/**
+ * The row for (kind, value) whether live or soft-deleted, or null. Lets an
+ * automatic creator tell "never seen" from "the operator removed it", so a
+ * removed asset is never quietly brought back.
+ * @param {string} kind @param {string} value
+ * @returns {Promise<MonitoredAsset|null>}
+ */
+export async function findAssetAnyState(kind, value) {
+    const row = await queryOne(
+        'SELECT * FROM monitored_assets WHERE kind = @kind AND value = @value ORDER BY deleted_at NULLS FIRST LIMIT 1',
+        { kind, value: normalizeValue(value) }
+    );
+    return toEntity(row);
+}

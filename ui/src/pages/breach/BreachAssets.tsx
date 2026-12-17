@@ -22,6 +22,7 @@ const KINDS: { value: AssetKind; label: string; hint: string }[] = [
   { value: 'USERNAME', label: 'Username', hint: 'a handle used on forums / services' },
   { value: 'KEYWORD', label: 'Keyword', hint: 'a project name or internal codename' },
   { value: 'HASH', label: 'Hash', hint: 'a password hash to spot in a dump' },
+  { value: 'TECHNOLOGY', label: 'Technology', hint: 'a vendor or service you depend on, e.g. stripe — matched in public breach disclosures' },
 ];
 
 /**
