@@ -92,7 +92,16 @@ export function buildDigestMessage(report, options = {}) {
         if (moreBehind > 0) lines.push(`<i>…and ${moreBehind} more repositories</i>`);
     }
 
-    if (report.totalCount === 0 && report.openTotal === 0 && dependencies.count === 0) {
+    const darkweb = report.darkweb;
+    if (darkweb) {
+        lines.push('', `🕸 <b>Dark web:</b> ${escapeHtml(darkweb.summary)}`);
+        for (const item of [...darkweb.listings.items, ...darkweb.mentions.items].slice(0, REPOSITORIES_LISTED)) {
+            lines.push(`  • ${escapeHtml(item.title)}`);
+        }
+    }
+
+    const darkwebNews = Boolean(darkweb && (darkweb.listings.count || darkweb.mentions.count));
+    if (report.totalCount === 0 && report.openTotal === 0 && dependencies.count === 0 && !darkwebNews) {
         return null;
     }
 

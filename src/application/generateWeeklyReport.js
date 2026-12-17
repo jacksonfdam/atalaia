@@ -218,6 +218,58 @@ function groupDependenciesBehind(rows) {
     };
 }
 
+/** How many dark-web rows a section lists; the count is always the whole. */
+const DARKWEB_LIMIT = 10;
+
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/**
+ * The dark-web section: ransomware leak-site listings and dark-web mentions
+ * that first appeared in the window, and the investigations run in it.
+ *
+ * Breach incidents carry their kind in the fingerprint (`<asset>:ransomware:…`,
+ * `<asset>:darkweb:…`), the same key that folds repeat sightings together.
+ * Present and saying so when the week was quiet; null only when the caller
+ * gave no dark-web data at all.
+ */
+function darkwebSection(darkweb, since) {
+    if (!darkweb) return null;
+    const inWindow = value => {
+        const at = value ? new Date(value) : null;
+        return !at || Number.isNaN(at.getTime()) || at >= since;
+    };
+    const kindOf = fingerprint => String(fingerprint ?? '').split(':')[1];
+    const recent = (darkweb.incidents ?? []).filter(i => inWindow(i.firstSeenAt ?? i.first_seen_at));
+    const section = rows => ({
+        count: rows.length,
+        items: rows.slice(0, DARKWEB_LIMIT).map(i => ({
+            id: i.id,
+            title: i.title,
+            severity: i.severity,
+            status: i.status,
+            source: i.sourceName ?? i.source_name ?? null,
+            firstSeenAt: i.firstSeenAt ?? i.first_seen_at ?? null,
+        })),
+    });
+    const listings = section(recent.filter(i => kindOf(i.fingerprint) === 'ransomware'));
+    const mentions = section(recent.filter(i => kindOf(i.fingerprint) === 'darkweb'));
+    const ran = (darkweb.investigations ?? []).filter(i => inWindow(i.created_at ?? i.createdAt));
+    const investigations = {
+        count: ran.length,
+        items: ran.slice(0, DARKWEB_LIMIT).map(i => ({ id: i.id, query: i.query, status: i.status })),
+    };
+
+    const quiet = listings.count === 0 && mentions.count === 0 && investigations.count === 0;
+    const summary = quiet
+        ? 'No dark-web activity'
+        : [
+              plural(listings.count, 'ransomware leak-site listing'),
+              plural(mentions.count, 'dark-web mention'),
+              plural(investigations.count, 'investigation'),
+          ].join(', ');
+    return { quiet, summary, listings, mentions, investigations };
+}
+
 /**
  * @param {Array} vulnerabilities Everything stored
  * @param {object} [options]
@@ -227,6 +279,8 @@ function groupDependenciesBehind(rows) {
  *   per-owner digest. Omit for the whole fleet.
  * @param {number} [options.windowDays]
  * @param {Date|string} [options.now]
+ * @param {{ incidents?: Array, investigations?: Array }} [options.darkweb] Breach
+ *   incidents and dark-web investigations; omit for no dark-web section.
  * @returns {object|null} The report, or null when there is nothing to say
  */
 export function generateWeeklyReport(vulnerabilities, options = {}) {
@@ -303,6 +357,8 @@ export function generateWeeklyReport(vulnerabilities, options = {}) {
           };
 
     const dependencies = groupDependenciesBehind(dependencyRows);
+    const darkweb = scope ? null : darkwebSection(options.darkweb, since);
+    const darkwebNews = Boolean(darkweb && (darkweb.listings.count || darkweb.mentions.count));
 
     // Nothing detected, nothing open and nothing behind: there is no report to
     // send. A scoped digest for a quiet repository lands here, which is the
@@ -310,7 +366,7 @@ export function generateWeeklyReport(vulnerabilities, options = {}) {
     if (scope) {
         const nothingForThem = reachesCode.size === 0 && dependencies.count === 0;
         if (nothingForThem) return null;
-    } else if (fresh.length === 0 && open.length === 0 && dependencies.count === 0) {
+    } else if (fresh.length === 0 && open.length === 0 && dependencies.count === 0 && !darkwebNews) {
         return null;
     }
 
@@ -332,6 +388,7 @@ export function generateWeeklyReport(vulnerabilities, options = {}) {
         infrastructure: { ...otherSections.infrastructure, openCount: openInfrastructure },
         other: otherSections.other,
         dependencies,
+        darkweb,
 
         // The running backlog, for context in the header.
         openTotal: open.length,
@@ -339,4 +396,4 @@ export function generateWeeklyReport(vulnerabilities, options = {}) {
     };
 }
 
-export { SEVERITY_ORDER, SECTION_LIMIT };
+export { SEVERITY_ORDER, SECTION_LIMIT, DEFAULT_WINDOW_DAYS };

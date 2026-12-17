@@ -1,6 +1,31 @@
-import { generateWeeklyReport } from './generateWeeklyReport.js';
+import { generateWeeklyReport, DEFAULT_WINDOW_DAYS } from './generateWeeklyReport.js';
 import { dependenciesWithLatest } from '../infrastructure/cache/repositoryStore.js';
 import { repositoryLinks } from './exposure.js';
+import { listIncidents } from '../infrastructure/breach/incidentStore.js';
+import { list as listInvestigations } from '../infrastructure/darkweb/investigationStore.js';
+import { getSetting } from '../infrastructure/settings.js';
+
+// Enough for any real week; the section's counts say how many were read.
+const DARKWEB_ROWS = 1000;
+
+/**
+ * Dark-web rows for the digest, or null when neither the Breach Monitor nor
+ * investigations are on: a feature that is off gets no section, not "quiet".
+ */
+async function darkwebRows({ windowDays = DEFAULT_WINDOW_DAYS, now } = {}) {
+    const [breachOn, investigationsOn] = await Promise.all([
+        getSetting('breachMonitor.enabled'),
+        getSetting('darkweb.investigationsEnabled'),
+    ]);
+    if (!breachOn && !investigationsOn) return null;
+
+    const since = new Date((now ? new Date(now) : new Date()).getTime() - windowDays * 86_400_000);
+    const [incidents, investigations] = await Promise.all([
+        breachOn ? listIncidents({ firstSeenSince: since, limit: DARKWEB_ROWS }) : [],
+        investigationsOn ? listInvestigations({ limit: 200 }) : [],
+    ]);
+    return { incidents, investigations };
+}
 
 /**
  * The digest, assembled.
@@ -15,13 +40,14 @@ import { repositoryLinks } from './exposure.js';
  * @returns {Promise<object|null>}
  */
 export async function buildReport(cache, options = {}) {
-    const [vulnerabilities, links, dependencies] = await Promise.all([
+    const [vulnerabilities, links, dependencies, darkweb] = await Promise.all([
         cache.getAll(),
         repositoryLinks(),
         dependenciesWithLatest(),
+        options.repositoryIds ? null : darkwebRows(options),
     ]);
 
-    return generateWeeklyReport(vulnerabilities, { ...options, links, dependencies });
+    return generateWeeklyReport(vulnerabilities, { ...options, links, dependencies, darkweb });
 }
 
 export default buildReport;
