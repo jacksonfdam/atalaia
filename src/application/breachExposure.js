@@ -48,7 +48,7 @@ import { classifyBreachSeverity } from './classifyBreachSeverity.js';
  */
 
 /**
- * @param {Array<{ id:number, kind:string, value:string, pattern?:string }>} assets
+ * @param {Array<{ id:number, kind:string, value:string, pattern?:string, ownership?:string }>} assets
  *        Enabled monitored assets.
  * @param {ContentItem[]} items
  * @param {{ sourceName: string, sourceTier?: 'premium'|'standard' }} context
@@ -67,6 +67,8 @@ export function evaluateExposure(assets, items, { sourceName, sourceTier = 'stan
                 assetKind: asset.kind,
                 sourceTier,
                 recordCount: item.recordCount ?? 1,
+                signal: item.signal ?? null,
+                ownership: asset.ownership ?? 'owned',
             });
 
             findings.push({

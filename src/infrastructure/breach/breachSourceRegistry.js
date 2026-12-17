@@ -93,6 +93,15 @@ const REGISTRY = [
         disabledReason: 'Free public API, no key needed; its terms may restrict commercial use — add a PRO key for that.',
     },
     {
+        name: 'ransomlook',
+        label: 'RansomLook (victim listings)',
+        kind: 'open',
+        tier: 'standard',
+        load: () => import('./sources/ransomLook.js'),
+        defaultEnabled: false,
+        disabledReason: 'Free public API, no key needed. Reads the latest posts and matches them locally.',
+    },
+    {
         name: 'spycloud',
         label: 'SpyCloud',
         kind: 'vendor',
