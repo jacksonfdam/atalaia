@@ -801,7 +801,7 @@ export interface DependencyReport {
 
 // --- Breach Monitor --------------------------------------------------------
 
-export type AssetKind = 'DOMAIN' | 'EMAIL' | 'EMAIL_PATTERN' | 'IP_ADDRESS' | 'USERNAME' | 'KEYWORD' | 'HASH';
+export type AssetKind = 'DOMAIN' | 'EMAIL' | 'EMAIL_PATTERN' | 'IP_ADDRESS' | 'USERNAME' | 'KEYWORD' | 'HASH' | 'TECHNOLOGY';
 
 /** Kinds the active recon scan can search as a quoted term, once opted in. */
 export const RECON_TERM_KINDS: AssetKind[] = ['KEYWORD', 'EMAIL', 'USERNAME'];

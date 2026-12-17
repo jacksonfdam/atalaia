@@ -8,7 +8,7 @@ import { Severity } from '../domain/enums/Severity.js';
  *   - a plaintext credential  → CRITICAL (immediately usable)
  *   - a hashed credential      → HIGH     (crackable, not instant)
  *   - an email/domain/username mention, no secret → MEDIUM
- *   - a keyword-only mention   → LOW
+ *   - a keyword-only mention, or a breach at a vendor you use → LOW
  *
  * Then two nudges, applied only upward: a premium/vendor source or a large
  * record count raises a mention a step, because breadth and provenance both
@@ -30,7 +30,8 @@ export function classifyBreachSeverity({ secret = null, assetKind = null, source
     if (secret === 'hash') return Severity.HIGH;
 
     // No secret: a mention. Keywords are the weakest signal.
-    let base = assetKind === 'KEYWORD' ? Severity.LOW : Severity.MEDIUM;
+    // A vendor breach is not a leak of your own data, so a technology reads like a keyword.
+    let base = assetKind === 'KEYWORD' || assetKind === 'TECHNOLOGY' ? Severity.LOW : Severity.MEDIUM;
 
     const bumped = sourceTier === 'premium' || Number(recordCount) >= BULK_THRESHOLD;
     if (bumped) {
