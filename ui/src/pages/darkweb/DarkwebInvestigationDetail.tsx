@@ -23,11 +23,18 @@ export function DarkwebInvestigationDetail({ onAuthLost }: { onAuthLost: () => v
 
   usePoll(Boolean(row && isRunning(row.status)), detail.reload);
 
-  async function pivot(query: string) {
+  // A pivot is a new query with the same focus; running again repeats this
+  // investigation as it was asked, instructions included, for when it stopped
+  // early (Tor down, no model) and the cause has been fixed.
+  async function pivot(query: string, customInstructions?: string | null) {
     if (!row) return;
     setBusy(true);
     try {
-      const started = await api.post<{ id: number }>('/darkweb/investigations', { query, preset: row.preset });
+      const started = await api.post<{ id: number }>('/darkweb/investigations', {
+        query,
+        preset: row.preset,
+        ...(customInstructions ? { customInstructions } : {}),
+      });
       navigate(`/darkweb/investigations/${started.id}`);
     } catch (err) {
       setMessage({ kind: 'error', text: (err as Error).message });
@@ -84,9 +91,21 @@ export function DarkwebInvestigationDetail({ onAuthLost }: { onAuthLost: () => v
         title={`DARKWEB.INVESTIGATION #${row.id}`}
         note={row.preset}
         actions={
-          <button type="button" onClick={remove}>
-            Delete
-          </button>
+          <>
+            {isRunning(row.status) ? null : (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => pivot(row.query, row.custom_instructions)}
+                title="Start a new investigation with the same query, focus and instructions"
+              >
+                Run again
+              </button>
+            )}
+            <button type="button" onClick={remove}>
+              Delete
+            </button>
+          </>
         }
       >
         <Body>
