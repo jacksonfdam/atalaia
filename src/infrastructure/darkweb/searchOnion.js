@@ -4,6 +4,7 @@ import { torFetchHtml } from '../tor/torHttp.js';
 import { guardedFetch } from './catalogUrlGuard.js';
 import { hostLabels } from './catalogStore.js';
 import { sanitizeHtml } from '../tor/htmlText.js';
+import { maskSnippet } from './snippet.js';
 
 /**
  * Query onion search engines and collect the onion pages they point at.
@@ -21,6 +22,8 @@ const TRACKING = new Set(['utm_source', 'utm_medium', 'utm_campaign', 'utm_term'
 const MAX_TITLE = 200;
 const PER_HOST = 3;
 const AHMIA = 'Ahmia (clearweb)';
+const SNIPPET_DEPTH = 4;
+const BLOCKS = 'p, div, li, tr, td, th, br, h1, h2, h3, h4, h5, h6, section, article, span, cite, small, dd, dt, blockquote';
 
 // Child sexual abuse material: never listed, labelled or fetched. Unambiguous
 // patterns only, so an adult or leak title is not dropped with them. (Robin.)
@@ -36,11 +39,11 @@ const ABUSE = new RegExp([
     '\\bcsam\\b',
 ].join('|'), 'i');
 
-/** @param {{ title?: string, url?: string }} result */
-export function isAbuseMaterial({ title = '', url = '' } = {}) {
+/** @param {{ title?: string, url?: string, snippet?: string }} result */
+export function isAbuseMaterial({ title = '', url = '', snippet = '' } = {}) {
     let decoded = url;
     try { decoded = decodeURIComponent(url); } catch { /* keep raw */ }
-    return ABUSE.test(`${title} ${url} ${decoded}`);
+    return ABUSE.test(`${title} ${url} ${decoded} ${snippet}`);
 }
 
 const hostOf = url => {
@@ -100,17 +103,50 @@ function cleanUrl(url) {
 const usefulTitle = t => t.length >= 4 && /[\p{L}\p{N}]/u.test(t);
 
 /**
- * The onion pages a result page links to.
+ * The description an engine prints beside a result: the text of the nearest
+ * enclosing element that points at this one result and no other, without its
+ * links or the address itself. An engine that lists bare links, or wraps all
+ * its results in one box, gives no snippet rather than a neighbour's text.
+ */
+function snippetFor($, anchor, url, engineHost) {
+    const key = dedupKey(url);
+    const host = hostOf(url);
+    let node = $(anchor);
+    for (let depth = 0; depth < SNIPPET_DEPTH; depth++) {
+        node = node.parent();
+        if (!node.length || node.is('body, html')) return '';
+        const targets = new Set();
+        node.find('a[href]').each((_, a) => {
+            const target = targetOf($(a).attr('href'), engineHost);
+            if (target) targets.add(dedupKey(cleanUrl(target)));
+        });
+        if (targets.size !== 1 || !targets.has(key)) return '';
+        const copy = node.clone();
+        copy.find('a').remove();
+        copy.find(BLOCKS).each((_, el) => { $(el).append(' '); });
+        const text = copy.text()
+            .replace(ONION_URL, m => (hostOf(m) === host ? ' ' : m))
+            .split(host).join(' ');
+        const snippet = maskSnippet(text);
+        if (snippet) return snippet;
+    }
+    return '';
+}
+
+/**
+ * The onion pages a result page links to, each with the engine's masked
+ * description of it when there is one.
  * @param {string} html  Sanitized markup (never raw)
  * @param {string} engineHost
- * @returns {Array<{ url: string, title: string }>}
+ * @returns {Array<{ url: string, title: string, snippet: string }>}
  */
 export function extractResults(html, engineHost) {
     const $ = cheerio.load(sanitizeHtml(html));
+    const host = String(engineHost).toLowerCase();
     const seen = new Set();
     const out = [];
     $('a[href]').each((_, a) => {
-        const target = targetOf($(a).attr('href'), String(engineHost).toLowerCase());
+        const target = targetOf($(a).attr('href'), host);
         if (!target) return;
         const url = cleanUrl(target);
         const key = dedupKey(url);
@@ -118,9 +154,10 @@ export function extractResults(html, engineHost) {
         let title = $(a).text().replace(/\s+/g, ' ').trim();
         if (!usefulTitle(title)) title = hostOf(url);
         if (title.length > MAX_TITLE) title = `${title.slice(0, MAX_TITLE).trimEnd()}…`;
-        if (isAbuseMaterial({ title, url })) return;
+        const snippet = snippetFor($, a, url, host);
+        if (isAbuseMaterial({ title, url, snippet })) return;
         seen.add(key);
-        out.push({ url, title });
+        out.push({ url, title, snippet });
     });
     return out;
 }

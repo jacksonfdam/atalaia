@@ -1038,6 +1038,8 @@ export interface InvestigationSummary {
 export interface InvestigationResult {
   url: string;
   title: string;
+  /** The search engine's masked description; absent on investigations run before snippets were kept. */
+  snippet?: string;
   engine: string;
   hostLabel: string | null;
 }
