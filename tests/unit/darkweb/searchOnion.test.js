@@ -19,14 +19,51 @@ describe('extractResults', () => {
 
     test('unwraps redirects, drops the engine itself and clearweb links, dedupes', () => {
         expect(extractResults(html, ENGINE)).toEqual([
-            { url: `${A}/x`, title: 'Acme leak index' },
-            { url: `${B}/`, title: 'Other market' },
+            { url: `${A}/x`, title: 'Acme leak index', snippet: '' },
+            { url: `${B}/`, title: 'Other market', snippet: '' },
         ]);
     });
 
     test('drops a result whose title or link names child abuse material', () => {
         expect(extractResults(`<a href="${A}/p">pthc archive</a>`, ENGINE)).toEqual([]);
         expect(isAbuseMaterial({ title: 'Acme database dump', url: `${A}/` })).toBe(false);
+    });
+
+    test('reads the description beside a result as its snippet', () => {
+        const page = `
+            <div class="r"><a href="${A}/x">Leak forum</a><p>Fresh dump of acme customers</p></div>
+            <div class="r"><a href="${B}/">Other market</a><p>Cards and logs, updated daily</p></div>`;
+        expect(extractResults(page, ENGINE).map(r => r.snippet)).toEqual([
+            'Fresh dump of acme customers',
+            'Cards and logs, updated daily',
+        ]);
+    });
+
+    test('snippet is empty when the nearest container holds other results', () => {
+        const page = `<ul><li><a href="${A}/x">Leak forum</a></li><li><a href="${B}/">Other market</a></li></ul>`;
+        expect(extractResults(page, ENGINE).map(r => r.snippet)).toEqual(['', '']);
+    });
+
+    test('reads a table-row layout', () => {
+        const page = `<table><tr><td><a href="${A}/x">Leak forum</a></td><td>desc</td></tr>
+            <tr><td><a href="${B}/">Other</a></td><td>more</td></tr></table>`;
+        expect(extractResults(page, ENGINE).map(r => r.snippet)).toEqual(['desc', 'more']);
+    });
+
+    test('the address printed beside a result is not part of its snippet', () => {
+        const page = `<div><a href="${A}/x">Leak forum</a><cite>${A}/x</cite><p>dump</p></div>`;
+        expect(extractResults(page, ENGINE)[0].snippet).toBe('dump');
+    });
+
+    test('drops a result whose snippet names child abuse material', () => {
+        const page = `<div><a href="${A}/x">Archive</a><p>jailbait collection</p></div>`;
+        expect(extractResults(page, ENGINE)).toEqual([]);
+        expect(isAbuseMaterial({ title: 'Archive', url: `${A}/x`, snippet: 'jailbait' })).toBe(true);
+    });
+
+    test('snippet is masked', () => {
+        const page = `<div><a href="${A}/x">Leak forum</a><p>contact john@acme.com</p></div>`;
+        expect(extractResults(page, ENGINE)[0].snippet).toBe('contact j•••@acme.com');
     });
 });
 
@@ -50,8 +87,8 @@ describe('searchOnion', () => {
             { engine: 'Torgle', status: 'ok', results: 2, error: '' },
         ]);
         expect(out.results).toEqual([
-            { url: `${A}/x`, title: 'Acme', engine: 'Torgle', hostLabel: null },
-            { url: `${B}/`, title: 'Market', engine: 'Torgle', hostLabel: 'markets' },
+            { url: `${A}/x`, title: 'Acme', snippet: '', engine: 'Torgle', hostLabel: null },
+            { url: `${B}/`, title: 'Market', snippet: '', engine: 'Torgle', hostLabel: 'markets' },
         ]);
     });
 
@@ -67,7 +104,7 @@ describe('ahmiaClearwebSearch', () => {
         const fetchPage = jest.fn(async () => ({ status: 200, contentType: 'text/html', body: `<li class="result"><h4><a href="/search/redirect?search_term=acme&redirect_url=${encodeURIComponent(`${A}/x`)}">Acme</a></h4></li>` }));
         const out = await ahmiaClearwebSearch('acme corp', { fetchPage, labelHosts: async () => ({}) });
         expect(fetchPage.mock.calls[0][0]).toBe('https://ahmia.fi/search/?q=acme+corp');
-        expect(out).toEqual({ results: [{ url: `${A}/x`, title: 'Acme', engine: 'Ahmia (clearweb)', hostLabel: null }], engines: [{ engine: 'Ahmia (clearweb)', status: 'ok', results: 1, error: '' }] });
+        expect(out).toEqual({ results: [{ url: `${A}/x`, title: 'Acme', snippet: '', engine: 'Ahmia (clearweb)', hostLabel: null }], engines: [{ engine: 'Ahmia (clearweb)', status: 'ok', results: 1, error: '' }] });
     });
 
     test('a page that is not a results page (Ahmia bounced to its home page) is failed, not ok', async () => {
