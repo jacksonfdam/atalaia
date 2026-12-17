@@ -81,7 +81,7 @@ const REGISTRY = [
         tier: 'standard',
         load: () => import('./sources/disclosureFeed.js'),
         defaultEnabled: false,
-        disabledReason: 'Deferred: no public disclosure feed wired yet.',
+        disabledReason: 'Off by default. Reads HIBP\'s public breach list (no key) and keeps disclosures at services in your stack or on your domains.',
     },
     {
         name: 'spycloud',

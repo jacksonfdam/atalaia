@@ -1,5 +1,7 @@
 import { collectableSources } from '../infrastructure/breach/breachSourceRegistry.js';
 import { enabledAssets } from '../infrastructure/breach/monitoredAssetStore.js';
+import { loadStackProfile } from './loadStackProfile.js';
+import { stackTechnologyAssets } from './vendorBreachAssets.js';
 import { evaluateExposure } from './breachExposure.js';
 import { recordExposure } from './recordExposure.js';
 import logger from '../infrastructure/logger.js';
@@ -11,6 +13,9 @@ import logger from '../infrastructure/logger.js';
  * Each source runs under allSettled, so one vendor being down or rate-limited
  * never blocks the others — the same resilience the feed cycle has. The vendor
  * runs the restricted collection; Atalaia only queries and correlates.
+ *
+ * The public disclosure source also lists breached services; those that are in the
+ * stack are matched through TECHNOLOGY assets (vendorBreachAssets.js).
  *
  * @param {{ onProgress?: (p: object) => Promise<void> }} [options]
  * @returns {Promise<{ sources: number, items: number, findings: number, incidents: number }>}
@@ -28,7 +33,11 @@ export async function collectBreachData({ onProgress } = {}) {
     const results = await Promise.allSettled(
         sources.map(async source => {
             const fetched = await source.fetch(assets);
-            const proto = evaluateExposure(assets, fetched, { sourceName: source.name, sourceTier: source.tier });
+            // A source that lists breached services (`candidates`) is read against
+            // the stack: the ones you ship with become TECHNOLOGY assets to match.
+            const hasServices = fetched.some(item => item.candidates?.length);
+            const stackAssets = hasServices ? await stackTechnologyAssets(fetched, await loadStackProfile()) : [];
+            const proto = evaluateExposure([...assets, ...stackAssets], fetched, { sourceName: source.name, sourceTier: source.tier });
             const recorded = await recordExposure(proto);
             return { source: source.name, items: fetched.length, findings: recorded.findings.length, incidents: recorded.incidents.length };
         })
