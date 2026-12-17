@@ -1,7 +1,10 @@
 import { NavLink } from 'react-router-dom';
 
 /** Sub-navigation shared by the dark-web pages. */
-const TABS = [{ to: '/darkweb/catalog', label: 'Catalog' }];
+const TABS = [
+  { to: '/darkweb/catalog', label: 'Catalog' },
+  { to: '/darkweb/investigations', label: 'Investigations' },
+];
 
 export function DarkwebTabs() {
   return (

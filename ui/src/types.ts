@@ -991,3 +991,53 @@ export interface DarkwebCatalogState {
   error: string | null;
   refreshedAt: string;
 }
+
+export type InvestigationStatus =
+  | 'queued'
+  | 'running'
+  | 'ok'
+  | 'no_results'
+  | 'engines_unreachable'
+  | 'nothing_relevant'
+  | 'nothing_readable'
+  | 'no_model'
+  | 'failed';
+
+export interface InvestigationPreset {
+  id: string;
+  label: string;
+  description: string;
+  sections: string[];
+}
+
+export interface InvestigationSummary {
+  id: number;
+  query: string;
+  preset: string;
+  status: InvestigationStatus;
+  refined_query: string | null;
+  model: string | null;
+  created_by: string | null;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  error: string | null;
+  result_count: number;
+}
+
+export interface InvestigationResult {
+  url: string;
+  title: string;
+  engine: string;
+  hostLabel: string | null;
+}
+
+export interface Investigation extends Omit<InvestigationSummary, 'result_count'> {
+  custom_instructions: string | null;
+  engine_stats: { engine: string; status: 'ok' | 'empty' | 'failed'; results: number; error: string }[];
+  results: InvestigationResult[];
+  selected: { url: string; title: string }[];
+  report_md: string | null;
+  pivots: string[];
+  followups: { question: string; answer: string; askedAt: string }[];
+}

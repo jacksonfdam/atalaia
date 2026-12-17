@@ -122,12 +122,15 @@ export async function runInvestigation(id, options = {}) {
 
         // Filter.
         await progress('filter');
-        const listing = results.map((r, i) => untrustedBlock(r.url, `${i + 1}. ${r.title}`)).join('\n');
-        const chosen = chosenIndices(
-            await llm.complete(renderPrompt('darkwebFilter.txt', { query: row.query, limit: maxScrape, results: listing })),
-            results.length,
-            maxScrape
-        ).map(n => results[n - 1]);
+        const listing = untrustedBlock('search results', results.map((r, i) => `${i + 1}. ${oneLine(r.title)} — ${r.url}`).join('\n'));
+        const reply = String((await llm.complete(renderPrompt('darkwebFilter.txt', { query: row.query, limit: maxScrape, results: listing }))) ?? '').trim();
+        const chosen = chosenIndices(reply, results.length, maxScrape).map(n => results[n - 1]);
+        // An empty answer is the model saying nothing fits. A non-empty one
+        // without result numbers is the model not following the format, and
+        // claiming "nothing relevant" for it would be a verdict nobody gave.
+        if (chosen.length === 0 && reply) {
+            return finish({ status: 'failed', error: 'The model did not answer with result numbers, so no page was chosen to read.' });
+        }
         if (chosen.length === 0) return finish({ status: 'nothing_relevant' });
         await store.update(id, { selected: chosen.map(({ url, title }) => ({ url, title })) });
 
@@ -147,7 +150,7 @@ export async function runInvestigation(id, options = {}) {
 
         // Summarize.
         await progress('summarize');
-        const reply = await llm.complete(
+        const report = await llm.complete(
             renderPrompt(preset.prompt, {
                 query: row.query,
                 customInstructions: row.custom_instructions ?? '',
@@ -156,19 +159,19 @@ export async function runInvestigation(id, options = {}) {
             { maxTokens: REPORT_TOKENS }
         );
         pages.length = 0;
-        if (!reply) return finish({ status: 'failed', error: 'The model returned no report.' });
-        const report = withAllSections(reply, preset.sections);
+        if (!report) return finish({ status: 'failed', error: 'The model returned no report.' });
+        const reportMd = withAllSections(report, preset.sections);
 
         // Pivots — a convenience; a failure here does not fail the report.
         await progress('pivots');
         let pivots = [];
         try {
-            pivots = pivotsFrom(await llm.complete(renderPrompt('darkwebPivots.txt', { query: row.query, report })));
+            pivots = pivotsFrom(await llm.complete(renderPrompt('darkwebPivots.txt', { query: row.query, report: reportMd })));
         } catch (err) {
             logger.info({ investigation: id, err: err.message }, 'Pivot suggestions failed');
         }
 
-        return finish({ status: 'ok', report_md: report, pivots });
+        return finish({ status: 'ok', report_md: reportMd, pivots });
     } catch (err) {
         logger.warn({ investigation: id, err: err.message }, 'Investigation failed');
         return finish({ status: 'failed', error: err.message });

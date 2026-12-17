@@ -1231,3 +1231,28 @@ a {
     gap: 0.4rem;
     flex-shrink: 0;
 }
+
+/* Dark-web investigations: a copy control inside text, pivot chips, and the
+   report, which is rendered as plain elements (never HTML from the model). */
+button.link {
+  border: 0;
+  background: none;
+  box-shadow: none;
+  padding: 0;
+  font-size: 0.68rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+button.chip {
+  border-radius: 999px;
+  padding: 0.15rem 0.6rem;
+  font-size: 0.72rem;
+  text-transform: none;
+}
+
+.report-markdown h3 { margin: 1rem 0 0.35rem; font-size: 0.9rem; }
+.report-markdown h4 { margin: 0.75rem 0 0.3rem; font-size: 0.8rem; }
+.report-markdown ul { margin: 0 0 0.5rem 1.1rem; padding: 0; }
+.report-markdown p,
+.report-markdown li { overflow-wrap: anywhere; }
