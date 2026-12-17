@@ -87,11 +87,13 @@ The Tor client:
 | Stored | Never stored |
 |--------|--------------|
 | Catalog rows: name, address, status, notes | Raw HTML from any page |
-| Search results: address, title, engine, catalog label | The text of any page that was read |
+| Search results: address, title, engine, catalog label, and the engine's snippet | The text of any page that was read |
 | Incidents and findings: masked evidence, as for every Breach Monitor source | Images, media, scripts or files of any kind |
 | An investigation's query, report, pivots and follow-ups | |
 
 Pages are parsed as text, and images, media, scripts, styles, embeds and `data:` URIs are stripped before anything else sees them. Page text is held in memory for one summary and then dropped. Before page text reaches a model, it is placed between untrusted-content delimiters, and any delimiter text inside a page is removed. The prompts tell the model that everything inside the delimiters is data to analyse, never an instruction. Results that look like child sexual abuse material are filtered out before anyone sees them.
+
+**Snippets.** Most onion search engines print a line of description beside each result. Atalaia keeps that line, up to 300 characters, so a result says more than its title when you decide what to open in Tor Browser. It is the engine's text, not the page's: the page is not fetched for it. Before it is stored, password values, the local part of email addresses (`j•••@example.com`) and hash- or key-like tokens are masked, and a result whose snippet matches the abuse-material filter is dropped with it. An engine that lists bare links gives no snippet. Investigations run before this existed have none.
 
 **What reaches the model provider.** An investigation sends the query and the text of the pages it reads to the configured model. With a hosted provider, that text leaves your network. Monitoring sources never send anything to a model. The optional incident assessment follows the Breach Monitor's existing masked-evidence rule.
 
