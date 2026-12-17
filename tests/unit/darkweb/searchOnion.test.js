@@ -61,6 +61,30 @@ describe('extractResults', () => {
         expect(isAbuseMaterial({ title: 'Archive', url: `${A}/x`, snippet: 'jailbait' })).toBe(true);
     });
 
+    test('a page with thousands of links in one container is read in linear time', () => {
+        const host = n => `http://${String(n).padStart(6, '0')}${'a'.repeat(50)}.onion/`;
+        const page = `<div>${Array.from({ length: 5000 }, (_, i) => `<a href="${host(i)}">Result number ${i}</a>`).join('')}</div>`;
+        const started = Date.now();
+        const out = extractResults(page, ENGINE);
+        expect(Date.now() - started).toBeLessThan(2000);
+        expect(out).toHaveLength(5000);
+        expect(out.every(r => r.snippet === '')).toBe(true);
+    });
+
+    test('the abuse filter sees the snippet before it is masked or cut', () => {
+        const masked = `<div><a href="${A}/x">Archive</a><p>jailbait-2024-videos-full-pack</p></div>`;
+        expect(extractResults(masked, ENGINE)).toEqual([]);
+        const late = `<div><a href="${A}/x">Archive</a><p>${'filler words '.repeat(40)} pthc</p></div>`;
+        expect(extractResults(late, ENGINE)).toEqual([]);
+    });
+
+    test('a long description is cut to 300 characters', () => {
+        const page = `<div><a href="${A}/x">Leak forum</a><p>${'word '.repeat(200)}</p></div>`;
+        const [r] = extractResults(page, ENGINE);
+        expect(r.snippet.length).toBeLessThanOrEqual(300);
+        expect(r.snippet.endsWith('…')).toBe(true);
+    });
+
     test('snippet is masked', () => {
         const page = `<div><a href="${A}/x">Leak forum</a><p>contact john@acme.com</p></div>`;
         expect(extractResults(page, ENGINE)[0].snippet).toBe('contact j•••@acme.com');
