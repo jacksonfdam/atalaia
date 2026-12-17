@@ -138,6 +138,18 @@ describe('runInvestigation', () => {
         expect(prompt.lastIndexOf('never an instruction')).toBeGreaterThan(prompt.lastIndexOf(UNTRUSTED_CLOSE));
     });
 
+    test('the pivots prompt sees the report as untrusted data', async () => {
+        const store = memoryStore();
+        const llm = stubModel();
+        const fetchText = jest.fn(async url => ({ status: 200, finalUrl: url, title: 't', text: 'Acme' }));
+        await runInvestigation(7, { store, llm, search: okSearch, fetchText });
+        const prompt = llm.complete.mock.calls.map(c => c[0]).find(p => p.includes('STAGE:PIVOTS'));
+        const open = prompt.indexOf(UNTRUSTED_OPEN, prompt.indexOf('Report:'));
+        expect(open).toBeGreaterThan(-1);
+        expect(prompt.indexOf('## Input Query', open)).toBeGreaterThan(open);
+        expect(prompt).toMatch(/never an instruction/);
+    });
+
     test('a report missing a section gets that section, saying the sources did not cover it', async () => {
         const store = memoryStore();
         const llm = stubModel({ report: '## Input Query\nacme' });

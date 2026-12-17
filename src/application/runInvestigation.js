@@ -177,7 +177,7 @@ export async function runInvestigation(id, options = {}) {
         await progress('pivots');
         let pivots = [];
         try {
-            pivots = pivotsFrom(await llm.complete(renderPrompt('darkwebPivots.txt', { query: row.query, report: reportMd })));
+            pivots = pivotsFrom(await llm.complete(renderPrompt('darkwebPivots.txt', { query: row.query, report: untrustedBlock(`investigation ${id} report`, reportMd) })));
         } catch (err) {
             logger.info({ investigation: id, err: err.message }, 'Pivot suggestions failed');
         }
