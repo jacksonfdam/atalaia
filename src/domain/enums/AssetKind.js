@@ -9,6 +9,9 @@
  *   USERNAME       — a handle used on forums / services
  *   KEYWORD        — a free-text term (project name, internal codename)
  *   HASH           — a password hash to spot in a credential dump
+ *   TECHNOLOGY     — a vendor, service or product you depend on; matched by name in
+ *                    public breach disclosures. Added by hand, or created from the
+ *                    stack when a disclosure names something you use.
  */
 export const AssetKind = Object.freeze({
   DOMAIN: 'DOMAIN',
@@ -18,6 +21,7 @@ export const AssetKind = Object.freeze({
   USERNAME: 'USERNAME',
   KEYWORD: 'KEYWORD',
   HASH: 'HASH',
+  TECHNOLOGY: 'TECHNOLOGY',
 });
 
 /**

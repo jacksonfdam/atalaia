@@ -174,6 +174,11 @@ export function ReconFindings({ onAuthLost }: { onAuthLost: () => void }) {
                     {open === finding.id ? (
                       <tr>
                         <td colSpan={9}>
+                          {finding.remediation ? (
+                            <p>
+                              <strong>How to fix:</strong> {finding.remediation}
+                            </p>
+                          ) : null}
                           <AssessmentPanel
                             assessment={finding.assessment}
                             regeneratePath={`/recon-monitor/findings/${finding.id}/assessment`}
