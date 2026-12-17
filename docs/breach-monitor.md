@@ -91,6 +91,8 @@ The ransomware and dark-web sources read a catalog built from [fastfire/deepdark
 
 A refresh never wipes the catalog. An unchanged file keeps its rows, a file that parses to nothing is recorded `EMPTY` and keeps its rows, an unreadable file is recorded `failed`, and a row that disappears upstream is marked removed rather than deleted. New entries are used on the next run with no approval step, so every web address from the catalog passes a network guard before the worker touches it: clearweb addresses must be `https` and resolve only to public addresses (checked again at connect time and on every redirect), and onion addresses are only ever reached through Tor. A refused address keeps the reason on its row.
 
+The catalog's most-exploited CVE list also enriches vulnerabilities Atalaia already tracks: each published proof of concept is stored as a public exploit reference (`public_exploit_refs`), shown on the vulnerability page and in the MCP `get_vulnerability` result. It is kept apart from **Known exploited** on purpose — public exploit code is not evidence of exploitation in the wild — and a CVE Atalaia does not track is never created from it.
+
 The console's **Dark Web → Catalog** page lists the rows by category with their status and any refusal, and refreshes on demand. Addresses are shown as text to copy, not as links. The API is `GET /api/v1/darkweb/catalog?category=&status=`, `GET …/catalog/state`, and `POST …/catalog/refresh` (`202`, `409` while one runs; progress on `GET …/catalog/refresh`), all behind the Breach Monitor flag.
 
 ## Forum collector (Playwright)

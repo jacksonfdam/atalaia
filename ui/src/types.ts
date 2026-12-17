@@ -20,6 +20,14 @@ export interface Vulnerability {
   first_seen_at: string;
   last_seen_at: string;
   resolved_at: string | null;
+  /** Published proofs of concept (dark-web catalog). Not the same as `exploited`. */
+  public_exploit_refs?: PublicExploitRef[];
+}
+
+export interface PublicExploitRef {
+  source: string;
+  url: string;
+  type: string;
 }
 
 export interface VulnerabilityPage {

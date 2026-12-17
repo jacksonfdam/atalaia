@@ -11,6 +11,7 @@ const store = {
     upsertCategory: jest.fn(async () => ({ added: 1, updated: 0, removed: 0 })),
     recordCategoryState: jest.fn(async () => {}),
     categoryState: jest.fn(async () => [{ category: 'search_engines', state: 'ok', etag: 'old-etag' }]),
+    listEntries: jest.fn(async () => [{ extra: { cve: 'CVE-2021-44228', poc: 'https://a', type: 'RCE' } }]),
 };
 const SEARCH = '|Name|Status|\n|-|-|\n|[Ahmia](http://ahmia.onion)|ONLINE|\n';
 const RANSOM = '|Name|Status|User:Password|Tox ID or other channel|RSS Feed|\n|-|-|-|-|-|\n|[Feed](https://feed.example)|ONLINE|||https://feed.example/rss|\n|[Leak](http://leak.onion)|ONLINE|||http://leak.onion/rss|\n';
@@ -70,4 +71,13 @@ describe('refreshDarkwebCatalog', () => {
         expect(rows.find(r => r.name === 'Feed').guardRejection).toBe('resolves to a private or internal address');
         expect(rows.find(r => r.name === 'Leak').guardRejection).toBeNull();
     });
+
+    test('applies the stored exploited-CVE rows to tracked vulnerabilities, even when the file was unchanged', async () => {
+        const applyRefs = jest.fn(async () => ({ updated: 1 }));
+        const result = await refreshDarkwebCatalog({ fetchFile: fetchFileFor({ 'cve_most_exploited.md': 304 }), store, guard: async () => ({ ok: true }), applyRefs });
+        expect(store.listEntries).toHaveBeenCalledWith({ category: 'cve_most_exploited' });
+        expect(applyRefs).toHaveBeenCalledWith([expect.objectContaining({ extra: expect.objectContaining({ cve: 'CVE-2021-44228' }) })]);
+        expect(result.exploitRefs).toEqual({ updated: 1 });
+    });
 });
+
