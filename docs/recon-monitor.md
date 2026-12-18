@@ -154,6 +154,8 @@ Matching obeys Atalaia's rule — **nothing unverified is claimed**. A result is
 
 A result snippet can contain a credential, so it is **encrypted at rest** (`crypto.js`, AES-256-GCM) and only a masked hint is ever listed, logged or alerted. The raw snippet is returned only through a deliberate reveal call. A re-sighting of the same exposure upserts `observed_at` and leaves your status untouched — a `RESOLVED` finding reappearing in a later scan does **not** reopen, and never re-alerts. An alert fires once, on a genuinely new exposure at or above `RECON_NOTIFY_MIN_SEVERITY` (default `HIGH`), across the same channels the vulnerability and breach pipelines use.
 
+In the console, **Recon** opens on the findings grouped by domain, worst first, with each domain's page listing its open findings beside the chosen one (finding, evidence with the deliberate reveal, how to fix, AI assessment) and when its alert went out (`notifiedAt`, null below the threshold). With the Breach Monitor on, the page also lists the domains that came back clean and the third-party domains Recon never searches.
+
 Severity comes from the category of exposure: an exposed credential file is `CRITICAL`, a stack trace, risky file or watched term on a leak site `HIGH`, a login portal or open directory `MEDIUM`, a server banner `LOW`.
 
 Every new finding also gets the configured model's **assessment** — a short summary, the model's own risk opinion and next steps — shown beside the rule severity and added to the alert. It never changes the severity or who is alerted; see [Notifications](notifications.md#ai-assessment-of-breach-and-recon-hits). `POST /api/v1/recon-monitor/findings/:id/assessment` regenerates it (`202`; `409` when no model is ready or assessment is off).

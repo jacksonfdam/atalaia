@@ -7,6 +7,10 @@ Atalaia watches the dark web in two ways:
 
 Every part is off by default. Monitoring needs the Breach Monitor (`BREACH_MONITOR_ENABLED`). Investigations have their own switch (`DARKWEB_INVESTIGATIONS_ENABLED`), and previewing their results another (`DARKWEB_PREVIEW_ENABLED`). Anything that reads an onion address needs Tor.
 
+## In the console
+
+**Dark Web** opens on **Mentions**: the dark-web mentions and ransomware leak-site listings that name a monitored asset, grouped by severity, open ones first, with the most recent investigations below. They are Breach Monitor incidents (the kind is the second part of the incident's fingerprint), so each alerts Slack, Teams, Discord and Telegram once and is triaged on its incident page. Investigations never alert. The tab needs the Breach Monitor; **Investigations** and **Catalog** follow their own flags.
+
 ## Sources
 
 | Source | Id | Needs | What it reads |
