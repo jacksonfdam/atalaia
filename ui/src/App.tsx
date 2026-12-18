@@ -45,11 +45,11 @@ const DarkwebCatalog = page<AuthProps>(() => import('./pages/darkweb/DarkwebCata
 const DarkwebInvestigations = page<AuthProps>(() => import('./pages/darkweb/DarkwebInvestigations'), 'DarkwebInvestigations');
 const DarkwebInvestigationDetail = page<AuthProps>(() => import('./pages/darkweb/DarkwebInvestigationDetail'), 'DarkwebInvestigationDetail');
 
-const ReconOverview = page<AuthProps>(() => import('./pages/recon/ReconOverview'), 'ReconOverview');
 const ReconBuilder = page<AuthProps>(() => import('./pages/recon/ReconBuilder'), 'ReconBuilder');
 const ReconCatalog = page<AuthProps>(() => import('./pages/recon/ReconCatalog'), 'ReconCatalog');
 const ReconProviders = page<AuthProps>(() => import('./pages/recon/ReconProviders'), 'ReconProviders');
 const ReconFindings = page<AuthProps>(() => import('./pages/recon/ReconFindings'), 'ReconFindings');
+const ReconAsset = page<AuthProps>(() => import('./pages/recon/ReconAsset'), 'ReconAsset');
 
 type NavItem = { to: string; label: string; end?: boolean; flag?: 'breach' | 'recon' | 'darkweb' };
 
@@ -253,11 +253,13 @@ function Shell({ onAuthLost, session }: { onAuthLost: () => void; session: Sessi
                 routes are not mounted and the catch-all sends deep links home. */}
             {reconEnabled ? (
               <>
-                <Route path="/recon" element={<ReconOverview onAuthLost={onAuthLost} />} />
+                <Route path="/recon" element={<ReconFindings onAuthLost={onAuthLost} />} />
+                <Route path="/recon/assets/:assetId" element={<ReconAsset onAuthLost={onAuthLost} />} />
                 <Route path="/recon/builder" element={<ReconBuilder onAuthLost={onAuthLost} />} />
                 <Route path="/recon/catalog" element={<ReconCatalog onAuthLost={onAuthLost} />} />
                 <Route path="/recon/providers" element={<ReconProviders onAuthLost={onAuthLost} />} />
-                <Route path="/recon/findings" element={<ReconFindings onAuthLost={onAuthLost} />} />
+                {/* Findings are the section's landing page now; old links still land there. */}
+                <Route path="/recon/findings" element={<Navigate to="/recon" replace />} />
               </>
             ) : null}
             {/* Organizations and owners are configuration: they live in Settings

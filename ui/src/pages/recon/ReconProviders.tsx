@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { api } from '../../api/client';
 import { useApi } from '../../hooks/useApi';
 import { Window, Body, Loading, Notice, relativeTime, identifierProps } from '../../components/ui';
-import { ReconTabs } from './ReconTabs';
+import { ReconHead, ReconTabs } from './ReconTabs';
 import type { SearchProviderView } from './types';
 
 /**
@@ -75,6 +75,7 @@ export function ReconProviders({ onAuthLost }: { onAuthLost: () => void }) {
 
   return (
     <>
+      <ReconHead onAuthLost={onAuthLost} />
       <ReconTabs />
 
       <Window

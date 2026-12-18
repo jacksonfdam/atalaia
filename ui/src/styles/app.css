@@ -1513,3 +1513,10 @@ details.disclosure > .disclosure-body.flush {
   color: var(--severity-critical);
   outline-color: var(--severity-critical);
 }
+
+.plain-list {
+  margin: 0;
+  padding-left: 1.1rem;
+  font-size: 0.76rem;
+  line-height: 1.7;
+}

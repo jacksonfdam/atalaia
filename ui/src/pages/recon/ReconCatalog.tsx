@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { useApi } from '../../hooks/useApi';
 import { api } from '../../api/client';
 import { Window, Body, Loading, Notice, Empty, identifierProps } from '../../components/ui';
-import { ReconTabs } from './ReconTabs';
+import { ReconHead, ReconTabs } from './ReconTabs';
 import type { CatalogPayload, ChecklistPayload } from './types';
 
 /**
@@ -85,6 +85,7 @@ export function ReconCatalog({ onAuthLost }: { onAuthLost: () => void }) {
 
   return (
     <>
+      <ReconHead onAuthLost={onAuthLost} />
       <ReconTabs />
 
       {message ? <Notice kind="ok">{message}</Notice> : null}
