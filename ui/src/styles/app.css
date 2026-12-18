@@ -1256,3 +1256,248 @@ button.chip {
 .report-markdown ul { margin: 0 0 0.5rem 1.1rem; padding: 0; }
 .report-markdown p,
 .report-markdown li { overflow-wrap: anywhere; }
+
+/* ---------------------------------------------------------------- monitor pages */
+
+/*
+ * The Breach, Dark Web and Recon pages share one layout: a page head on the
+ * desktop (what this is, what alerts, the one main action), then what needs
+ * action first, with the technical detail one click further in.
+ */
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.6rem 1.2rem;
+  color: var(--fg-primary);
+}
+
+.page-head .grow {
+  flex: 1 1 22rem;
+  min-width: 0;
+}
+
+.page-title {
+  margin: 0.1rem 0 0.25rem;
+  font-family: var(--font-display);
+  font-size: clamp(1.15rem, 2vw, 1.6rem);
+  font-weight: 900;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.page-sub {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--fg-secondary);
+}
+
+.page-head .row .muted,
+.page-head .muted {
+  color: var(--fg-secondary);
+}
+
+.crumbs {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  color: var(--fg-secondary);
+}
+
+.crumbs a {
+  color: var(--cyan);
+}
+
+.page-actions {
+  display: grid;
+  justify-items: end;
+  gap: 0.4rem;
+}
+
+/* Main column and a side panel of technical detail. */
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(16rem, 1fr);
+  gap: var(--gap);
+  align-items: start;
+}
+
+.split > .stack,
+.stack {
+  display: grid;
+  gap: var(--gap);
+  min-width: 0;
+}
+
+.split.list-first {
+  grid-template-columns: minmax(14rem, 1fr) minmax(0, 2.2fr);
+}
+
+/* "Alerted at …": shown only where the code really alerts. */
+.alert-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.15rem 0.45rem;
+  color: var(--fg-primary);
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid var(--win-mid);
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  white-space: nowrap;
+}
+
+.alert-chip[data-sent='false'] {
+  color: var(--fg-secondary);
+  border-style: dashed;
+}
+
+/* OPEN → ACKNOWLEDGED → RESOLVED, the current step filled. */
+.steps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--fg-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+}
+
+.steps li + li::before {
+  content: '→';
+  margin-right: 0.3rem;
+}
+
+.steps .badge:not([aria-current]) {
+  color: var(--fg-secondary);
+  background: transparent;
+  outline: 1px solid var(--win-mid);
+}
+
+/* Tabs inside a window: buttons, not routes. */
+.panel-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-bottom: 0.6rem;
+  border-bottom: 2px solid var(--win-dark);
+}
+
+.panel-tabs button {
+  margin-bottom: -2px;
+  font-size: 0.66rem;
+}
+
+.panel-tabs button[aria-selected='true'] {
+  color: #fff;
+  background: var(--title-active);
+}
+
+/* A collapsible group: severity groups, the resolved backlog, report sections. */
+details.disclosure {
+  background: var(--paper);
+  border: 2px solid var(--win-dark);
+}
+
+details.disclosure + details.disclosure {
+  margin-top: 0.45rem;
+}
+
+details.disclosure > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.4rem 0.55rem;
+  background: var(--win-face-light);
+  cursor: pointer;
+  font-size: 0.76rem;
+  font-weight: 800;
+}
+
+details.disclosure > summary .count {
+  font-family: var(--font-mono);
+  font-weight: 400;
+}
+
+details.disclosure > summary .note {
+  margin-left: auto;
+  font-size: 0.66rem;
+  font-weight: 400;
+  color: var(--win-dark);
+}
+
+details.disclosure[open] > summary {
+  border-bottom: 2px solid var(--win-dark);
+}
+
+details.disclosure > .disclosure-body {
+  padding: 0.5rem 0.55rem;
+}
+
+details.disclosure > .disclosure-body.flush {
+  padding: 0;
+}
+
+/* The masked hint, as the API stores it. */
+.evidence {
+  margin: 0;
+  padding: 0.55rem 0.65rem;
+  background: #fff;
+  border-top: 2px solid var(--win-dark);
+  border-left: 2px solid var(--win-dark);
+  border-right: 2px solid var(--win-hi);
+  border-bottom: 2px solid var(--win-hi);
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+/* A selectable list of findings beside their detail. */
+.pick-list {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pick-list button {
+  display: grid;
+  gap: 0.3rem;
+  width: 100%;
+  text-align: left;
+  text-transform: none;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 400;
+  word-break: break-all;
+}
+
+.pick-list button[aria-current='true'] {
+  color: #fff;
+  background: var(--title-active);
+}
+
+.label-small {
+  font-size: 0.6rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--win-dark);
+}
+
+@media (max-width: 900px) {
+  .split,
+  .split.list-first {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .page-actions {
+    justify-items: start;
+  }
+}

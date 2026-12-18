@@ -718,6 +718,26 @@ export interface WeeklyReport {
   };
   openTotal: number;
   openBySeverity: Record<string, number>;
+  /** Null when neither the Breach Monitor nor investigations are on. */
+  darkweb?: DarkwebReportSection | null;
+}
+
+/** A dark-web row in the digest: a ransomware listing or a dark-web mention. */
+export interface DarkwebReportItem {
+  id: number;
+  title: string;
+  severity: string;
+  status: string;
+  source: string | null;
+  firstSeenAt: string | null;
+}
+
+export interface DarkwebReportSection {
+  quiet: boolean;
+  summary: string;
+  listings: { count: number; items: DarkwebReportItem[] };
+  mentions: { count: number; items: DarkwebReportItem[] };
+  investigations: { count: number; items: { id: number; query: string; status: string }[] };
 }
 
 /**
@@ -879,6 +899,8 @@ export interface BreachIncident {
   statusChangedBy: string | null;
   statusChangedAt: string | null;
   resolvedAt: string | null;
+  /** When the one instant alert went out; null until it has. */
+  notifiedAt?: string | null;
 }
 
 export interface BreachFinding {
