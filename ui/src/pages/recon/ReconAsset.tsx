@@ -11,6 +11,7 @@ import {
   SeverityBadge,
   StatusBadge,
   formatDate,
+  SEVERITY_COLOR,
 } from '../../components/ui';
 import { AiRiskBadge, AssessmentPanel } from '../../components/AssessmentPanel';
 import { AlertChip, Disclosure, PageHead, PanelTabs, severityRank } from '../../components/monitor';
@@ -138,7 +139,7 @@ export function ReconAsset({ onAuthLost }: { onAuthLost: () => void }) {
             </Body>
           </Window>
 
-          <Window title="FINDING.DAT" note={`#${selected.id}`} accent={'var(--severity-critical)'}>
+          <Window title="FINDING.DAT" note={`#${selected.id}`} accent={SEVERITY_COLOR[selected.severity] ?? 'var(--severity-unknown)'}>
             <Body>
               {message ? <Notice kind={message.kind}>{message.text}</Notice> : null}
               <PanelTabs label="Finding detail" tabs={TABS} value={tab} onChange={setTab}>

@@ -103,7 +103,11 @@ export function ReconFindings({ onAuthLost }: { onAuthLost: () => void }) {
           title={card.value.toUpperCase()}
           note={`${card.findings.length} ${needsAction ? 'open' : 'shown'}`}
           accent={SEVERITY_COLOR[card.findings[0]?.severity] ?? 'var(--severity-unknown)'}
-          actions={<Link to={`/recon/assets/${card.assetId}`}>Open domain ›</Link>}
+          actions={
+            <Link className="button" to={`/recon/assets/${card.assetId}`}>
+              Open domain ›
+            </Link>
+          }
         >
           <Body flush>
             <TableScroll label={`Findings for ${card.value}`}>
@@ -115,13 +119,11 @@ export function ReconFindings({ onAuthLost }: { onAuthLost: () => void }) {
                         <Link to={`/recon/assets/${card.assetId}?finding=${finding.id}`} className="mono">
                           {finding.url}
                         </Link>
-                        {finding.evidenceHint ? (
-                          <div className="muted mono" style={{ fontSize: '0.62rem' }}>
-                            {finding.evidenceHint}
-                          </div>
-                        ) : null}
+                        <div className="muted" style={{ fontSize: '0.62rem' }}>
+                          {finding.evidenceHint ? <span className="mono">{finding.evidenceHint} · </span> : null}
+                          {finding.category ?? 'uncategorised'} · first seen {relativeTime(finding.firstObservedAt)}
+                        </div>
                       </td>
-                      <td className="tight mono">{finding.category ?? '—'}</td>
                       <td className="tight">
                         <SeverityBadge severity={finding.severity} />
                       </td>
@@ -131,7 +133,6 @@ export function ReconFindings({ onAuthLost }: { onAuthLost: () => void }) {
                       <td className="tight">
                         <StatusBadge status={finding.status} />
                       </td>
-                      <td className="tight">first seen {relativeTime(finding.firstObservedAt)}</td>
                       <td className="tight cell-actions">
                         {finding.status === 'OPEN' ? (
                           <button disabled={busy === finding.id} onClick={() => act(finding.id, 'acknowledge')}>

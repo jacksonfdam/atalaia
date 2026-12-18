@@ -159,13 +159,19 @@ function RecentInvestigations({ onAuthLost }: { onAuthLost: () => void }) {
     <Window
       title="INVESTIGATIONS.LOG"
       accent="var(--violet)"
-      actions={<Link to="/darkweb/investigations">View all</Link>}
+      actions={
+        <Link className="button" to="/darkweb/investigations">
+          View all
+        </Link>
+      }
     >
-      <Body>
-        {list.error ? <Notice kind="error">{list.error}</Notice> : null}
-        {list.loading && !list.data ? <Loading what="investigations" /> : null}
-        {list.data && rows.length === 0 ? <Empty>No investigations yet.</Empty> : null}
-      </Body>
+      {rows.length === 0 ? (
+        <Body>
+          {list.error ? <Notice kind="error">{list.error}</Notice> : null}
+          {list.loading && !list.data ? <Loading what="investigations" /> : null}
+          {list.data ? <Empty>No investigations yet.</Empty> : null}
+        </Body>
+      ) : null}
       {rows.length > 0 ? (
         <Body flush>
           <TableScroll label="Recent investigations">
