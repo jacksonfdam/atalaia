@@ -1501,3 +1501,15 @@ details.disclosure > .disclosure-body.flush {
     justify-items: start;
   }
 }
+
+/* Which kind of dark-web incident: outlined, so it never reads as a severity. */
+.badge[data-kind] {
+  color: var(--win-black);
+  background: transparent;
+  outline: 1px solid var(--win-dark);
+}
+
+.badge[data-kind='ransomware'] {
+  color: var(--severity-critical);
+  outline-color: var(--severity-critical);
+}

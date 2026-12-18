@@ -40,6 +40,7 @@ const BreachIncidentDetail = page<AuthProps>(
 const BreachSources = page<AuthProps>(() => import('./pages/breach/BreachSources'), 'BreachSources');
 const BreachImport = page<AuthProps>(() => import('./pages/breach/BreachImport'), 'BreachImport');
 
+const DarkwebMentions = page<AuthProps>(() => import('./pages/darkweb/DarkwebMentions'), 'DarkwebMentions');
 const DarkwebCatalog = page<AuthProps>(() => import('./pages/darkweb/DarkwebCatalog'), 'DarkwebCatalog');
 const DarkwebInvestigations = page<AuthProps>(() => import('./pages/darkweb/DarkwebInvestigations'), 'DarkwebInvestigations');
 const DarkwebInvestigationDetail = page<AuthProps>(() => import('./pages/darkweb/DarkwebInvestigationDetail'), 'DarkwebInvestigationDetail');
@@ -239,7 +240,13 @@ function Shell({ onAuthLost, session }: { onAuthLost: () => void; session: Sessi
             {flags.darkweb ? (
               <Route
                 path="/darkweb"
-                element={<Navigate to={breachEnabled ? '/darkweb/catalog' : '/darkweb/investigations'} replace />}
+                element={
+                  breachEnabled ? (
+                    <DarkwebMentions onAuthLost={onAuthLost} />
+                  ) : (
+                    <Navigate to="/darkweb/investigations" replace />
+                  )
+                }
               />
             ) : null}
             {/* The recon section is feature-flagged like breach: when off, the
