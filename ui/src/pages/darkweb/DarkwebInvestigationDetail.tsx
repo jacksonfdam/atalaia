@@ -259,7 +259,7 @@ export function DarkwebInvestigationDetail({ onAuthLost }: { onAuthLost: () => v
         <div className="stack">
           <Window title="INVESTIGATION.DAT" note={row.preset} accent="var(--violet)">
             <Body>
-              <dl className="kv">
+              <dl className="kv compact">
                 <dt>Query</dt>
                 <dd className="mono">{row.query}</dd>
                 {row.refined_query && row.refined_query !== row.query ? (

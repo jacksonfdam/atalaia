@@ -214,7 +214,7 @@ export function BreachIncidentDetail({ onAuthLost }: { onAuthLost: () => void })
               ]}
             >
               {techTab === 'summary' ? (
-                <dl className="kv">
+                <dl className="kv compact">
                   <dt>Records</dt>
                   <dd>{incident.recordCount}</dd>
                   <dt>Source</dt>
@@ -237,7 +237,7 @@ export function BreachIncidentDetail({ onAuthLost }: { onAuthLost: () => void })
                   ) : null}
                 </dl>
               ) : (
-                <dl className="kv">
+                <dl className="kv compact">
                   <dt>Incident</dt>
                   <dd className="mono">#{incident.id}</dd>
                   <dt>Fingerprint</dt>

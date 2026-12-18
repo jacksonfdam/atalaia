@@ -1520,3 +1520,14 @@ details.disclosure > .disclosure-body.flush {
   font-size: 0.76rem;
   line-height: 1.7;
 }
+
+/* The model's outlined badge, read on the desktop rather than on paper. */
+.page-head .badge.ai-risk {
+  color: var(--fg-primary);
+  border-color: var(--fg-secondary);
+}
+
+/* Key–value pairs in a narrow side panel. */
+.kv.compact {
+  grid-template-columns: minmax(5.5rem, auto) 1fr;
+}
