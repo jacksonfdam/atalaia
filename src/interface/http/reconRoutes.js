@@ -75,6 +75,8 @@ function presentFinding(f, available) {
         assessment: presentAssessment(f.assessment, available),
         firstObservedAt: f.firstObservedAt,
         observedAt: f.observedAt,
+        // When the alert went out; null below the alert threshold or until sent.
+        notifiedAt: f.notifiedAt ?? null,
     };
 }
 
