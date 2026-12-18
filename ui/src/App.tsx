@@ -31,7 +31,6 @@ const Repositories = page<AuthProps>(() => import('./pages/Repositories'), 'Repo
 const RepositoryDetail = page<AuthProps>(() => import('./pages/RepositoryDetail'), 'RepositoryDetail');
 const Settings = page<AuthProps & { session: SessionInfo }>(() => import('./pages/Settings'), 'Settings');
 
-const BreachOverview = page<AuthProps>(() => import('./pages/breach/BreachOverview'), 'BreachOverview');
 const BreachAssets = page<AuthProps>(() => import('./pages/breach/BreachAssets'), 'BreachAssets');
 const BreachIncidents = page<AuthProps>(() => import('./pages/breach/BreachIncidents'), 'BreachIncidents');
 const BreachIncidentDetail = page<AuthProps>(
@@ -218,9 +217,10 @@ function Shell({ onAuthLost, session }: { onAuthLost: () => void; session: Sessi
                 not mounted and the catch-all sends any deep link back home. */}
             {breachEnabled ? (
               <>
-                <Route path="/breach" element={<BreachOverview onAuthLost={onAuthLost} />} />
+                <Route path="/breach" element={<BreachIncidents onAuthLost={onAuthLost} />} />
                 <Route path="/breach/assets" element={<BreachAssets onAuthLost={onAuthLost} />} />
-                <Route path="/breach/incidents" element={<BreachIncidents onAuthLost={onAuthLost} />} />
+                {/* The incident list is the section's landing page now; old links still land there. */}
+                <Route path="/breach/incidents" element={<Navigate to="/breach" replace />} />
                 <Route
                   path="/breach/incidents/:id"
                   element={<BreachIncidentDetail onAuthLost={onAuthLost} />}

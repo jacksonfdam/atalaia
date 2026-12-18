@@ -1,21 +1,23 @@
-import { NavLink } from 'react-router-dom';
+import { NavLink, useLocation } from 'react-router-dom';
 
 /**
  * Sub-navigation shared by every Breach Monitor page.
  *
  * The section is one entry in the main sidebar; these tabs move between its
- * views without leaving it. `end` on Overview keeps it from staying active on
- * the deeper routes.
+ * views without leaving it. Incidents come first, because they are what needs
+ * action, and the tab stays lit on an incident's own page.
  */
 const TABS = [
-  { to: '/breach', label: 'Overview', end: true },
+  { to: '/breach', label: 'Incidents', end: true },
   { to: '/breach/assets', label: 'Assets' },
-  { to: '/breach/incidents', label: 'Incidents' },
   { to: '/breach/sources', label: 'Sources' },
   { to: '/breach/import', label: 'Import' },
 ];
 
 export function BreachTabs() {
+  const { pathname } = useLocation();
+  const onIncident = pathname.startsWith('/breach/incidents');
+
   return (
     <nav className="tabs" aria-label="Breach Monitor">
       {TABS.map(tab => (
@@ -23,7 +25,7 @@ export function BreachTabs() {
           key={tab.to}
           to={tab.to}
           end={tab.end}
-          className={({ isActive }) => (isActive ? 'active' : '')}
+          className={({ isActive }) => (isActive || (onIncident && tab.to === '/breach') ? 'active' : '')}
         >
           {tab.label}
         </NavLink>
