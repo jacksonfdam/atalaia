@@ -84,6 +84,14 @@ export const WRITABLE_SETTINGS = [
         help: 'Off by default. When on, operators can run on-demand dark-web investigations: the query and the pages read are sent to the configured model provider.',
     },
     {
+        key: 'darkweb.previewEnabled',
+        type: 'boolean',
+        env: 'DARKWEB_PREVIEW_ENABLED',
+        fallback: cfg => cfg.darkweb?.previewEnabled === true,
+        label: 'Dark-web result previews',
+        help: 'Off by default. When on, an investigation result can be previewed: Atalaia fetches that one page over Tor from its server and shows the text once. Nothing is saved.',
+    },
+    {
         key: 'reconMonitor.enabled',
         type: 'boolean',
         env: 'RECON_MONITOR_ENABLED',

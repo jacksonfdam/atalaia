@@ -1,11 +1,12 @@
-import { useState, type FormEvent } from 'react';
+import { Fragment, useState, type FormEvent } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import { useApi } from '../../hooks/useApi';
 import { api } from '../../api/client';
 import { Window, Body, Loading, Notice, Empty, StatusBadge, relativeTime, TableScroll } from '../../components/ui';
-import type { Investigation } from '../../types';
+import type { Investigation, SettingsPayload } from '../../types';
 import { DarkwebTabs } from './DarkwebTabs';
 import { ReportMarkdown } from './ReportMarkdown';
+import { PreviewPanel, useResultPreview } from './resultPreview';
 import { CopyText, STATUS_TEXT, isRunning, usePoll } from './investigationShared';
 
 /**
@@ -20,6 +21,9 @@ export function DarkwebInvestigationDetail({ onAuthLost }: { onAuthLost: () => v
   const [question, setQuestion] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
+  const settings = useApi<SettingsPayload>('/settings', onAuthLost);
+  const previewOn = settings.data?.settings.find(item => item.key === 'darkweb.previewEnabled')?.value === true;
+  const { preview, toggle: togglePreview } = useResultPreview(id);
 
   usePoll(Boolean(row && isRunning(row.status)), detail.reload);
 
@@ -193,11 +197,13 @@ export function DarkwebInvestigationDetail({ onAuthLost }: { onAuthLost: () => v
                     <th>Title</th>
                     <th>Address</th>
                     <th>Engine</th>
+                    {previewOn ? <th /> : null}
                   </tr>
                 </thead>
                 <tbody>
                   {row.results.map(r => (
-                    <tr key={r.url}>
+                    <Fragment key={r.url}>
+                    <tr>
                       <td>
                         {r.title}
                         {row.selected.some(s => s.url === r.url) ? <span className="muted"> · read</span> : null}
@@ -208,7 +214,22 @@ export function DarkwebInvestigationDetail({ onAuthLost }: { onAuthLost: () => v
                         <CopyText text={r.url} />
                       </td>
                       <td className="tight">{r.engine}</td>
+                      {previewOn ? (
+                        <td className="tight">
+                          <button type="button" className="link" onClick={() => togglePreview(r.url)} aria-expanded={preview?.url === r.url}>
+                            {preview?.url === r.url ? 'Close' : 'Preview'}
+                          </button>
+                        </td>
+                      ) : null}
                     </tr>
+                    {previewOn && preview?.url === r.url ? (
+                      <tr>
+                        <td colSpan={4}>
+                          <PreviewPanel preview={preview} />
+                        </td>
+                      </tr>
+                    ) : null}
+                    </Fragment>
                   ))}
                 </tbody>
               </table>

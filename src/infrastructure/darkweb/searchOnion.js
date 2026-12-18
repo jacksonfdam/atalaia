@@ -103,32 +103,54 @@ function cleanUrl(url) {
 const usefulTitle = t => t.length >= 4 && /[\p{L}\p{N}]/u.test(t);
 
 /**
- * The description an engine prints beside a result: the text of the nearest
- * enclosing element that points at this one result and no other, without its
- * links or the address itself. An engine that lists bare links, or wraps all
- * its results in one box, gives no snippet rather than a neighbour's text.
+ * Which result each element near a result link belongs to: one pass over the
+ * links, walking SNIPPET_DEPTH ancestors up from each. An element that holds
+ * two different results is marked MIXED, so no snippet is ever read from it.
+ * Linear in links × depth, so a hostile page of thousands of links costs no
+ * more than reading it.
  */
-function snippetFor($, anchor, url, engineHost) {
+const MIXED = Symbol('mixed');
+function ownersOf($, anchors, keyOf) {
+    const owner = new Map();
+    for (const a of anchors) {
+        const key = keyOf.get(a);
+        if (!key) continue;
+        let node = $(a).parent();
+        for (let depth = 0; depth < SNIPPET_DEPTH && node.length && !node.is('body, html'); depth++) {
+            const el = node.get(0);
+            const seen = owner.get(el);
+            if (seen === undefined) owner.set(el, key);
+            else if (seen !== key) owner.set(el, MIXED);
+            node = node.parent();
+        }
+    }
+    return owner;
+}
+
+/**
+ * The description an engine prints beside a result, unmasked: the text of the
+ * nearest enclosing element that points at this one result and no other,
+ * without its links or the address itself. An engine that lists bare links,
+ * or wraps all its results in one box, gives no snippet rather than a
+ * neighbour's text. The caller checks it for abuse material, then masks it.
+ */
+function rawSnippetFor($, anchor, url, owner) {
     const key = dedupKey(url);
     const host = hostOf(url);
     let node = $(anchor);
     for (let depth = 0; depth < SNIPPET_DEPTH; depth++) {
         node = node.parent();
         if (!node.length || node.is('body, html')) return '';
-        const targets = new Set();
-        node.find('a[href]').each((_, a) => {
-            const target = targetOf($(a).attr('href'), engineHost);
-            if (target) targets.add(dedupKey(cleanUrl(target)));
-        });
-        if (targets.size !== 1 || !targets.has(key)) return '';
+        if (owner.get(node.get(0)) !== key) return '';
         const copy = node.clone();
         copy.find('a').remove();
         copy.find(BLOCKS).each((_, el) => { $(el).append(' '); });
         const text = copy.text()
             .replace(ONION_URL, m => (hostOf(m) === host ? ' ' : m))
-            .split(host).join(' ');
-        const snippet = maskSnippet(text);
-        if (snippet) return snippet;
+            .split(host).join(' ')
+            .replace(/\s+/g, ' ')
+            .trim();
+        if (text) return text;
     }
     return '';
 }
@@ -145,7 +167,14 @@ export function extractResults(html, engineHost) {
     const host = String(engineHost).toLowerCase();
     const seen = new Set();
     const out = [];
-    $('a[href]').each((_, a) => {
+    const anchors = $('a[href]').toArray();
+    const keyOf = new Map();
+    for (const a of anchors) {
+        const target = targetOf($(a).attr('href'), host);
+        if (target) keyOf.set(a, dedupKey(cleanUrl(target)));
+    }
+    const owner = ownersOf($, anchors, keyOf);
+    anchors.forEach(a => {
         const target = targetOf($(a).attr('href'), host);
         if (!target) return;
         const url = cleanUrl(target);
@@ -154,10 +183,10 @@ export function extractResults(html, engineHost) {
         let title = $(a).text().replace(/\s+/g, ' ').trim();
         if (!usefulTitle(title)) title = hostOf(url);
         if (title.length > MAX_TITLE) title = `${title.slice(0, MAX_TITLE).trimEnd()}…`;
-        const snippet = snippetFor($, a, url, host);
-        if (isAbuseMaterial({ title, url, snippet })) return;
+        const raw = rawSnippetFor($, a, url, owner);
+        if (isAbuseMaterial({ title, url, snippet: raw })) return;
         seen.add(key);
-        out.push({ url, title, snippet });
+        out.push({ url, title, snippet: maskSnippet(raw) });
     });
     return out;
 }

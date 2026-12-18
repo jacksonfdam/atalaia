@@ -70,6 +70,7 @@ curl -X PATCH -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
 | `GET` | `/api/v1/darkweb/catalog` | The dark-web catalog read from deepdarkCTI: `?category=&status=`. `GET /catalog/state` for each list's last refresh; `GET` `POST` `/catalog/refresh` to follow / queue one. Hidden (`404`) while the Breach Monitor is off. |
 | `GET` `POST` | `/api/v1/darkweb/investigations` | List investigations / start one: `{"query", "preset", "customInstructions"?}` answers `202` with its `id`. `400` on an empty query (or one over 500 characters) or an unknown preset. |
 | `GET` `DELETE` | `/api/v1/darkweb/investigations/:id` | One investigation: status, engines, results, report and pivots / delete it (soft, `204`). |
+| `POST` | `/api/v1/darkweb/investigations/:id/preview` | Read one result now over Tor: `{"url"}`, which must be one of this investigation's results exactly. Answers `{title, text, finalUrl}` with at most 2,000 masked characters; `404` while `DARKWEB_PREVIEW_ENABLED` is off or for any other address, `409` without Tor, `422 {withheld: true}` on an abuse-filter match, `502` when the page cannot be read. Nothing is stored. |
 | `POST` | `/api/v1/darkweb/investigations/:id/followup` | Ask a question about a finished report: `{"question"}`. Answered from the saved report and result list only; `409` while the report is not ready or no model is configured. |
 | `GET` | `/api/v1/darkweb/presets` | The investigation presets and the report sections each one writes. |
 | `GET` `PUT` | `/api/v1/settings` | Runtime settings. |
