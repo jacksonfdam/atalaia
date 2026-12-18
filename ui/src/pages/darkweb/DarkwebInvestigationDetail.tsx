@@ -5,6 +5,7 @@ import { api } from '../../api/client';
 import { Window, Body, Loading, Notice, Empty, StatusBadge, relativeTime, TableScroll } from '../../components/ui';
 import type { Investigation, SettingsPayload } from '../../types';
 import { DarkwebTabs } from './DarkwebTabs';
+import { PageHead } from '../../components/monitor';
 import { ReportMarkdown } from './ReportMarkdown';
 import { PreviewPanel, useResultPreview } from './resultPreview';
 import { CopyText, STATUS_TEXT, isRunning, usePoll } from './investigationShared';
@@ -90,153 +91,221 @@ export function DarkwebInvestigationDetail({ onAuthLost }: { onAuthLost: () => v
 
   return (
     <>
-      <DarkwebTabs />
-      <Window
-        title={`DARKWEB.INVESTIGATION #${row.id}`}
-        note={row.preset}
-        actions={
+      <PageHead
+        crumbs={
           <>
-            {isRunning(row.status) ? null : (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => pivot(row.query, row.custom_instructions)}
-                title="Start a new investigation with the same query, focus and instructions"
-              >
-                Run again
-              </button>
-            )}
-            <button type="button" onClick={remove}>
-              Delete
-            </button>
+            <Link to="/darkweb/investigations">Investigations</Link> / #{row.id}
           </>
         }
-      >
-        <Body>
-          <h3 style={{ marginTop: 0 }}>{row.query}</h3>
-          <p>
-            <StatusBadge status={row.status} /> {STATUS_TEXT[row.status]}
-            {row.error ? <span className="muted"> ({row.error})</span> : null}
-          </p>
-          <p className="muted" style={{ fontSize: '0.72rem' }}>
-            {row.refined_query && row.refined_query !== row.query ? `Searched as "${row.refined_query}" · ` : ''}
-            {row.engine_stats.length ? `${answered} of ${row.engine_stats.length} engines returned results · ` : ''}
-            {row.model ? `${row.model} · ` : ''}started {relativeTime(row.created_at)}
-            {row.finished_at ? `, finished ${relativeTime(row.finished_at)}` : ''}
-          </p>
-          {row.custom_instructions ? <p className="muted">Instructions: {row.custom_instructions}</p> : null}
-          {message ? <Notice kind={message.kind}>{message.text}</Notice> : null}
-          {isRunning(row.status) ? <Loading what="report" /> : null}
-        </Body>
-      </Window>
-
-      {row.report_md ? (
-        <Window title="REPORT">
-          <Body>
-            <ReportMarkdown source={row.report_md} />
-            <p className="muted" style={{ fontSize: '0.68rem' }}>
-              Written by a model from untrusted pages. Every claim should cite its source; check it there before acting.
-            </p>
-          </Body>
-        </Window>
-      ) : null}
-
-      {row.pivots.length ? (
-        <Window title="PIVOTS">
-          <Body>
-            <div className="row" style={{ gap: '0.4rem', flexWrap: 'wrap' }}>
-              {row.pivots.map(p => (
-                <button key={p} type="button" className="chip" disabled={busy} onClick={() => pivot(p)} title="Start a new investigation">
-                  {p}
+        title={row.query}
+        meta={
+          <>
+            <StatusBadge status={row.status} />
+            <span className="muted" style={{ fontSize: '0.72rem' }}>
+              {STATUS_TEXT[row.status]}
+              {row.error ? ` (${row.error})` : ''}
+            </span>
+          </>
+        }
+        actions={
+          <>
+            <div className="row">
+              {isRunning(row.status) ? null : (
+                <button
+                  type="button"
+                  className="primary"
+                  disabled={busy}
+                  onClick={() => pivot(row.query, row.custom_instructions)}
+                  title="Start a new investigation with the same query, focus and instructions"
+                >
+                  Run again
                 </button>
-              ))}
-            </div>
-          </Body>
-        </Window>
-      ) : null}
-
-      {row.status === 'ok' ? (
-        <Window title="FOLLOW-UP">
-          <Body>
-            {row.followups.map((f, i) => (
-              <div key={i} style={{ marginBottom: '0.75rem' }}>
-                <strong>{f.question}</strong>
-                <ReportMarkdown source={f.answer} />
-              </div>
-            ))}
-            <form onSubmit={ask} className="row" style={{ gap: '0.4rem' }}>
-              <input
-                type="text"
-                value={question}
-                onChange={e => setQuestion(e.target.value)}
-                placeholder="Ask about this report"
-                maxLength={1000}
-                aria-label="Follow-up question"
-                style={{ flex: 1 }}
-              />
-              <button type="submit" disabled={busy || !question.trim()}>
-                Ask
+              )}
+              <button type="button" onClick={remove}>
+                Delete
               </button>
-            </form>
-            <p className="muted" style={{ fontSize: '0.68rem' }}>Answered from the report and result list only.</p>
-          </Body>
-        </Window>
-      ) : null}
+            </div>
+            <span className="muted" style={{ fontSize: '0.64rem' }}>
+              Investigations run on demand and never alert.
+            </span>
+          </>
+        }
+      />
 
-      <Window title="RESULTS" note={`${row.results.length} found, ${row.selected.length} read`}>
-        {row.results.length === 0 ? (
-          <Body>
-            <Empty>No results.</Empty>
-          </Body>
-        ) : (
-          <Body flush>
-            <TableScroll label="Results">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Title</th>
-                    <th>Address</th>
-                    <th>Engine</th>
-                    {previewOn ? <th /> : null}
-                  </tr>
-                </thead>
-                <tbody>
-                  {row.results.map(r => (
-                    <Fragment key={r.url}>
-                    <tr>
-                      <td>
-                        {r.title}
-                        {row.selected.some(s => s.url === r.url) ? <span className="muted"> · read</span> : null}
-                        {r.hostLabel ? <span className="muted"> · {r.hostLabel}</span> : null}
-                        {r.snippet ? <div className="muted">{r.snippet}</div> : null}
-                      </td>
-                      <td>
-                        <CopyText text={r.url} />
-                      </td>
-                      <td className="tight">{r.engine}</td>
-                      {previewOn ? (
-                        <td className="tight">
-                          <button type="button" className="link" onClick={() => togglePreview(r.url)} aria-expanded={preview?.url === r.url}>
-                            {preview?.url === r.url ? 'Close' : 'Preview'}
-                          </button>
-                        </td>
-                      ) : null}
-                    </tr>
-                    {previewOn && preview?.url === r.url ? (
+      <DarkwebTabs />
+
+      {message ? <Notice kind={message.kind}>{message.text}</Notice> : null}
+
+      <div className="split">
+        <div className="stack">
+          {isRunning(row.status) ? (
+            <Window title="REPORT" accent="var(--violet)">
+              <Body>
+                <Loading what="report" />
+              </Body>
+            </Window>
+          ) : null}
+
+          {row.report_md ? (
+            <Window title="REPORT" accent="var(--violet)">
+              <Body>
+                <ReportMarkdown source={row.report_md} />
+                <p className="muted" style={{ fontSize: '0.68rem' }}>
+                  Written by a model from untrusted pages. Every claim should cite its source; check it there before
+                  acting.
+                </p>
+              </Body>
+            </Window>
+          ) : null}
+
+          <Window
+            title="EVIDENCE.LST"
+            note={`${row.results.length} found, ${row.selected.length} read`}
+            accent="var(--orange)"
+          >
+            {row.results.length === 0 ? (
+              <Body>
+                <Empty>No results.</Empty>
+              </Body>
+            ) : (
+              <Body flush>
+                <TableScroll label="Results">
+                  <table>
+                    <thead>
                       <tr>
-                        <td colSpan={4}>
-                          <PreviewPanel preview={preview} />
-                        </td>
+                        <th>Result</th>
+                        <th>Address</th>
+                        <th>Engine</th>
+                        {previewOn ? <th /> : null}
                       </tr>
-                    ) : null}
-                    </Fragment>
+                    </thead>
+                    <tbody>
+                      {row.results.map(r => (
+                        <Fragment key={r.url}>
+                          <tr>
+                            <td>
+                              {r.title}
+                              {row.selected.some(s => s.url === r.url) ? <span className="muted"> · read</span> : null}
+                              {r.hostLabel ? <span className="muted"> · {r.hostLabel}</span> : null}
+                              {r.snippet ? <div className="muted mono" style={{ fontSize: '0.64rem' }}>{r.snippet}</div> : null}
+                            </td>
+                            <td>
+                              <CopyText text={r.url} />
+                            </td>
+                            <td className="tight">{r.engine}</td>
+                            {previewOn ? (
+                              <td className="tight">
+                                <button
+                                  type="button"
+                                  onClick={() => togglePreview(r.url)}
+                                  aria-expanded={preview?.url === r.url}
+                                >
+                                  {preview?.url === r.url ? 'Close' : 'Preview'}
+                                </button>
+                              </td>
+                            ) : null}
+                          </tr>
+                          {previewOn && preview?.url === r.url ? (
+                            <tr>
+                              <td colSpan={4}>
+                                <PreviewPanel preview={preview} />
+                              </td>
+                            </tr>
+                          ) : null}
+                        </Fragment>
+                      ))}
+                    </tbody>
+                  </table>
+                </TableScroll>
+              </Body>
+            )}
+            <Body>
+              <p className="muted" style={{ fontSize: '0.66rem', margin: 0 }}>
+                Snippets are masked by the engine and by Atalaia. A preview is read over Tor when asked, masked, and not
+                stored.
+              </p>
+            </Body>
+          </Window>
+
+          {row.status === 'ok' ? (
+            <Window title="FOLLOW-UP" accent="var(--cyan)">
+              <Body>
+                {row.followups.map((f, i) => (
+                  <div key={i} style={{ marginBottom: '0.75rem' }}>
+                    <strong>{f.question}</strong>
+                    <ReportMarkdown source={f.answer} />
+                  </div>
+                ))}
+                <form onSubmit={ask} className="row" style={{ gap: '0.4rem' }}>
+                  <input
+                    type="text"
+                    value={question}
+                    onChange={e => setQuestion(e.target.value)}
+                    placeholder="Ask about this report"
+                    maxLength={1000}
+                    aria-label="Follow-up question"
+                    style={{ flex: 1 }}
+                  />
+                  <button type="submit" disabled={busy || !question.trim()}>
+                    Ask
+                  </button>
+                </form>
+                <p className="muted" style={{ fontSize: '0.68rem' }}>Answered from the report and result list only.</p>
+              </Body>
+            </Window>
+          ) : null}
+        </div>
+
+        <div className="stack">
+          <Window title="INVESTIGATION.DAT" note={row.preset} accent="var(--violet)">
+            <Body>
+              <dl className="kv compact">
+                <dt>Query</dt>
+                <dd className="mono">{row.query}</dd>
+                {row.refined_query && row.refined_query !== row.query ? (
+                  <>
+                    <dt>Searched as</dt>
+                    <dd className="mono">{row.refined_query}</dd>
+                  </>
+                ) : null}
+                <dt>Preset</dt>
+                <dd>{row.preset}</dd>
+                <dt>Engines</dt>
+                <dd>{row.engine_stats.length ? `${answered} of ${row.engine_stats.length} returned results` : '—'}</dd>
+                <dt>Model</dt>
+                <dd className="mono">{row.model ?? '—'}</dd>
+                <dt>Started</dt>
+                <dd>{relativeTime(row.created_at)}</dd>
+                <dt>Finished</dt>
+                <dd>{row.finished_at ? relativeTime(row.finished_at) : '—'}</dd>
+                {row.custom_instructions ? (
+                  <>
+                    <dt>Instructions</dt>
+                    <dd>{row.custom_instructions}</dd>
+                  </>
+                ) : null}
+              </dl>
+            </Body>
+          </Window>
+
+          {row.pivots.length ? (
+            <Window title="PIVOTS" accent="var(--lime)">
+              <Body>
+                <p className="muted" style={{ fontSize: '0.68rem', marginTop: 0 }}>
+                  Each starts a new investigation with the same focus.
+                </p>
+                <div className="row" style={{ gap: '0.4rem', flexWrap: 'wrap' }}>
+                  {row.pivots.map(p => (
+                    <button key={p} type="button" className="chip" disabled={busy} onClick={() => pivot(p)}>
+                      {p}
+                    </button>
                   ))}
-                </tbody>
-              </table>
-            </TableScroll>
-          </Body>
-        )}
-      </Window>
+                </div>
+              </Body>
+            </Window>
+          ) : null}
+        </div>
+      </div>
     </>
   );
 }

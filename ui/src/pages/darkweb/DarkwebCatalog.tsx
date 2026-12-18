@@ -3,7 +3,7 @@ import { useApi } from '../../hooks/useApi';
 import { api } from '../../api/client';
 import { Window, Body, Loading, Notice, Empty, StatusBadge, relativeTime, TableScroll } from '../../components/ui';
 import type { DarkwebCatalogPayload, DarkwebCatalogState, DarkwebEntryStatus } from '../../types';
-import { DarkwebTabs } from './DarkwebTabs';
+import { DarkwebHead, DarkwebTabs } from './DarkwebTabs';
 
 /**
  * The deepdarkCTI catalog as Atalaia last read it. Addresses are shown as text
@@ -37,6 +37,7 @@ export function DarkwebCatalog({ onAuthLost }: { onAuthLost: () => void }) {
 
   return (
     <>
+      <DarkwebHead />
       <DarkwebTabs />
       <Window
         title="DARKWEB.CATALOG"

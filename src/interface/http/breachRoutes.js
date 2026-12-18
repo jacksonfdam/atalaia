@@ -97,6 +97,8 @@ function presentIncident(incident, available) {
         statusChangedBy: incident.statusChangedBy,
         statusChangedAt: incident.statusChangedAt,
         resolvedAt: incident.resolvedAt,
+        // When the one instant alert went out; null until it has.
+        notifiedAt: incident.notifiedAt ?? null,
     };
 }
 

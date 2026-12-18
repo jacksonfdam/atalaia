@@ -2,9 +2,10 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api/client';
 import { useApi } from '../hooks/useApi';
-import { Window, Body, Loading, Notice, Empty, SeverityBadge, formatDate, TableScroll } from '../components/ui';
+import { Window, Body, Loading, Notice, Empty, SeverityBadge, StatusBadge, formatDate, TableScroll } from '../components/ui';
 import { DependencyReportView } from '../components/DependencyReportView';
-import type { WeeklyReport, ReportSection, DependencyReport } from '../types';
+import { Disclosure, PageHead } from '../components/monitor';
+import type { WeeklyReport, ReportSection, DependencyReport, DarkwebReportSection, DarkwebReportItem } from '../types';
 
 type Tab = 'digest' | 'dependencies';
 
@@ -59,6 +60,15 @@ export function Reports({ onAuthLost }: { onAuthLost: () => void }) {
 
   return (
     <>
+      <PageHead
+        title="Reports"
+        subtitle={
+          report
+            ? `What appeared in the last ${report.windowDays} days that reaches this fleet, and what it is built with.`
+            : 'What appeared this week that reaches this fleet, and what it is built with.'
+        }
+      />
+
       <Window
         title="REPORTS"
         accent="var(--violet)"
@@ -88,6 +98,19 @@ export function Reports({ onAuthLost }: { onAuthLost: () => void }) {
 
       {tab === 'digest' ? (
       <>
+      <Window title="DELIVERY.CFG" accent="var(--cyan)">
+        <Body>
+          <p style={{ margin: '0 0 0.3rem' }}>
+            <strong>Sent automatically every week</strong> — Mondays at 09:00 unless{' '}
+            <code>WEEKLY_REPORT_CRON</code> sets another schedule.
+          </p>
+          <p className="muted" style={{ margin: 0 }}>
+            This digest goes out by email and as a Telegram digest — what is on this page is what they carry. Each
+            repository's subscribers get a copy scoped to their repositories.
+          </p>
+        </Body>
+      </Window>
+
       <Window
         title="REPORT.TXT"
         note={report ? `${report.windowDays} days` : undefined}
@@ -128,8 +151,19 @@ export function Reports({ onAuthLost }: { onAuthLost: () => void }) {
                 <Stat label="Deps behind" value={report.dependencies.count} />
               </div>
 
+              <div className="row" style={{ marginTop: '0.6rem' }}>
+                <span className="label-small">Open now: {report.openTotal}</span>
+                {['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'UNKNOWN'].map(severity =>
+                  report.openBySeverity[severity] ? (
+                    <span key={severity} className="badge" data-severity={severity}>
+                      {severity} {report.openBySeverity[severity]}
+                    </span>
+                  ) : null
+                )}
+              </div>
+
               <p className="muted" style={{ marginTop: '0.5rem' }}>
-                {report.openTotal} still open in total. The Vulnerabilities page counts{' '}
+                The Vulnerabilities page counts{' '}
                 <strong>{report.affecting.openCount + (report.infrastructure.openCount ?? 0)}</strong> as
                 affecting this fleet — the same findings, with containers and CI folded in rather
                 than split out.
@@ -147,6 +181,7 @@ export function Reports({ onAuthLost }: { onAuthLost: () => void }) {
             accent="var(--severity-critical)"
           >
             <Body>
+              <Disclosure summary="Affects our code" count={report.affecting.count} open>
               {report.affecting.repositories.length === 0 ? (
                 <Empty>Nothing new reached a tracked repository this period.</Empty>
               ) : (
@@ -210,11 +245,13 @@ export function Reports({ onAuthLost }: { onAuthLost: () => void }) {
                   </div>
                 ))
               )}
+              </Disclosure>
             </Body>
           </Window>
 
           <FlatSection
             title="CONTAINERS_AND_CI.LST"
+            label="Containers and CI"
             note="These reach a container image or a CI action, not application code."
             section={report.infrastructure}
             accent="var(--orange)"
@@ -222,6 +259,7 @@ export function Reports({ onAuthLost }: { onAuthLost: () => void }) {
 
           <FlatSection
             title="EVERYTHING_ELSE.LST"
+            label="Everything else"
             note="Published somewhere, naming nothing this fleet ships."
             section={report.other}
             accent="var(--win-mid)"
@@ -234,6 +272,7 @@ export function Reports({ onAuthLost }: { onAuthLost: () => void }) {
               accent="var(--lime)"
             >
               <Body>
+                <Disclosure summary="Dependencies behind" count={report.dependencies.count}>
                 <p className="muted" style={{ marginBottom: '0.5rem' }}>
                   The registry has a newer release than the manifest allows. Whether that upgrade is
                   safe is a question about your code.
@@ -264,9 +303,12 @@ export function Reports({ onAuthLost }: { onAuthLost: () => void }) {
                     ) : null}
                   </div>
                 ))}
+                </Disclosure>
               </Body>
             </Window>
           ) : null}
+
+          {report.darkweb ? <DarkwebSection section={report.darkweb} /> : null}
         </>
       ) : null}
       </>
@@ -303,11 +345,13 @@ function Stat({
 /** A capped section: the count is the truth, the rows are a sample of it. */
 function FlatSection({
   title,
+  label,
   note,
   section,
   accent,
 }: {
   title: string;
+  label: string;
   note: string;
   section: ReportSection;
   accent: string;
@@ -317,6 +361,7 @@ function FlatSection({
   return (
     <Window title={title} note={`${section.count}`} accent={accent}>
       <Body>
+        <Disclosure summary={label} count={section.count}>
         <p className="muted" style={{ marginBottom: '0.5rem' }}>
           {note}
         </p>
@@ -353,7 +398,96 @@ function FlatSection({
             Showing {section.shown} of {section.count}. The Vulnerabilities page lists them all.
           </p>
         ) : null}
+        </Disclosure>
       </Body>
     </Window>
   );
+}
+
+/**
+ * The digest's dark-web section: ransomware leak-site listings and dark-web
+ * mentions first seen in the window, and the investigations run in it. Present
+ * and saying so when the week was quiet. The counts are the whole; the rows a
+ * sample of up to ten.
+ */
+function DarkwebSection({ section }: { section: DarkwebReportSection }) {
+  const total = section.listings.count + section.mentions.count + section.investigations.count;
+  return (
+    <Window title="DARK_WEB.LST" note={`${total}`} accent="var(--pink)">
+      <Body>
+        <Disclosure summary="Dark web" count={total} open={!section.quiet}>
+          <p className="muted" style={{ marginTop: 0 }}>
+            {section.summary}.
+          </p>
+          <DarkwebItems label="Ransomware leak-site listings" list={section.listings} />
+          <DarkwebItems label="Dark-web mentions" list={section.mentions} />
+          {section.investigations.count > 0 ? (
+            <>
+              <p className="label-small" style={{ margin: '0.7rem 0 0.3rem' }}>
+                Investigations ({section.investigations.count})
+              </p>
+              <TableScroll label="Investigations">
+                <table>
+                  <tbody>
+                    {section.investigations.items.map(item => (
+                      <tr key={item.id}>
+                        <td className="mono">
+                          <Link to={`/darkweb/investigations/${item.id}`}>{item.query}</Link>
+                        </td>
+                        <td className="tight">
+                          <StatusBadge status={item.status} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </TableScroll>
+              <Shown count={section.investigations.count} shown={section.investigations.items.length} />
+            </>
+          ) : null}
+        </Disclosure>
+      </Body>
+    </Window>
+  );
+}
+
+function DarkwebItems({ label, list }: { label: string; list: { count: number; items: DarkwebReportItem[] } }) {
+  if (list.count === 0) return null;
+  return (
+    <>
+      <p className="label-small" style={{ margin: '0.7rem 0 0.3rem' }}>
+        {label} ({list.count})
+      </p>
+      <TableScroll label={label}>
+        <table>
+          <tbody>
+            {list.items.map(item => (
+              <tr key={item.id}>
+                <td>
+                  <Link to={`/breach/incidents/${item.id}`}>{item.title}</Link>
+                </td>
+                <td className="tight">
+                  <SeverityBadge severity={item.severity} />
+                </td>
+                <td className="tight mono">{item.source ?? '—'}</td>
+                <td className="tight">{formatDate(item.firstSeenAt)}</td>
+                <td className="tight">
+                  <StatusBadge status={item.status} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </TableScroll>
+      <Shown count={list.count} shown={list.items.length} />
+    </>
+  );
+}
+
+function Shown({ count, shown }: { count: number; shown: number }) {
+  return count > shown ? (
+    <p className="muted" style={{ marginTop: '0.3rem' }}>
+      Showing {shown} of {count}.
+    </p>
+  ) : null;
 }

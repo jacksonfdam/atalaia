@@ -1,4 +1,5 @@
-import { Fragment, useState } from 'react';
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { api } from '../../api/client';
 import { useApi } from '../../hooks/useApi';
 import {
@@ -9,31 +10,35 @@ import {
   Empty,
   SeverityBadge,
   StatusBadge,
+  SEVERITY_COLOR,
   relativeTime,
   TableScroll,
 } from '../../components/ui';
-import { ReconTabs } from './ReconTabs';
+import { AiRiskBadge } from '../../components/AssessmentPanel';
+import { Disclosure, severityRank } from '../../components/monitor';
+import type { MonitoredAsset, SettingsPayload } from '../../types';
+import { ReconHead, ReconTabs, ScanButton } from './ReconTabs';
 import type { DorkFindingView } from './types';
-import { AiRiskBadge, AssessmentPanel } from '../../components/AssessmentPanel';
 
-const FILTERS: { value: string; label: string }[] = [
-  { value: '', label: 'All' },
-  { value: 'OPEN', label: 'Open' },
-  { value: 'ACKNOWLEDGED', label: 'Acknowledged' },
-  { value: 'RESOLVED', label: 'Resolved' },
-];
+type Card = { assetId: number; value: string; findings: DorkFindingView[] };
 
 /**
- * Exposures the active recon scan has found, filterable by status, plus the
- * button that queues a scan. Each row shows the masked evidence hint only; the
- * raw snippet is revealed through a separate deliberate call, not listed here.
+ * The Recon Monitor's landing page: one card per domain with its findings,
+ * worst first. Each row shows the masked evidence hint only; the raw snippet
+ * is revealed on the domain's page, through a separate deliberate call.
+ *
+ * With the Breach Monitor on, the monitored assets fill in what the findings
+ * alone cannot say: which domains were searched and found nothing, and which
+ * are third-party domains Recon never searches.
  */
 export function ReconFindings({ onAuthLost }: { onAuthLost: () => void }) {
-  const [status, setStatus] = useState('');
-  const path = status ? `/recon-monitor/findings?status=${status}` : '/recon-monitor/findings';
+  const [needsAction, setNeedsAction] = useState(true);
+  const path = needsAction ? '/recon-monitor/findings?status=OPEN' : '/recon-monitor/findings';
   const list = useApi<{ findings: DorkFindingView[] }>(path, onAuthLost);
-  const [busy, setBusy] = useState<number | 'scan' | null>(null);
-  const [open, setOpen] = useState<number | null>(null);
+  const settings = useApi<SettingsPayload>('/settings', onAuthLost);
+  const breachOn = settings.data?.settings.find(item => item.key === 'breachMonitor.enabled')?.value === true;
+  const assets = useApi<{ assets: MonitoredAsset[] }>(breachOn ? '/breach-monitor/assets' : null, onAuthLost);
+  const [busy, setBusy] = useState<number | null>(null);
   const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
 
   async function act(id: number, verb: 'acknowledge' | 'resolve') {
@@ -41,127 +46,97 @@ export function ReconFindings({ onAuthLost }: { onAuthLost: () => void }) {
     setMessage(null);
     try {
       await api.post(`/recon-monitor/findings/${id}/${verb}`);
-      setMessage({ kind: 'ok', text: `Finding ${id} ${verb}d` });
+      setMessage({ kind: 'ok', text: `Finding ${id} ${verb}d.` });
       list.reload();
     } catch (err) {
       setMessage({ kind: 'error', text: (err as Error).message });
+      list.reload();
     } finally {
       setBusy(null);
     }
   }
 
-  async function scan() {
-    setBusy('scan');
-    setMessage(null);
-    try {
-      const res = await api.post<{ accepted: boolean }>('/recon-monitor/scan');
-      setMessage({
-        kind: 'ok',
-        text: res.accepted ? 'Recon scan queued.' : 'A recon scan is already running.',
-      });
-    } catch (err) {
-      setMessage({ kind: 'error', text: (err as Error).message });
-    } finally {
-      setBusy(null);
-    }
-  }
+  const findings = list.data?.findings ?? [];
+  const cards = groupByAsset(findings);
+  const withFindings = new Set(cards.map(card => card.assetId));
+  const live = (assets.data?.assets ?? []).filter(asset => asset.enabled);
+  // What the scan searches: the operator's own domains, and terms opted in.
+  const searched = live.filter(
+    asset => (asset.kind === 'DOMAIN' && asset.ownership === 'owned') || (asset.kind !== 'DOMAIN' && asset.reconEnabled)
+  );
+  const quiet = searched.filter(asset => !withFindings.has(asset.id));
+  const thirdParty = live.filter(asset => asset.kind === 'DOMAIN' && asset.ownership === 'third_party');
 
   return (
     <>
+      <ReconHead onAuthLost={onAuthLost} actions={<ScanButton onAuthLost={onAuthLost} />} />
       <ReconTabs />
 
-      <Window
-        title="RECON_FINDINGS.LOG"
-        note={list.data ? `${list.data.findings.length} shown` : undefined}
-        accent="var(--severity-high)"
-        actions={
-          <div className="row" style={{ gap: '0.4rem' }}>
-            <select value={status} onChange={e => setStatus(e.target.value)}>
-              {FILTERS.map(f => (
-                <option key={f.value} value={f.value}>
-                  {f.label}
-                </option>
-              ))}
-            </select>
-            <button className="primary" disabled={busy === 'scan'} onClick={scan}>
-              Run scan
-            </button>
-          </div>
-        }
-      >
-        <Body flush>
-          {message ? (
-            <Body>
-              <Notice kind={message.kind}>{message.text}</Notice>
-            </Body>
-          ) : null}
-          {list.loading && !list.data ? (
-            <Body>
-              <Loading what="findings" />
-            </Body>
-          ) : null}
-          {list.error ? (
-            <Body>
-              <Notice kind="error">{list.error}</Notice>
-            </Body>
-          ) : null}
+      <div className="toolbar" role="group" aria-label="Filter" style={{ marginBottom: 0 }}>
+        <button className={needsAction ? 'primary' : ''} aria-pressed={needsAction} onClick={() => setNeedsAction(true)}>
+          Needs action
+        </button>
+        <button className={!needsAction ? 'primary' : ''} aria-pressed={!needsAction} onClick={() => setNeedsAction(false)}>
+          All
+        </button>
+      </div>
 
-          {list.data && list.data.findings.length === 0 ? (
-            <Body>
-              <Empty>No findings{status ? ` with status ${status}` : ''}.</Empty>
-            </Body>
-          ) : null}
+      {message ? <Notice kind={message.kind}>{message.text}</Notice> : null}
+      {list.error ? <Notice kind="error">{list.error}</Notice> : null}
+      {list.loading && !list.data ? <Loading what="findings" /> : null}
 
-          {list.data && list.data.findings.length > 0 ? (
-            <TableScroll label="Findings">
+      {list.data && cards.length === 0 ? (
+        <Window title="RECON_FINDINGS.LOG" accent="var(--green)">
+          <Body>
+            <Empty>
+              {needsAction
+                ? 'Nothing open. Every domain searched so far came back clean, or was handled.'
+                : 'No findings yet. Run a scan once a search provider is set up under Providers.'}
+            </Empty>
+          </Body>
+        </Window>
+      ) : null}
+
+      {cards.map(card => (
+        <Window
+          key={card.assetId}
+          title={card.value.toUpperCase()}
+          note={`${card.findings.length} ${needsAction ? 'open' : 'shown'}`}
+          accent={SEVERITY_COLOR[card.findings[0]?.severity] ?? 'var(--severity-unknown)'}
+          actions={
+            <Link className="button" to={`/recon/assets/${card.assetId}`}>
+              Open domain ›
+            </Link>
+          }
+        >
+          <Body flush>
+            <TableScroll label={`Findings for ${card.value}`}>
               <table>
-                <thead>
-                  <tr>
-                    <th>URL</th>
-                    <th>Asset</th>
-                    <th>Category</th>
-                    <th>Severity</th>
-                    <th>AI risk</th>
-                    <th>Verdict</th>
-                    <th>Status</th>
-                    <th>Seen</th>
-                    <th></th>
-                  </tr>
-                </thead>
                 <tbody>
-                  {list.data.findings.map(finding => (
-                    <Fragment key={finding.id}>
-                    <tr>
+                  {card.findings.map(finding => (
+                    <tr key={finding.id}>
                       <td>
-                        <a href={finding.url} target="_blank" rel="noreferrer noopener">
+                        <Link to={`/recon/assets/${card.assetId}?finding=${finding.id}`} className="mono">
                           {finding.url}
-                        </a>
-                        {finding.evidenceHint ? (
-                          <div className="muted mono" style={{ fontSize: '0.62rem' }}>
-                            {finding.evidenceHint}
-                          </div>
-                        ) : null}
+                        </Link>
+                        <div className="muted" style={{ fontSize: '0.62rem' }}>
+                          {finding.evidenceHint ? <span className="mono">{finding.evidenceHint} · </span> : null}
+                          {finding.category ?? 'uncategorised'} · first seen {relativeTime(finding.firstObservedAt)}
+                        </div>
                       </td>
-                      <td className="tight mono">{finding.assetValue}</td>
-                      <td className="tight mono">{finding.category}</td>
                       <td className="tight">
                         <SeverityBadge severity={finding.severity} />
                       </td>
                       <td className="tight">
                         <AiRiskBadge assessment={finding.assessment} />
                       </td>
-                      <td className="tight mono">{finding.verdict}</td>
                       <td className="tight">
                         <StatusBadge status={finding.status} />
                       </td>
-                      <td className="tight">{relativeTime(finding.observedAt)}</td>
-                      <td className="tight">
-                        <button onClick={() => setOpen(open === finding.id ? null : finding.id)}>
-                          {open === finding.id ? 'Hide' : 'Details'}
-                        </button>
+                      <td className="tight cell-actions">
                         {finding.status === 'OPEN' ? (
                           <button disabled={busy === finding.id} onClick={() => act(finding.id, 'acknowledge')}>
-                            Ack
+                            Acknowledge
                           </button>
                         ) : null}
                         {finding.status !== 'RESOLVED' ? (
@@ -169,32 +144,62 @@ export function ReconFindings({ onAuthLost }: { onAuthLost: () => void }) {
                             Resolve
                           </button>
                         ) : null}
+                        <Link className="button" to={`/recon/assets/${card.assetId}?finding=${finding.id}`}>
+                          ›<span className="visually-hidden">Details</span>
+                        </Link>
                       </td>
                     </tr>
-                    {open === finding.id ? (
-                      <tr>
-                        <td colSpan={9}>
-                          {finding.remediation ? (
-                            <p>
-                              <strong>How to fix:</strong> {finding.remediation}
-                            </p>
-                          ) : null}
-                          <AssessmentPanel
-                            assessment={finding.assessment}
-                            regeneratePath={`/recon-monitor/findings/${finding.id}/assessment`}
-                            onRegenerated={list.reload}
-                          />
-                        </td>
-                      </tr>
-                    ) : null}
-                    </Fragment>
                   ))}
                 </tbody>
               </table>
             </TableScroll>
-          ) : null}
-        </Body>
-      </Window>
+          </Body>
+        </Window>
+      ))}
+
+      {quiet.length > 0 ? (
+        <Disclosure summary={needsAction ? 'Nothing open' : 'No findings'} count={quiet.length}>
+          <ul className="plain-list">
+            {quiet.map(asset => (
+              <li key={asset.id}>
+                <Link to={`/recon/assets/${asset.id}`} className="mono">
+                  {asset.value}
+                </Link>{' '}
+                <span className="muted">{asset.kind === 'DOMAIN' ? 'domain' : `${asset.kind.toLowerCase()} term`}</span>
+              </li>
+            ))}
+          </ul>
+        </Disclosure>
+      ) : null}
+
+      {thirdParty.length > 0 ? (
+        <Disclosure summary="Third-party domains" count={thirdParty.length} note="never searched by Recon">
+          <p className="muted" style={{ marginTop: 0 }}>
+            Watched by the Breach Monitor and on the dark web. Recon only searches domains you own.
+          </p>
+          <ul className="plain-list">
+            {thirdParty.map(asset => (
+              <li key={asset.id} className="mono">
+                {asset.value}
+              </li>
+            ))}
+          </ul>
+        </Disclosure>
+      ) : null}
     </>
   );
+}
+
+/** One card per asset, worst finding first; cards ordered by their worst finding. */
+function groupByAsset(findings: DorkFindingView[]): Card[] {
+  const cards = new Map<number, Card>();
+  for (const finding of findings) {
+    const card = cards.get(finding.assetId) ?? { assetId: finding.assetId, value: finding.assetValue, findings: [] };
+    card.findings.push(finding);
+    cards.set(finding.assetId, card);
+  }
+  const bySeverity = (a: DorkFindingView, b: DorkFindingView) => severityRank(a.severity) - severityRank(b.severity);
+  return [...cards.values()]
+    .map(card => ({ ...card, findings: [...card.findings].sort(bySeverity) }))
+    .sort((a, b) => bySeverity(a.findings[0], b.findings[0]) || a.value.localeCompare(b.value));
 }

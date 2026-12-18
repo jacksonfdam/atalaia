@@ -88,6 +88,8 @@ export interface DorkFindingView {
   assessment: Assessment | null;
   firstObservedAt: string | null;
   observedAt: string | null;
+  /** When the alert went out; null below the alert threshold or until sent. */
+  notifiedAt?: string | null;
 }
 
 export interface ScanState {

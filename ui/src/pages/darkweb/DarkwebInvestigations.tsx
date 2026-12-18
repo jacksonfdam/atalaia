@@ -4,7 +4,7 @@ import { useApi } from '../../hooks/useApi';
 import { api } from '../../api/client';
 import { Window, Body, Loading, Notice, Empty, StatusBadge, relativeTime, TableScroll } from '../../components/ui';
 import type { InvestigationPreset, InvestigationSummary } from '../../types';
-import { DarkwebTabs } from './DarkwebTabs';
+import { DarkwebHead, DarkwebTabs } from './DarkwebTabs';
 import { STATUS_TEXT, isRunning, usePoll } from './investigationShared';
 
 /**
@@ -44,7 +44,8 @@ export function DarkwebInvestigations({ onAuthLost }: { onAuthLost: () => void }
   if (presets.error) {
     return (
       <>
-        <DarkwebTabs />
+        <DarkwebHead />
+      <DarkwebTabs />
         <Window title="DARKWEB.INVESTIGATIONS">
           <Body>
             <Notice kind="warn">
@@ -62,6 +63,7 @@ export function DarkwebInvestigations({ onAuthLost }: { onAuthLost: () => void }
 
   return (
     <>
+      <DarkwebHead />
       <DarkwebTabs />
       <Window title="DARKWEB.INVESTIGATE">
         <Body>

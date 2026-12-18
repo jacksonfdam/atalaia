@@ -31,7 +31,6 @@ const Repositories = page<AuthProps>(() => import('./pages/Repositories'), 'Repo
 const RepositoryDetail = page<AuthProps>(() => import('./pages/RepositoryDetail'), 'RepositoryDetail');
 const Settings = page<AuthProps & { session: SessionInfo }>(() => import('./pages/Settings'), 'Settings');
 
-const BreachOverview = page<AuthProps>(() => import('./pages/breach/BreachOverview'), 'BreachOverview');
 const BreachAssets = page<AuthProps>(() => import('./pages/breach/BreachAssets'), 'BreachAssets');
 const BreachIncidents = page<AuthProps>(() => import('./pages/breach/BreachIncidents'), 'BreachIncidents');
 const BreachIncidentDetail = page<AuthProps>(
@@ -41,15 +40,16 @@ const BreachIncidentDetail = page<AuthProps>(
 const BreachSources = page<AuthProps>(() => import('./pages/breach/BreachSources'), 'BreachSources');
 const BreachImport = page<AuthProps>(() => import('./pages/breach/BreachImport'), 'BreachImport');
 
+const DarkwebMentions = page<AuthProps>(() => import('./pages/darkweb/DarkwebMentions'), 'DarkwebMentions');
 const DarkwebCatalog = page<AuthProps>(() => import('./pages/darkweb/DarkwebCatalog'), 'DarkwebCatalog');
 const DarkwebInvestigations = page<AuthProps>(() => import('./pages/darkweb/DarkwebInvestigations'), 'DarkwebInvestigations');
 const DarkwebInvestigationDetail = page<AuthProps>(() => import('./pages/darkweb/DarkwebInvestigationDetail'), 'DarkwebInvestigationDetail');
 
-const ReconOverview = page<AuthProps>(() => import('./pages/recon/ReconOverview'), 'ReconOverview');
 const ReconBuilder = page<AuthProps>(() => import('./pages/recon/ReconBuilder'), 'ReconBuilder');
 const ReconCatalog = page<AuthProps>(() => import('./pages/recon/ReconCatalog'), 'ReconCatalog');
 const ReconProviders = page<AuthProps>(() => import('./pages/recon/ReconProviders'), 'ReconProviders');
 const ReconFindings = page<AuthProps>(() => import('./pages/recon/ReconFindings'), 'ReconFindings');
+const ReconAsset = page<AuthProps>(() => import('./pages/recon/ReconAsset'), 'ReconAsset');
 
 type NavItem = { to: string; label: string; end?: boolean; flag?: 'breach' | 'recon' | 'darkweb' };
 
@@ -218,9 +218,10 @@ function Shell({ onAuthLost, session }: { onAuthLost: () => void; session: Sessi
                 not mounted and the catch-all sends any deep link back home. */}
             {breachEnabled ? (
               <>
-                <Route path="/breach" element={<BreachOverview onAuthLost={onAuthLost} />} />
+                <Route path="/breach" element={<BreachIncidents onAuthLost={onAuthLost} />} />
                 <Route path="/breach/assets" element={<BreachAssets onAuthLost={onAuthLost} />} />
-                <Route path="/breach/incidents" element={<BreachIncidents onAuthLost={onAuthLost} />} />
+                {/* The incident list is the section's landing page now; old links still land there. */}
+                <Route path="/breach/incidents" element={<Navigate to="/breach" replace />} />
                 <Route
                   path="/breach/incidents/:id"
                   element={<BreachIncidentDetail onAuthLost={onAuthLost} />}
@@ -239,18 +240,26 @@ function Shell({ onAuthLost, session }: { onAuthLost: () => void; session: Sessi
             {flags.darkweb ? (
               <Route
                 path="/darkweb"
-                element={<Navigate to={breachEnabled ? '/darkweb/catalog' : '/darkweb/investigations'} replace />}
+                element={
+                  breachEnabled ? (
+                    <DarkwebMentions onAuthLost={onAuthLost} />
+                  ) : (
+                    <Navigate to="/darkweb/investigations" replace />
+                  )
+                }
               />
             ) : null}
             {/* The recon section is feature-flagged like breach: when off, the
                 routes are not mounted and the catch-all sends deep links home. */}
             {reconEnabled ? (
               <>
-                <Route path="/recon" element={<ReconOverview onAuthLost={onAuthLost} />} />
+                <Route path="/recon" element={<ReconFindings onAuthLost={onAuthLost} />} />
+                <Route path="/recon/assets/:assetId" element={<ReconAsset onAuthLost={onAuthLost} />} />
                 <Route path="/recon/builder" element={<ReconBuilder onAuthLost={onAuthLost} />} />
                 <Route path="/recon/catalog" element={<ReconCatalog onAuthLost={onAuthLost} />} />
                 <Route path="/recon/providers" element={<ReconProviders onAuthLost={onAuthLost} />} />
-                <Route path="/recon/findings" element={<ReconFindings onAuthLost={onAuthLost} />} />
+                {/* Findings are the section's landing page now; old links still land there. */}
+                <Route path="/recon/findings" element={<Navigate to="/recon" replace />} />
               </>
             ) : null}
             {/* Organizations and owners are configuration: they live in Settings
