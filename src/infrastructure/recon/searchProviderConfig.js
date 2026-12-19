@@ -3,7 +3,8 @@ import { encrypt, decrypt, maskSecret, canEncrypt } from '../crypto.js';
 import logger from '../logger.js';
 
 /**
- * Per-provider API credentials for search providers (Google CSE, SerpAPI, Bing).
+ * Per-provider API credentials for search providers (Google CSE, SerpAPI, Bing)
+ * and for the keyed attack-surface sources (Shodan), which share the table.
  * Same discipline as breach_source_config: the key is encrypted at rest and
  * never leaves through the API — callers get `hasKey` and a masked `hint` only.
  *

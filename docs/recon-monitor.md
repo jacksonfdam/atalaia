@@ -7,7 +7,7 @@ It runs in two modes, and both ship:
 - **Passive (checklist)** — on by default, outbound-free. It scopes every catalog dork to a domain you give it and renders a ready-to-click Google search URL. Your browser does the searching; Atalaia only builds the links. There is no key, no provider, and nothing leaves the box.
 - **Active (scan)** — opt-in, off until you add a provider key. It runs the enabled dorks against a configured search API (SerpAPI, Bing, Google CSE) for every monitored domain, records what comes back as findings, and alerts on genuinely new exposures.
 
-A third, **attack surface**, is opt-in too (`RECON_SURFACE_ENABLED`, default **off**): it reads what public, passive sources already say about your owned domains — subdomains and certificates from Certificate Transparency logs — and records what changed since the last run. See [Attack surface](#attack-surface).
+A third, **attack surface**, is opt-in too (`RECON_SURFACE_ENABLED`, default **off**): it reads what public, passive sources already say about your owned domains — subdomains and certificates from Certificate Transparency logs, and, if you turn those sources on, the open ports and services Shodan has already seen — and records what changed since the last run. See [Attack surface](#attack-surface).
 
 The feature flag is `RECON_MONITOR_ENABLED` (default **on** — the passive checklist is safe). The active scan has its own switch, `RECON_SCAN_ENABLED` (default **off**). While the feature is off every `/recon-monitor/*` route answers `403 feature_disabled`.
 
@@ -171,6 +171,10 @@ Every source is **passive**: it reads a third party's published data and never s
 | Source | Reports | Key | Notes |
 |--------|---------|-----|-------|
 | `crtsh` | subdomains, certificates | none | Searches the public Certificate Transparency logs through crt.sh. Every publicly trusted certificate is logged, so the names on your certificates map your subdomains, and an unexpected new certificate is worth a look. Only unexpired certificates are kept. |
+| `internetdb` | ports, services | none | Shodan InternetDB: the open ports, CPEs, tags and known CVEs Shodan's own scans saw on an address, refreshed weekly. **Off by default.** Free for non-commercial use only — a commercial deployment needs a Shodan licence, or the keyed source below. |
+| `shodan` | ports, services | `SHODAN_API_KEY` | Shodan's host API under your own plan: each open port with its transport, product and version. **Off by default**; the key is encrypted at rest and never returned. |
+
+The port sources need addresses. Each run resolves the apex and the subdomains Certificate Transparency found (at most 50 names, IPv4) through the system resolver — the same DNS lookup any visitor makes — and asks InternetDB or Shodan about each public address. Private and reserved addresses are dropped before anything is asked. **No packet is ever sent to your hosts**: Atalaia does not port-scan, banner-grab or connect to them; what it reports is what Shodan already saw. Ports and services are only as fresh as Shodan's last scan, and a host Shodan has not scanned reports nothing rather than reading as closed.
 
 Each run is recorded (`GET /recon-monitor/runs?kind=surface`, and `kind=dork` for the active scan, which is recorded the same way), and each item keeps the run it was first and last seen in. An item the sources stop returning is marked removed rather than deleted, and comes back as new if it reappears. Each appearance and disappearance is kept in the change history.
 
@@ -201,4 +205,5 @@ Agents at `/mcp` get four recon tools: `recon_list_dorks`, `recon_checklist` (ou
 | `RECON_NOTIFY_MIN_SEVERITY` | `HIGH` | lowest severity a new exposure alerts on |
 | `RECON_SURFACE_ENABLED` | `false` | arms the attack surface collection |
 | `RECON_SURFACE_CRON` | `0 4 * * *` | attack surface cadence |
+| `SHODAN_API_KEY` | — | pins the Shodan source's key (makes the console field read-only) |
 | `SERPAPI_API_KEY` / `BING_API_KEY` / `GOOGLECSE_API_KEY` | — | pin a provider key (makes the console field read-only) |

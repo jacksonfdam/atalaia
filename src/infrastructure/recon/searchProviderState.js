@@ -2,7 +2,8 @@ import { query, queryAll } from '../db/pool.js';
 import logger from '../logger.js';
 
 /**
- * Operator overrides for a search provider's registry default on/off state.
+ * Operator overrides for a search provider's — or an attack-surface source's —
+ * registry default on/off state (the two registries' names never collide).
  * The same shape as breach_source_state / feed_state: only changed rows are
  * stored, so revising a default in code still reaches existing installations.
  */
