@@ -3,28 +3,34 @@ import { dependenciesWithLatest } from '../infrastructure/cache/repositoryStore.
 import { repositoryLinks } from './exposure.js';
 import { listIncidents } from '../infrastructure/breach/incidentStore.js';
 import { list as listInvestigations } from '../infrastructure/darkweb/investigationStore.js';
+import { listFindings } from '../infrastructure/recon/dorkFindingStore.js';
 import { getSetting } from '../infrastructure/settings.js';
 
 // Enough for any real week; the section's counts say how many were read.
-const DARKWEB_ROWS = 1000;
+const MONITOR_ROWS = 1000;
 
 /**
- * Dark-web rows for the digest, or null when neither the Breach Monitor nor
- * investigations are on: a feature that is off gets no section, not "quiet".
+ * Rows for the monitor sections — dark web, breach, recon — each null while its
+ * monitor is off: a feature that is off gets no section, not "quiet".
  */
-async function darkwebRows({ windowDays = DEFAULT_WINDOW_DAYS, now } = {}) {
-    const [breachOn, investigationsOn] = await Promise.all([
+async function monitorRows({ windowDays = DEFAULT_WINDOW_DAYS, now } = {}) {
+    const [breachOn, investigationsOn, reconOn] = await Promise.all([
         getSetting('breachMonitor.enabled'),
         getSetting('darkweb.investigationsEnabled'),
+        getSetting('reconMonitor.enabled'),
     ]);
-    if (!breachOn && !investigationsOn) return null;
 
     const since = new Date((now ? new Date(now) : new Date()).getTime() - windowDays * 86_400_000);
-    const [incidents, investigations] = await Promise.all([
-        breachOn ? listIncidents({ firstSeenSince: since, limit: DARKWEB_ROWS }) : [],
+    const [incidents, investigations, findings] = await Promise.all([
+        breachOn ? listIncidents({ firstSeenSince: since, limit: MONITOR_ROWS }) : [],
         investigationsOn ? listInvestigations({ limit: 200 }) : [],
+        reconOn ? listFindings({ firstObservedSince: since, limit: MONITOR_ROWS }) : [],
     ]);
-    return { incidents, investigations };
+    return {
+        darkweb: breachOn || investigationsOn ? { incidents, investigations } : null,
+        breach: breachOn ? { incidents } : null,
+        recon: reconOn ? { findings } : null,
+    };
 }
 
 /**
@@ -40,14 +46,14 @@ async function darkwebRows({ windowDays = DEFAULT_WINDOW_DAYS, now } = {}) {
  * @returns {Promise<object|null>}
  */
 export async function buildReport(cache, options = {}) {
-    const [vulnerabilities, links, dependencies, darkweb] = await Promise.all([
+    const [vulnerabilities, links, dependencies, monitors] = await Promise.all([
         cache.getAll(),
         repositoryLinks(),
         dependenciesWithLatest(),
-        options.repositoryIds ? null : darkwebRows(options),
+        options.repositoryIds ? null : monitorRows(options),
     ]);
 
-    return generateWeeklyReport(vulnerabilities, { ...options, links, dependencies, darkweb });
+    return generateWeeklyReport(vulnerabilities, { ...options, links, dependencies, ...(monitors ?? {}) });
 }
 
 export default buildReport;

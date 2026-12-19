@@ -50,3 +50,37 @@ describe('weekly report: dark-web wiring', () => {
         expect(await buildReport(cache)).toBeNull();
     });
 });
+
+describe('weekly report: breach and recon wiring', () => {
+    test('non-dark-web incidents and recon findings reach their sections', async () => {
+        process.env.BREACH_MONITOR_ENABLED = 'true';
+        process.env.RECON_MONITOR_ENABLED = 'true';
+        invalidateSettings();
+        const { query } = await import('#app/infrastructure/db/pool.js');
+        const findings = await import('#app/infrastructure/recon/dorkFindingStore.js');
+        await upsertIncident({ fingerprint: '1:hibp', title: 'HIBP breach', severity: 'HIGH', sourceName: 'hibp' });
+        await upsertIncident({ fingerprint: '1:darkweb:forum.onion', title: 'Mention', severity: 'HIGH', sourceName: 'darkwebsearch' });
+        const { rows: [asset] } = await query(`INSERT INTO monitored_assets (kind, value) VALUES ('DOMAIN', 'acme.com') RETURNING id`);
+        const { rows: [tpl] } = await query(`INSERT INTO dork_templates (source, external_id, dork) VALUES ('t', 'e', 'filetype:env') RETURNING id`);
+        await findings.upsertFinding({
+            assetId: asset.id, assetValue: 'acme.com', templateId: tpl.id, category: 'OTHER', provider: 'p',
+            url: 'https://acme.com/.env', title: null, snippet: null, verdict: 'match', reason: null, severity: 'HIGH',
+        });
+
+        const report = await buildReport(cache);
+        expect(report.breach).toMatchObject({ count: 1, items: [expect.objectContaining({ title: 'HIBP breach' })] });
+        expect(report.recon).toMatchObject({ count: 1, items: [expect.objectContaining({ url: 'https://acme.com/.env' })] });
+        delete process.env.RECON_MONITOR_ENABLED;
+    });
+
+    test('a monitor that is off has no section', async () => {
+        process.env.RECON_MONITOR_ENABLED = 'false';
+        process.env.DARKWEB_INVESTIGATIONS_ENABLED = 'true';
+        invalidateSettings();
+        await investigations.create({ query: 'acme leak', preset: 'corporate' });
+        const report = await buildReport({ getAll: async () => [{ cve_id: 'CVE-2026-1', status: 'OPEN', severity: 'HIGH' }] });
+        expect(report.breach).toBeNull();
+        expect(report.recon).toBeNull();
+        delete process.env.RECON_MONITOR_ENABLED;
+    });
+});

@@ -211,3 +211,16 @@ export const SCHEDULES = [
         enabledSetting: 'breachMonitor.enabled',
     },
 ];
+
+/**
+ * The cron a schedule runs on: the operator's setting or environment value,
+ * else the fallback. The one rule the worker registers with and the API
+ * reports, so the console never states a schedule the worker is not using.
+ * @param {{ setting?: string, env?: string, fallback: string }} schedule
+ * @param {(key: string) => Promise<unknown>} getSetting
+ * @returns {Promise<string>}
+ */
+export async function resolveCron(schedule, getSetting) {
+    const cron = schedule.setting ? await getSetting(schedule.setting) : process.env[schedule.env];
+    return (typeof cron === 'string' && cron.trim()) || schedule.fallback;
+}

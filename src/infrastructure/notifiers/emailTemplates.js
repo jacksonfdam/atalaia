@@ -320,6 +320,24 @@ function renderDarkweb(report) {
     ${rows('Investigations', darkweb.investigations)}`;
 }
 
+/**
+ * A monitor's section — breach incidents or recon findings new this week — as a
+ * summary line and its worst rows. Text only, like the dark-web section: a
+ * leaked-credential page or an exposed URL is something to open deliberately.
+ */
+function renderMonitor(title, section, label) {
+    if (!section) return '';
+    const items = section.items.length === 0
+        ? ''
+        : `<ul style="margin: 0 0 8px 18px; padding: 0; font-size: 12px; color: ${UTILITY_COLORS.text};">
+               ${section.items.map(item => `<li>${escapeHtml(label(item))} <span style="color: ${UTILITY_COLORS.textMuted};">(${escapeHtml(item.severity)}, ${escapeHtml(item.status)})</span></li>`).join('')}
+           </ul>
+           ${section.count > section.items.length ? `<p style="margin: 0 0 8px 0; font-size: 12px; color: ${UTILITY_COLORS.textMuted};">and ${section.count - section.items.length} more — the console lists them all.</p>` : ''}`;
+    return `<h3 style="margin: 24px 0 4px 0; font-size: 16px; color: ${UTILITY_COLORS.text};">${title}</h3>
+    <p style="margin: 0 0 8px 0; font-size: 12px; color: ${UTILITY_COLORS.textMuted};">${escapeHtml(section.summary)}.</p>
+    ${items}`;
+}
+
 /** Dependencies a registry has moved past, per repository. */
 function renderDependencies(report) {
     const { count, repositories } = report.dependencies ?? { count: 0, repositories: [] };
@@ -399,6 +417,8 @@ function renderBody(report) {
         ),
         renderDependencies(report),
         renderDarkweb(report),
+        renderMonitor('Breach Monitor', report.breach, item => item.title),
+        renderMonitor('Recon Monitor', report.recon, item => item.url),
     ].join('');
 }
 
