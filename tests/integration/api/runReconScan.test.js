@@ -74,6 +74,12 @@ describe('runReconScan', () => {
         expect(searchMock.mock.calls[0][0]).toBe('site:ex.com filetype:env');
         const { rows } = await query('SELECT count(*)::int AS n FROM dork_findings');
         expect(rows[0].n).toBe(1);
+
+        // The run is recorded, so "new since the last scan" has a scan to point at.
+        const { rows: runs } = await query(`SELECT status, finished_at, summary FROM recon_runs WHERE kind = 'dork'`);
+        expect(runs).toHaveLength(1);
+        expect(runs[0]).toMatchObject({ status: 'ok', summary: expect.objectContaining({ queries: 1, findings: 1 }) });
+        expect(runs[0].finished_at).not.toBeNull();
     });
 
     test('never targets a third-party domain', async () => {

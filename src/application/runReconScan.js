@@ -9,6 +9,7 @@ import { loadStackProfile } from './loadStackProfile.js';
 import { planReconWork, cursorKey } from './planReconWork.js';
 import { evaluateDorkResults } from './evaluateDorkResults.js';
 import { recordDorkFindings } from './recordDorkFindings.js';
+import { startRun, finishRun } from '../infrastructure/recon/reconRunStore.js';
 import { AssetKind, AssetOwnership } from '../domain/enums/AssetKind.js';
 import logger from '../infrastructure/logger.js';
 
@@ -66,44 +67,58 @@ export async function runReconScan({ onProgress } = {}) {
 
     const progress = { providers: providers.length, units: units.length, done: 0, queries: 0, findings: 0, errors: [] };
 
-    for (const unit of units) {
-        const domain = unit.domain?.value ?? (unit.template.target === 'term' ? undefined : unit.asset.value);
-        const { query, skipped, pinnedHost } = buildQuery(unit.template, { domain, term: unit.asset.value });
+    // Recorded, so "new since the last scan" has a scan to point at.
+    const run = await startRun('dork');
+    try {
+        for (const unit of units) {
+            const domain = unit.domain?.value ?? (unit.template.target === 'term' ? undefined : unit.asset.value);
+            const { query, skipped, pinnedHost } = buildQuery(unit.template, { domain, term: unit.asset.value });
 
-        if (!skipped) {
-            const results = await Promise.allSettled(
-                providers.map(async provider => {
-                    const { results: rows } = await provider.search(query, { limit: 10 });
-                    progress.queries += 1;
-                    const protos = evaluateDorkResults({
-                        asset: unit.asset,
-                        template: unit.template,
-                        rows,
-                        provider,
-                        domain: unit.domain?.value,
-                        pinnedHost,
-                    });
-                    const rec = await recordDorkFindings(protos);
-                    return rec.inserted;
-                })
-            );
+            if (!skipped) {
+                const results = await Promise.allSettled(
+                    providers.map(async provider => {
+                        const { results: rows } = await provider.search(query, { limit: 10 });
+                        progress.queries += 1;
+                        const protos = evaluateDorkResults({
+                            asset: unit.asset,
+                            template: unit.template,
+                            rows,
+                            provider,
+                            domain: unit.domain?.value,
+                            pinnedHost,
+                        });
+                        const rec = await recordDorkFindings(protos);
+                        return rec.inserted;
+                    })
+                );
 
-            for (const r of results) {
-                if (r.status === 'fulfilled') progress.findings += r.value;
-                else {
-                    progress.errors.push(String(r.reason?.message ?? r.reason));
-                    logger.error({ err: r.reason }, 'A search provider failed during recon scan');
+                for (const r of results) {
+                    if (r.status === 'fulfilled') progress.findings += r.value;
+                    else {
+                        progress.errors.push(String(r.reason?.message ?? r.reason));
+                        logger.error({ err: r.reason }, 'A search provider failed during recon scan');
+                    }
                 }
             }
+
+            progress.done += 1;
+            if (onProgress) await onProgress({ ...progress });
         }
 
-        progress.done += 1;
-        if (onProgress) await onProgress({ ...progress });
+        await stampUnits(
+            units.map(u => ({ templateId: u.template.id, assetId: u.asset.id, domainAssetId: u.domain?.id ?? null }))
+        );
+    } catch (err) {
+        await finishRun(run.id, { status: 'failed', summary: { queries: progress.queries, findings: progress.findings }, error: err.message });
+        throw err;
     }
 
-    await stampUnits(
-        units.map(u => ({ templateId: u.template.id, assetId: u.asset.id, domainAssetId: u.domain?.id ?? null }))
-    );
+    const status = progress.errors.length === 0 ? 'ok' : progress.queries > 0 ? 'partial' : 'failed';
+    await finishRun(run.id, {
+        status,
+        summary: { units: units.length, queries: progress.queries, findings: progress.findings, errors: progress.errors.length },
+        error: progress.errors.length ? progress.errors.slice(0, 5).join('; ') : null,
+    });
 
     logger.info(
         { providers: progress.providers, units: units.length, queries: progress.queries, findings: progress.findings },
