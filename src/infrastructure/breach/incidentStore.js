@@ -145,19 +145,55 @@ export async function getIncident(id) {
     return toEntity(row);
 }
 
+// The kind is the fingerprint's second segment (see IncidentKind): matched in
+// SQL with the same rule, so the filter and the presenter cannot disagree.
+const KIND_SQL = "split_part(fingerprint, ':', 2)";
+
+const ORDER = {
+    // Newest activity first.
+    recent: 'last_seen_at DESC, id DESC',
+    // What needs action first: the worst severity, then open before
+    // acknowledged before resolved, then the newest.
+    severity: `CASE severity WHEN 'CRITICAL' THEN 4 WHEN 'HIGH' THEN 3 WHEN 'MEDIUM' THEN 2 WHEN 'LOW' THEN 1 ELSE 0 END DESC,
+               CASE status WHEN 'OPEN' THEN 0 WHEN 'ACKNOWLEDGED' THEN 1 ELSE 2 END,
+               last_seen_at DESC, id DESC`,
+};
+
 /**
- * @param {{ status?: string, limit?: number }} [options]
+ * @param {{ status?: string|null, severity?: string|null, sourceName?: string|null, assetId?: number|null,
+ *           kind?: 'darkweb'|'ransomware'|'other'|null, sort?: 'recent'|'severity', limit?: number,
+ *           firstSeenSince?: string|Date|null }} [options]
  * @returns {Promise<Incident[]>}
  */
-export async function listIncidents({ status = null, limit = 200, firstSeenSince = null } = {}) {
+export async function listIncidents({
+    status = null,
+    severity = null,
+    sourceName = null,
+    assetId = null,
+    kind = null,
+    sort = 'recent',
+    limit = 200,
+    firstSeenSince = null,
+} = {}) {
     const clauses = [];
     const params = { limit };
     if (status !== null) { clauses.push('status = @status'); params.status = status; }
+    if (severity !== null) { clauses.push('severity = @severity'); params.severity = severity; }
+    if (sourceName !== null) { clauses.push('source_name = @sourceName'); params.sourceName = sourceName; }
+    if (assetId !== null) { clauses.push('asset_id = @assetId'); params.assetId = assetId; }
+    if (kind !== null) {
+        if (kind === 'other') {
+            clauses.push(`${KIND_SQL} NOT IN ('darkweb', 'ransomware')`);
+        } else {
+            clauses.push(`${KIND_SQL} = @kind`);
+            params.kind = kind;
+        }
+    }
     if (firstSeenSince !== null) { clauses.push('first_seen_at >= @firstSeenSince'); params.firstSeenSince = firstSeenSince; }
 
     const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
     const rows = await queryAll(
-        `SELECT * FROM breach_incidents ${where} ORDER BY last_seen_at DESC LIMIT @limit`,
+        `SELECT * FROM breach_incidents ${where} ORDER BY ${ORDER[sort] ?? ORDER.recent} LIMIT @limit`,
         params
     );
     return rows.map(toEntity);

@@ -32,6 +32,9 @@ import { listIncidents, getIncident, incidentCounts } from '../../infrastructure
 import { importBreachContent } from '../../application/importBreachContent.js';
 import { parseAssetList } from '../../application/parseAssetList.js';
 import { AssetKind, isValidOwnership, normalizeAssetKind } from '../../domain/enums/AssetKind.js';
+import { incidentKindOf, isValidIncidentKind } from '../../domain/enums/IncidentKind.js';
+import { isValidSeverity } from '../../domain/enums/Severity.js';
+import { isValidStatus } from '../../domain/enums/Status.js';
 import { acknowledgeIncident } from '../../application/acknowledgeIncident.js';
 import { resolveIncident } from '../../application/resolveIncident.js';
 import { enqueue, queueState } from '../../infrastructure/queue/boss.js';
@@ -80,10 +83,42 @@ function presentAsset(asset) {
 const NO_MODEL = { error: 'no model configured, or AI assessment is off' };
 const presentAssessment = (assessment, available) => assessment ?? (available === false ? NO_MODEL : null);
 
+/**
+ * The incident list's query: every filter optional, each checked against its
+ * enum so a typo is a 400 rather than an empty list that reads as "nothing".
+ * @returns {{ status: string|null, severity: string|null, sourceName: string|null, assetId: number|null, kind: string|null, sort: string, limit: number, error?: string }}
+ */
+export function parseIncidentFilters(query) {
+    const text = value => (typeof value === 'string' && value.trim() !== '' ? value.trim() : null);
+    const filters = {
+        status: text(query.status),
+        severity: text(query.severity)?.toUpperCase() ?? null,
+        sourceName: text(query.source),
+        assetId: text(query.assetId) === null ? null : Number(query.assetId),
+        kind: text(query.kind),
+        sort: text(query.sort) ?? 'recent',
+        limit: text(query.limit) === null ? INCIDENT_LIST_DEFAULT : Number(query.limit),
+    };
+    if (filters.status !== null && !isValidStatus(filters.status)) return { error: `Unknown status: ${filters.status}` };
+    if (filters.severity !== null && !isValidSeverity(filters.severity)) return { error: `Unknown severity: ${filters.severity}` };
+    if (filters.assetId !== null && !Number.isInteger(filters.assetId)) return { error: 'assetId must be an integer' };
+    if (filters.kind !== null && !isValidIncidentKind(filters.kind)) return { error: `Unknown kind: ${filters.kind}` };
+    if (!INCIDENT_SORTS.includes(filters.sort)) return { error: `sort must be one of ${INCIDENT_SORTS.join(', ')}` };
+    if (!Number.isInteger(filters.limit) || filters.limit < 1 || filters.limit > INCIDENT_LIST_MAX) {
+        return { error: `limit must be between 1 and ${INCIDENT_LIST_MAX}` };
+    }
+    return filters;
+}
+
+const INCIDENT_SORTS = ['recent', 'severity'];
+const INCIDENT_LIST_DEFAULT = 200;
+const INCIDENT_LIST_MAX = 500;
+
 function presentIncident(incident, available) {
     return {
         id: incident.id,
         fingerprint: incident.fingerprint,
+        kind: incidentKindOf(incident.fingerprint),
         title: incident.title,
         severity: incident.severity,
         status: incident.status,
@@ -394,7 +429,9 @@ export function createBreachRoutes() {
     });
 
     router.get('/incidents', async (req, res) => {
-        const incidents = await listIncidents({ status: req.query.status ?? null });
+        const filters = parseIncidentFilters(req.query);
+        if (filters.error) return res.status(400).json({ error: filters.error });
+        const incidents = await listIncidents(filters);
         const available = await assessmentAvailable();
         res.json({ incidents: incidents.map(i => presentIncident(i, available)) });
     });
