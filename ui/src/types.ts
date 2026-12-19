@@ -881,6 +881,8 @@ export interface BreachEvidence {
   verdict?: string | null;
   reason?: string | null;
   sourceRef?: string | null;
+  /** The dark-web investigation whose results produced this incident, when one did. */
+  investigationId?: number | null;
 }
 
 export interface BreachIncident {

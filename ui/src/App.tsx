@@ -43,6 +43,7 @@ const BreachSources = page<AuthProps>(() => import('./pages/breach/BreachSources
 const BreachImport = page<AuthProps>(() => import('./pages/breach/BreachImport'), 'BreachImport');
 
 const DarkwebMentions = page<AuthProps>(() => import('./pages/darkweb/DarkwebMentions'), 'DarkwebMentions');
+const DarkwebAlertDetail = page<AuthProps>(() => import('./pages/darkweb/DarkwebAlertDetail'), 'DarkwebAlertDetail');
 const DarkwebCatalog = page<AuthProps>(() => import('./pages/darkweb/DarkwebCatalog'), 'DarkwebCatalog');
 const DarkwebInvestigations = page<AuthProps>(() => import('./pages/darkweb/DarkwebInvestigations'), 'DarkwebInvestigations');
 const DarkwebInvestigationDetail = page<AuthProps>(() => import('./pages/darkweb/DarkwebInvestigationDetail'), 'DarkwebInvestigationDetail');
@@ -289,6 +290,7 @@ function Shell({ onAuthLost, session }: { onAuthLost: () => void; session: Sessi
                 <Route path="/breach/sources" element={<BreachSources onAuthLost={onAuthLost} />} />
                 <Route path="/breach/import" element={<BreachImport onAuthLost={onAuthLost} />} />
                 <Route path="/darkweb/catalog" element={<DarkwebCatalog onAuthLost={onAuthLost} />} />
+                <Route path="/darkweb/alerts/:id" element={<DarkwebAlertDetail onAuthLost={onAuthLost} />} />
               </>
             ) : null}
             {investigationsEnabled ? (

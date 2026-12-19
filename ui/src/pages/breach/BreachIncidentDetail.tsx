@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, Navigate, useParams } from 'react-router-dom';
 import { useApi } from '../../hooks/useApi';
 import { api } from '../../api/client';
 import {
@@ -25,7 +25,6 @@ import {
 } from '../../components/monitor';
 import type { BreachIncident } from '../../types';
 import { BreachTabs } from './BreachTabs';
-import { DarkwebTabs } from '../darkweb/DarkwebTabs';
 
 type TechTab = 'summary' | 'identifiers';
 
@@ -37,8 +36,8 @@ type TechTab = 'summary' | 'identifiers';
  * on an illegal move, so the buttons only offer the legal next steps and a
  * stale click surfaces the API's own reason.
  *
- * Dark-web mentions and ransomware listings are incidents too, so this page
- * serves them, under the Dark Web tabs.
+ * Dark-web mentions and ransomware listings are incidents too, but they have
+ * their own alert page under Dark Web; an old link to one lands there.
  */
 export function BreachIncidentDetail({ onAuthLost }: { onAuthLost: () => void }) {
   const { id } = useParams<{ id: string }>();
@@ -66,8 +65,7 @@ export function BreachIncidentDetail({ onAuthLost }: { onAuthLost: () => void })
 
   const incident = detail.data;
   const kind = incident ? incidentKind(incident.fingerprint) : null;
-  const darkweb = kind !== null && kind in DARKWEB_KINDS;
-  const tabs = darkweb ? <DarkwebTabs /> : <BreachTabs />;
+  const tabs = <BreachTabs />;
 
   if (!incident) {
     return (
@@ -83,6 +81,8 @@ export function BreachIncidentDetail({ onAuthLost }: { onAuthLost: () => void })
     );
   }
 
+  if (kind !== null && kind in DARKWEB_KINDS) return <Navigate to={`/darkweb/alerts/${incident.id}`} replace />;
+
   const canAck = incident.status === 'OPEN';
   const canResolve = incident.status === 'OPEN' || incident.status === 'ACKNOWLEDGED';
   const evidence = incident.evidence ?? {};
@@ -91,15 +91,9 @@ export function BreachIncidentDetail({ onAuthLost }: { onAuthLost: () => void })
     <>
       <PageHead
         crumbs={
-          darkweb ? (
-            <>
-              <Link to="/darkweb">Dark Web</Link> / {DARKWEB_KINDS[kind!]} #{incident.id}
-            </>
-          ) : (
-            <>
-              <Link to="/breach">Breach Monitor</Link> / Incidents / #{incident.id}
-            </>
-          )
+          <>
+            <Link to="/breach">Breach Monitor</Link> / Incidents / #{incident.id}
+          </>
         }
         title={incident.title}
         meta={
@@ -116,8 +110,8 @@ export function BreachIncidentDetail({ onAuthLost }: { onAuthLost: () => void })
         }
         actions={
           <>
-            <Link className="crumb-back" to={darkweb ? '/darkweb' : '/breach'}>
-              ← {darkweb ? 'All alerts' : 'All incidents'}
+            <Link className="crumb-back" to="/breach">
+              ← All incidents
             </Link>
             <StatusSteps status={incident.status} />
             <div className="row">
