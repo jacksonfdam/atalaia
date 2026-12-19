@@ -1,4 +1,5 @@
 import { Status } from '../domain/enums/Status.js';
+import { IncidentKind, incidentKindOf } from '../domain/enums/IncidentKind.js';
 import { compareVersions } from './versionComparison.js';
 import { shortVersion } from '../infrastructure/notifiers/shortVersion.js';
 import { toDate } from '../infrastructure/db/pool.js';
@@ -238,7 +239,6 @@ function darkwebSection(darkweb, since) {
         const at = value ? new Date(value) : null;
         return !at || Number.isNaN(at.getTime()) || at >= since;
     };
-    const kindOf = fingerprint => String(fingerprint ?? '').split(':')[1];
     const recent = (darkweb.incidents ?? []).filter(i => inWindow(i.firstSeenAt ?? i.first_seen_at));
     const section = rows => ({
         count: rows.length,
@@ -251,8 +251,8 @@ function darkwebSection(darkweb, since) {
             firstSeenAt: i.firstSeenAt ?? i.first_seen_at ?? null,
         })),
     });
-    const listings = section(recent.filter(i => kindOf(i.fingerprint) === 'ransomware'));
-    const mentions = section(recent.filter(i => kindOf(i.fingerprint) === 'darkweb'));
+    const listings = section(recent.filter(i => incidentKindOf(i.fingerprint) === IncidentKind.RANSOMWARE));
+    const mentions = section(recent.filter(i => incidentKindOf(i.fingerprint) === IncidentKind.DARKWEB));
     const ran = (darkweb.investigations ?? []).filter(i => inWindow(i.created_at ?? i.createdAt));
     const investigations = {
         count: ran.length,
@@ -270,6 +270,80 @@ function darkwebSection(darkweb, since) {
     return { quiet, summary, listings, mentions, investigations };
 }
 
+const MONITOR_LIMIT = 10;
+
+const bySeverityThenNewest = (seenAt) => (a, b) =>
+    (SEVERITY_RANK[b.severity] ?? 0) - (SEVERITY_RANK[a.severity] ?? 0) ||
+    new Date(seenAt(b) ?? 0).getTime() - new Date(seenAt(a) ?? 0).getTime();
+
+const stillOpen = row => row.status === Status.OPEN || row.status === Status.ACKNOWLEDGED;
+
+/**
+ * A monitor's section: what first appeared in the window, worst first, with
+ * how many of those are still open. A quiet week says so; null when the
+ * monitor is off (the caller gave no data).
+ */
+function monitorSection(rows, { since, seenAt, present, noun, quietText }) {
+    const recent = rows.filter(row => {
+        const at = seenAt(row) ? new Date(seenAt(row)) : null;
+        return !at || Number.isNaN(at.getTime()) || at >= since;
+    });
+    const sorted = [...recent].sort(bySeverityThenNewest(seenAt));
+    const openCount = recent.filter(stillOpen).length;
+    return {
+        quiet: recent.length === 0,
+        summary: recent.length === 0 ? quietText : `${plural(recent.length, noun)}, ${openCount} still open`,
+        count: recent.length,
+        openCount,
+        bySeverity: countBySeverity(recent),
+        items: sorted.slice(0, MONITOR_LIMIT).map(present),
+    };
+}
+
+/**
+ * Breach Monitor incidents that are not about the dark web (those have their
+ * own section): leaked credentials, dumps, pastes, vendor hits.
+ */
+function breachSection(breach, since) {
+    if (!breach) return null;
+    const leaks = (breach.incidents ?? []).filter(i => incidentKindOf(i.fingerprint) === IncidentKind.OTHER);
+    return monitorSection(leaks, {
+        since,
+        seenAt: i => i.firstSeenAt ?? i.first_seen_at,
+        noun: 'new breach incident',
+        quietText: 'No new breach incidents',
+        present: i => ({
+            id: i.id,
+            title: i.title,
+            severity: i.severity,
+            status: i.status,
+            source: i.sourceName ?? i.source_name ?? null,
+            assetValue: i.evidence?.assetValue ?? null,
+            firstSeenAt: i.firstSeenAt ?? i.first_seen_at ?? null,
+        }),
+    });
+}
+
+/** Recon Monitor findings: exposures of the operator's own domains found by dorks. */
+function reconSection(recon, since) {
+    if (!recon) return null;
+    return monitorSection(recon.findings ?? [], {
+        since,
+        seenAt: f => f.firstObservedAt ?? f.first_observed_at,
+        noun: 'new recon finding',
+        quietText: 'No new recon findings',
+        present: f => ({
+            id: f.id,
+            url: f.url,
+            assetValue: f.assetValue ?? f.asset_value ?? null,
+            category: f.category ?? null,
+            severity: f.severity,
+            status: f.status,
+            firstObservedAt: f.firstObservedAt ?? f.first_observed_at ?? null,
+        }),
+    });
+}
+
 /**
  * @param {Array} vulnerabilities Everything stored
  * @param {object} [options]
@@ -281,6 +355,10 @@ function darkwebSection(darkweb, since) {
  * @param {Date|string} [options.now]
  * @param {{ incidents?: Array, investigations?: Array }} [options.darkweb] Breach
  *   incidents and dark-web investigations; omit for no dark-web section.
+ * @param {{ incidents?: Array }|null} [options.breach] Breach incidents first seen
+ *   in the window; omit while the Breach Monitor is off.
+ * @param {{ findings?: Array }|null} [options.recon] Recon findings first observed
+ *   in the window; omit while the Recon Monitor is off.
  * @returns {object|null} The report, or null when there is nothing to say
  */
 export function generateWeeklyReport(vulnerabilities, options = {}) {
@@ -359,6 +437,10 @@ export function generateWeeklyReport(vulnerabilities, options = {}) {
     const dependencies = groupDependenciesBehind(dependencyRows);
     const darkweb = scope ? null : darkwebSection(options.darkweb, since);
     const darkwebNews = Boolean(darkweb && (darkweb.listings.count || darkweb.mentions.count));
+    // Monitor sections are about the whole estate, never a subscriber's repositories.
+    const breach = scope ? null : breachSection(options.breach, since);
+    const recon = scope ? null : reconSection(options.recon, since);
+    const monitorNews = Boolean(breach?.count || recon?.count);
 
     // Nothing detected, nothing open and nothing behind: there is no report to
     // send. A scoped digest for a quiet repository lands here, which is the
@@ -366,7 +448,7 @@ export function generateWeeklyReport(vulnerabilities, options = {}) {
     if (scope) {
         const nothingForThem = reachesCode.size === 0 && dependencies.count === 0;
         if (nothingForThem) return null;
-    } else if (fresh.length === 0 && open.length === 0 && dependencies.count === 0 && !darkwebNews) {
+    } else if (fresh.length === 0 && open.length === 0 && dependencies.count === 0 && !darkwebNews && !monitorNews) {
         return null;
     }
 
@@ -389,6 +471,8 @@ export function generateWeeklyReport(vulnerabilities, options = {}) {
         other: otherSections.other,
         dependencies,
         darkweb,
+        breach,
+        recon,
 
         // The running backlog, for context in the header.
         openTotal: open.length,

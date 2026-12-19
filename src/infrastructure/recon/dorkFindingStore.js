@@ -113,12 +113,13 @@ export async function upsertFinding(input) {
 }
 
 /**
- * @param {{ assetId?, category?, severity?, status?, limit? }} [options]
+ * @param {{ assetId?, category?, severity?, status?, limit?, firstObservedSince? }} [options]
  * @returns {Promise<DorkFinding[]>}
  */
-export async function listFindings({ assetId = null, category = null, severity = null, status = null, limit = 200 } = {}) {
+export async function listFindings({ assetId = null, category = null, severity = null, status = null, limit = 200, firstObservedSince = null } = {}) {
     const clauses = [];
     const params = { limit };
+    if (firstObservedSince !== null) { clauses.push('f.first_observed_at >= @firstObservedSince'); params.firstObservedSince = firstObservedSince; }
     if (assetId !== null) { clauses.push('f.asset_id = @assetId'); params.assetId = assetId; }
     if (category) { clauses.push('f.category = @category'); params.category = category; }
     if (severity) { clauses.push('f.severity = @severity'); params.severity = severity; }
