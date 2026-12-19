@@ -720,6 +720,48 @@ export interface WeeklyReport {
   openBySeverity: Record<string, number>;
   /** Null when neither the Breach Monitor nor investigations are on. */
   darkweb?: DarkwebReportSection | null;
+  /** Leaks first seen in the window (dark-web kinds excluded); null while the Breach Monitor is off. */
+  breach?: MonitorReportSection<BreachReportItem> | null;
+  /** Recon findings first observed in the window; null while the Recon Monitor is off. */
+  recon?: MonitorReportSection<ReconReportItem> | null;
+}
+
+/** A monitor's section of the digest: `count` is the whole, `items` the worst ten. */
+export interface MonitorReportSection<T> {
+  quiet: boolean;
+  summary: string;
+  count: number;
+  openCount: number;
+  bySeverity: Record<string, number>;
+  items: T[];
+}
+
+export interface BreachReportItem {
+  id: number;
+  title: string;
+  severity: string;
+  status: string;
+  source: string | null;
+  assetValue: string | null;
+  firstSeenAt: string | null;
+}
+
+export interface ReconReportItem {
+  id: number;
+  url: string;
+  assetValue: string | null;
+  category: string | null;
+  severity: string;
+  status: string;
+  firstObservedAt: string | null;
+}
+
+/** How the weekly digest goes out, beside it on GET /reports/weekly. */
+export interface ReportDelivery {
+  cron: string;
+  email: boolean;
+  telegram: boolean;
+  subscribedRepositories: number;
 }
 
 /** A dark-web row in the digest: a ransomware listing or a dark-web mention. */
