@@ -9,7 +9,7 @@ Every part is off by default. Monitoring needs the Breach Monitor (`BREACH_MONIT
 
 ## In the console
 
-**Dark Web** opens on **Mentions**: the dark-web mentions and ransomware leak-site listings that name a monitored asset, grouped by severity, open ones first, with the most recent investigations below. They are Breach Monitor incidents (the kind is the second part of the incident's fingerprint), so each alerts Slack, Teams, Discord and Telegram once and is triaged on its incident page. Investigations never alert. The tab needs the Breach Monitor; **Investigations** and **Catalog** follow their own flags.
+**Dark Web** opens on **Mentions**: the dark-web mentions and ransomware leak-site listings that name a monitored asset, grouped by severity, open ones first, with the most recent investigations below. They are Breach Monitor incidents (the kind is the second part of the incident's fingerprint), so each alerts Slack, Teams, Discord and Telegram once and is triaged on its incident page. An investigation alerts only through the incidents its results raise (see [Investigations](#investigations)). The tab needs the Breach Monitor; **Investigations** and **Catalog** follow their own flags.
 
 ## Sources
 
@@ -63,6 +63,8 @@ An investigation that stops early says why:
 | `nothing_relevant` | The model judged none of the results relevant. |
 | `nothing_readable` | None of the chosen pages could be read. |
 | `failed` | Something broke. The reason is stored, for example a model that did not answer with result numbers. |
+
+**Results that name a monitored asset become alerts.** As soon as the results are in, before any model is asked, each one whose title or address names a monitored asset (the scheduled dark-web search's own rule and asset list) becomes a dark-web Breach Monitor incident, one per asset and onion host. It is the same incident the scheduled search would raise for that host, so the two fold together instead of alerting twice, and it remembers the investigation that found it (`evidence.investigationId`), so its alert page shows the investigation's query, status and pivots. Like any new incident it alerts Slack, Teams, Discord and Telegram once. Nothing is matched while the Breach Monitor is off, and a matching failure never fails the investigation.
 
 Follow-up questions are answered from the saved report and result list only. The pages are not kept, so the model cannot go beyond what the report already says.
 
