@@ -28,6 +28,7 @@ import { resolveReconFinding } from '../../application/resolveReconFinding.js';
 import { enqueue, queueState } from '../../infrastructure/queue/boss.js';
 import { QUEUES } from '../../infrastructure/queue/jobs.js';
 import logger from '../../infrastructure/logger.js';
+import { createReconSurfaceRoutes } from './reconSurfaceRoutes.js';
 
 /**
  * Recon Monitor REST surface.
@@ -303,6 +304,9 @@ export function createReconRoutes() {
         }
         res.status(202).json({ accepted: true, jobId });
     });
+
+    // Runs and the attack surface, behind the same flag.
+    router.use(createReconSurfaceRoutes());
 
     return router;
 }
