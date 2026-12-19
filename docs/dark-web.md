@@ -9,7 +9,11 @@ Every part is off by default. Monitoring needs the Breach Monitor (`BREACH_MONIT
 
 ## In the console
 
-**Dark Web** opens on **Mentions**: the dark-web mentions and ransomware leak-site listings that name a monitored asset, grouped by severity, open ones first, with the most recent investigations below. They are Breach Monitor incidents (the kind is the second part of the incident's fingerprint), so each alerts Slack, Teams, Discord and Telegram once and is triaged on its incident page. An investigation alerts only through the incidents its results raise (see [Investigations](#investigations)). The tab needs the Breach Monitor; **Investigations** and **Catalog** follow their own flags.
+**Dark Web** opens on **Alerts**: the dark-web mentions and ransomware leak-site listings that name a monitored asset, worst first, with the most recent investigations below. They are Breach Monitor incidents (the kind is the second part of the incident's fingerprint, and the list asks for `kind=darkweb,ransomware`), so each alerts Slack, Teams, Discord and Telegram once. An investigation alerts only through the incidents its results raise (see [Investigations](#investigations)). The tab needs the Breach Monitor; **Investigations** and **Catalog** follow their own flags.
+
+- **Needs action** shows open and acknowledged alerts, **All** everything, **Dismissed** what was resolved as not relevant. Group them by **severity** or by **entity** — the monitored asset each one names. The asset chosen in the top bar scopes the list.
+- **An alert's page** (`/darkweb/alerts/:id`) leads with the sanitized evidence — the search engine's masked snippet, never the page — and an on-demand **Preview** read over Tor and never stored, when an investigation found it. Then **asset correlation**: which monitored asset it names, of which kind, owned or third party. Then the **investigation context**: the query, preset and outcome of the investigation that found it, a link to it, *Run again*, and its suggested follow-up queries. The side panel holds the address (as text to copy), the search engine, the host label, whether the model read the page, and the AI assessment.
+- **Triage** is the incident lifecycle: *Acknowledge*, *Resolve*, or *Dismiss* — which resolves it with the reason `dismissed` (`POST /breach-monitor/incidents/:id/dismiss`), so a false positive is told apart from a fixed exposure in the list and in the record. Only the legal next steps are offered.
 
 ## Sources
 
