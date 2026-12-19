@@ -159,14 +159,14 @@ All under `/api/v1/breach-monitor`, all behind the API key and the feature flag.
 | `PUT` | `/sources/:name/session` | store a Playwright session-state escape hatch |
 | `POST` | `/import` | manual import of a page or dump |
 | `GET` | `/findings` | findings (masked evidence only) |
-| `GET` | `/incidents`, `/incidents/:id` | incidents |
+| `GET` | `/incidents`, `/incidents/:id` | incidents. The list takes `status`, `severity`, `source`, `assetId`, `kind` (`darkweb`, `ransomware` or `other`, read from the fingerprint), `sort` (`recent`, the default, or `severity`: worst first, then open before acknowledged before resolved) and `limit` (1–500, default 200). An unknown value is a `400`, never an empty list. Each incident carries its `kind`, `notifiedAt` and `notifiedChannels` |
 | `POST` | `/incidents/:id/acknowledge`, `/resolve` | status transitions |
 | `POST` | `/incidents/:id/assessment` | regenerate the model's assessment (`202`; `409` when no model is ready or assessment is off); never re-alerts |
 | `GET` `POST` | `/scan` | vendor collection progress / trigger |
 
 ## Console
 
-The management console has a **Breach Monitor** section (shown only while the feature flag is on, the same gate the API applies). It opens on the incidents that need action: the counters (open, incidents, assets watched, assets total), the collection state with a *Collect now* trigger, and the incident list filtered to `OPEN`, one click from acknowledged, resolved or all, with per-source coverage folded away below. An incident's page leads with the masked evidence and the asset it names, shows when its alert went out (`notifiedAt` on the incident; which channels received it is not recorded), a timeline built only from the incident's own timestamps, the status steps with the legal next action, and the fingerprint and identifiers in a side panel. The other tabs cover monitored-asset CRUD, source enable/disable with each source's last run outcome, vendor-key entry and forum-login credentials (with a recipe editor for the generic Playwright entry), and the manual-import form. Every call goes through the console's BFF so the API key never reaches the browser, and evidence stays masked throughout.
+The management console has a **Breach Monitor** section (shown only while the feature flag is on, the same gate the API applies). It opens on the incidents that need action: the counters (open, incidents, assets watched, assets total), the collection state with a *Collect now* trigger, and the incident list filtered to `OPEN`, one click from acknowledged, resolved or all, with per-source coverage folded away below. An incident's page leads with the masked evidence and the asset it names, shows when its alert went out and to which channels (`notifiedAt` and `notifiedChannels` on the incident), a timeline built only from the incident's own timestamps, the status steps with the legal next action, and the fingerprint and identifiers in a side panel. The other tabs cover monitored-asset CRUD, source enable/disable with each source's last run outcome, vendor-key entry and forum-login credentials (with a recipe editor for the generic Playwright entry), and the manual-import form. Every call goes through the console's BFF so the API key never reaches the browser, and evidence stays masked throughout.
 
 ## Adding a connector
 

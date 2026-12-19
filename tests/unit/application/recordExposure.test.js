@@ -9,10 +9,11 @@ const incidents = new Map();
 const upsertIncident = jest.fn();
 const createFinding = jest.fn(async input => ({ id: 1, ...input }));
 const clearNotified = jest.fn(async () => {});
+const markNotified = jest.fn(async () => {});
 const enqueueAssessment = jest.fn(async () => ({ accepted: true, jobId: 'j' }));
 const notifyBreachIncident = jest.fn(async () => {});
 
-jest.unstable_mockModule('../../../src/infrastructure/breach/incidentStore.js', () => ({ upsertIncident, clearNotified }));
+jest.unstable_mockModule('../../../src/infrastructure/breach/incidentStore.js', () => ({ upsertIncident, clearNotified, markNotified }));
 jest.unstable_mockModule('../../../src/infrastructure/breach/breachFindingStore.js', () => ({ createFinding }));
 jest.unstable_mockModule('../../../src/application/assessAndNotify.js', () => ({ enqueueAssessment }));
 jest.unstable_mockModule('../../../src/infrastructure/notifiers/breachNotify.js', () => ({ notifyBreachIncident }));
@@ -92,6 +93,15 @@ describe('recordExposure', () => {
         enqueueAssessment.mockRejectedValue(new Error('queue down'));
         await recordExposure([match()]);
         expect(notifyBreachIncident).toHaveBeenCalledWith(expect.objectContaining({ id: 7 }));
+    });
+
+    test('a direct alert is recorded with its channels, so it is not sent twice', async () => {
+        const channels = [{ channel: 'discord', ok: true }];
+        upsertIncident.mockResolvedValue(incidentResult(7, { created: true }));
+        enqueueAssessment.mockRejectedValue(new Error('queue down'));
+        notifyBreachIncident.mockResolvedValueOnce(channels);
+        await recordExposure([match()]);
+        expect(markNotified).toHaveBeenCalledWith(7, channels);
     });
 });
 

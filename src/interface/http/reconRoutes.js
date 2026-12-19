@@ -77,6 +77,7 @@ function presentFinding(f, available) {
         observedAt: f.observedAt,
         // When the alert went out; null below the alert threshold or until sent.
         notifiedAt: f.notifiedAt ?? null,
+        notifiedChannels: f.notifiedChannels ?? null,
     };
 }
 

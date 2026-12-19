@@ -392,3 +392,49 @@ describe('Breach Monitor API', () => {
         }
     });
 });
+
+describe('Breach Monitor incident list filters', () => {
+    async function seedIncidents() {
+        const { upsertIncident, updateIncidentStatus } = await import('#app/infrastructure/breach/incidentStore.js');
+        const { query } = await import('#app/infrastructure/db/pool.js');
+        const { rows: [asset] } = await query(`INSERT INTO monitored_assets (kind, value) VALUES ('DOMAIN', 'acme.com') RETURNING id`);
+        const make = async (fingerprint, severity, sourceName, assetId = null) =>
+            (await upsertIncident({ fingerprint, title: fingerprint, severity, sourceName, assetId })).incident;
+        const low = await make(`${asset.id}:leakcheck`, 'LOW', 'leakcheck', asset.id);
+        const dark = await make(`${asset.id}:darkweb:abc.onion`, 'HIGH', 'darkweb', asset.id);
+        const ransom = await make('x:ransomware:lockbit', 'CRITICAL', 'ransomware.live');
+        const ackedCritical = await make('x:hibp', 'CRITICAL', 'hibp');
+        await updateIncidentStatus(ackedCritical.id, {
+            status: 'ACKNOWLEDGED', statusChangedBy: 't', statusChangedAt: new Date().toISOString(),
+        });
+        return { asset, low, dark, ransom, ackedCritical };
+    }
+    const ids = res => res.body.incidents.map(i => i.id);
+
+    test('filters by severity, source, asset and kind, and presents the kind', async () => {
+        const seeded = await seedIncidents();
+        expect(ids(await request(app).get(`${BASE}/incidents?severity=critical`).set(KEY)).sort())
+            .toEqual([seeded.ransom.id, seeded.ackedCritical.id].sort());
+        expect(ids(await request(app).get(`${BASE}/incidents?source=hibp`).set(KEY))).toEqual([seeded.ackedCritical.id]);
+        expect(ids(await request(app).get(`${BASE}/incidents?assetId=${seeded.asset.id}`).set(KEY)).sort())
+            .toEqual([seeded.low.id, seeded.dark.id].sort());
+        const darkweb = await request(app).get(`${BASE}/incidents?kind=darkweb`).set(KEY);
+        expect(ids(darkweb)).toEqual([seeded.dark.id]);
+        expect(darkweb.body.incidents[0].kind).toBe('darkweb');
+        expect(ids(await request(app).get(`${BASE}/incidents?kind=other`).set(KEY)).sort())
+            .toEqual([seeded.low.id, seeded.ackedCritical.id].sort());
+    });
+
+    test('sorts by severity, then open before acknowledged', async () => {
+        const seeded = await seedIncidents();
+        const res = await request(app).get(`${BASE}/incidents?sort=severity`).set(KEY);
+        expect(ids(res)).toEqual([seeded.ransom.id, seeded.ackedCritical.id, seeded.dark.id, seeded.low.id]);
+    });
+
+    test.each([
+        ['severity=bad'], ['status=CLOSED'], ['kind=leak'], ['assetId=abc'], ['sort=name'], ['limit=0'], ['limit=501'],
+    ])('rejects %s with 400 instead of an empty list', async q => {
+        const res = await request(app).get(`${BASE}/incidents?${q}`).set(KEY);
+        expect(res.status).toBe(400);
+    });
+});

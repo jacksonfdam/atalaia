@@ -37,6 +37,7 @@ class DorkFinding {
         observedAt = null,
         assessment = null,
         notifiedAt = null,
+        notifiedChannels = null,
         remediation = null,
         createdAt = null,
     }) {
@@ -61,6 +62,8 @@ class DorkFinding {
         // The model's opinion, beside the rule severity — never in place of it.
         this.assessment = assessment ?? null;
         this.notifiedAt = notifiedAt ?? null;
+        // [{ channel, ok }] per configured channel; null when unknown (sent before it was recorded).
+        this.notifiedChannels = Array.isArray(notifiedChannels) ? notifiedChannels : null;
         // From the template that found it, read at query time, never stored here.
         this.remediation = remediation ?? null;
         this.createdAt = createdAt;

@@ -27,6 +27,7 @@ class Incident {
         resolvedAt = null,
         assessment = null,
         notifiedAt = null,
+        notifiedChannels = null,
         createdAt = null,
         updatedAt = null,
     }) {
@@ -48,6 +49,8 @@ class Incident {
         // The model's opinion, beside the rule severity — never in place of it.
         this.assessment = assessment ?? null;
         this.notifiedAt = notifiedAt ?? null;
+        // [{ channel, ok }] per configured channel; null when unknown (sent before it was recorded).
+        this.notifiedChannels = Array.isArray(notifiedChannels) ? notifiedChannels : null;
         this.createdAt = createdAt;
         this.updatedAt = updatedAt;
     }
