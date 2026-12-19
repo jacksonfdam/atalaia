@@ -8,13 +8,13 @@ import { FEED_TIMEOUT_MS, USER_AGENT, withRetry } from '../../feeds/feedUtils.js
  *
  * @param {string} label provider name, for logs
  * @param {string} url
- * @param {{ headers?: Record<string,string> }} [options]
+ * @param {{ headers?: Record<string,string>, timeoutMs?: number }} [options]
  * @returns {Promise<any>}
  */
-export async function requestJson(label, url, { headers = {} } = {}) {
+export async function requestJson(label, url, { headers = {}, timeoutMs = FEED_TIMEOUT_MS } = {}) {
     return withRetry(label, async () => {
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), FEED_TIMEOUT_MS);
+        const timer = setTimeout(() => controller.abort(), timeoutMs);
         try {
             const response = await globalThis.fetch(url, {
                 headers: { 'User-Agent': USER_AGENT, Accept: 'application/json', ...headers },

@@ -7,6 +7,8 @@ It runs in two modes, and both ship:
 - **Passive (checklist)** — on by default, outbound-free. It scopes every catalog dork to a domain you give it and renders a ready-to-click Google search URL. Your browser does the searching; Atalaia only builds the links. There is no key, no provider, and nothing leaves the box.
 - **Active (scan)** — opt-in, off until you add a provider key. It runs the enabled dorks against a configured search API (SerpAPI, Bing, Google CSE) for every monitored domain, records what comes back as findings, and alerts on genuinely new exposures.
 
+A third, **attack surface**, is opt-in too (`RECON_SURFACE_ENABLED`, default **off**): it reads what public, passive sources already say about your owned domains — subdomains and certificates from Certificate Transparency logs — and records what changed since the last run. See [Attack surface](#attack-surface).
+
 The feature flag is `RECON_MONITOR_ENABLED` (default **on** — the passive checklist is safe). The active scan has its own switch, `RECON_SCAN_ENABLED` (default **off**). While the feature is off every `/recon-monitor/*` route answers `403 feature_disabled`.
 
 ## What it does not do
@@ -160,6 +162,30 @@ Severity comes from the category of exposure: an exposed credential file is `CRI
 
 Every new finding also gets the configured model's **assessment** — a short summary, the model's own risk opinion and next steps — shown beside the rule severity and added to the alert. It never changes the severity or who is alerted; see [Notifications](notifications.md#ai-assessment-of-breach-and-recon-hits). `POST /api/v1/recon-monitor/findings/:id/assessment` regenerates it (`202`; `409` when no model is ready or assessment is off).
 
+## Attack surface
+
+Off by default: turn it on with `RECON_SURFACE_ENABLED=true` or under **Settings**. It runs on `RECON_SURFACE_CRON` (default daily at 04:00) and on demand (`POST /api/v1/recon-monitor/surface/scan`, `202`; `409` while one runs or while it is off), for every **owned** domain. A third-party domain is never a recon target.
+
+Every source is **passive**: it reads a third party's published data and never sends a packet to your hosts. What each one is told is the domain names you watch, which is why the whole collection is opt-in.
+
+| Source | Reports | Key | Notes |
+|--------|---------|-----|-------|
+| `crtsh` | subdomains, certificates | none | Searches the public Certificate Transparency logs through crt.sh. Every publicly trusted certificate is logged, so the names on your certificates map your subdomains, and an unexpected new certificate is worth a look. Only unexpired certificates are kept. |
+
+Each run is recorded (`GET /recon-monitor/runs?kind=surface`, and `kind=dork` for the active scan, which is recorded the same way), and each item keeps the run it was first and last seen in. An item the sources stop returning is marked removed rather than deleted, and comes back as new if it reappears. Each appearance and disappearance is kept in the change history.
+
+A kind is reconciled only when every source that reports it answered for that domain: a source that failed leaves its items as they were, so an outage never reads as the surface shrinking, and the run is marked `partial` with the reason.
+
+| Method | Path | What it does |
+|--------|------|--------------|
+| `GET` | `/recon-monitor/surface?assetId=&kind=&changed=true` | The surface now; each item says whether the last run added it (`isNew`). `changed=true` keeps only those, and `removed` lists what the last run removed |
+| `GET` | `/recon-monitor/surface/changes?assetId=&limit=` | The change history, newest first |
+| `GET` `PUT` | `/recon-monitor/surface/sources`, `/surface/sources/:name` | The sources, and `{ enabled }` (and `apiKey` for a source that takes one; `409` when the environment pins it) |
+| `GET` `POST` | `/recon-monitor/surface/scan` | Progress / queue a collection |
+| `GET` | `/recon-monitor/runs?kind=dork\|surface&limit=` | The latest finished runs |
+
+Surface changes do not alert: they are shown in the console, beside the findings.
+
 ## MCP tools
 
 Agents at `/mcp` get four recon tools: `recon_list_dorks`, `recon_checklist` (outbound-free; takes a `domains` array and reports what the stack filter left out), `recon_list_findings` (masked — the raw snippet is never returned over MCP), and `recon_scan` (queues a scan).
@@ -173,4 +199,6 @@ Agents at `/mcp` get four recon tools: `recon_list_dorks`, `recon_checklist` (ou
 | `RECON_SCAN_CRON` | `0 */12 * * *` | active scan cadence |
 | `RECON_MAX_QUERIES_PER_RUN` | `200` | per-run query budget (the rotation cursor) |
 | `RECON_NOTIFY_MIN_SEVERITY` | `HIGH` | lowest severity a new exposure alerts on |
+| `RECON_SURFACE_ENABLED` | `false` | arms the attack surface collection |
+| `RECON_SURFACE_CRON` | `0 4 * * *` | attack surface cadence |
 | `SERPAPI_API_KEY` / `BING_API_KEY` / `GOOGLECSE_API_KEY` | — | pin a provider key (makes the console field read-only) |
