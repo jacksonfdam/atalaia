@@ -18,6 +18,7 @@ import { providerForOrg } from '../../application/manageOrganization.js';
 import { sweepChallenges } from '../auth/challengeStore.js';
 import { sweepSessions } from '../auth/sessionStore.js';
 import { collectBreachData } from '../../application/collectBreachData.js';
+import { runSurfaceScan } from '../../application/runSurfaceScan.js';
 import { runReconScan } from '../../application/runReconScan.js';
 import { assessAndNotify } from '../../application/assessAndNotify.js';
 import { refreshDarkwebCatalog } from '../../application/refreshDarkwebCatalog.js';
@@ -280,6 +281,21 @@ export async function registerWorkers() {
                 onProgress: progress => writeProgress(job.id, QUEUES.RECON_SCAN, progress),
             });
             logger.info({ jobId: job.id, ...result }, 'Recon scan finished');
+            return result;
+        })
+    );
+
+    // Attack surface: passive sources only, opt-in. Exclusive, so two runs never
+    // reconcile the same domains at once.
+    await boss.work(
+        QUEUES.RECON_SURFACE,
+        { batchSize: 1 },
+        one(async job => {
+            logger.info({ jobId: job.id }, 'Surface scan started');
+            const result = await runSurfaceScan({
+                onProgress: progress => writeProgress(job.id, QUEUES.RECON_SURFACE, progress),
+            });
+            logger.info({ jobId: job.id, ...result, errors: undefined }, 'Surface scan finished');
             return result;
         })
     );

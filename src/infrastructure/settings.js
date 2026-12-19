@@ -115,6 +115,21 @@ export const WRITABLE_SETTINGS = [
         label: 'Recon scan schedule',
     },
     {
+        key: 'reconMonitor.surfaceEnabled',
+        type: 'boolean',
+        env: 'RECON_SURFACE_ENABLED',
+        fallback: cfg => cfg.reconMonitor?.surfaceEnabled === true,
+        label: 'Attack surface collection',
+        help: 'Off by default. When on, the surface schedule reads subdomains and certificates (Certificate Transparency) and, where a source is enabled, open ports and services from passive internet-scan data for your owned domains. Each source is told the domain names; none sends anything to your hosts.',
+    },
+    {
+        key: 'reconMonitor.surfaceCron',
+        type: 'string',
+        env: 'RECON_SURFACE_CRON',
+        fallback: cfg => cfg.reconMonitor?.surfaceCron ?? '0 4 * * *',
+        label: 'Attack surface schedule',
+    },
+    {
         key: 'reconMonitor.maxQueriesPerRun',
         type: 'number',
         env: 'RECON_MAX_QUERIES_PER_RUN',
