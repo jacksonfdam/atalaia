@@ -13,9 +13,9 @@ const SECTION_LABEL: Record<SearchResponse['searched'][number], string> = {
   investigations: 'Investigations',
 };
 
-/** Where an incident opens. */
-export function incidentHref(id: number, _kind: string | null): string {
-  return `/breach/incidents/${id}`;
+/** Where an incident opens: dark-web mentions and ransomware listings have their own alert page. */
+export function incidentHref(id: number, kind: string | null): string {
+  return kind === 'darkweb' || kind === 'ransomware' ? `/darkweb/alerts/${id}` : `/breach/incidents/${id}`;
 }
 
 /**
