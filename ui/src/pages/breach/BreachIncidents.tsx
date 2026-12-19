@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useApi } from '../../hooks/useApi';
+import { useAssetScope } from '../../hooks/assetScope';
 import { api } from '../../api/client';
 import {
   Window,
@@ -15,33 +16,42 @@ import {
   TableScroll,
 } from '../../components/ui';
 import { AiRiskBadge } from '../../components/AssessmentPanel';
-import { Disclosure, PageHead } from '../../components/monitor';
+import { Disclosure, PageHead, SEVERITY_ORDER } from '../../components/monitor';
 import type { BreachIncident, BreachOverviewPayload, IncidentStatus } from '../../types';
 import { BreachTabs } from './BreachTabs';
 
 const FILTERS: { value: '' | IncidentStatus; label: string }[] = [
+  { value: '', label: 'All' },
   { value: 'OPEN', label: 'Open' },
   { value: 'ACKNOWLEDGED', label: 'Acknowledged' },
   { value: 'RESOLVED', label: 'Resolved' },
-  { value: '', label: 'All' },
 ];
 
-/** The incidents API returns the latest 200; past that the list says so. */
-const LIST_LIMIT = 200;
+const SEVERITY_FILTERS = SEVERITY_ORDER.filter(severity => severity !== 'UNKNOWN');
+
+/** One request holds every leak the page can show; past this the list says so. */
+const LIST_LIMIT = 500;
 
 /**
- * The Breach Monitor's landing page: what needs action first. The counters and
- * the collection state come from the overview, the rows from the incidents
- * list, filtered by status in the API. Open is the default view; the rest is
- * one switch away.
+ * The Breach Monitor's landing page: what needs action first. Dark-web
+ * mentions and ransomware listings are incidents too, but they are triaged on
+ * the Dark Web page, so this list asks for leaks only (`kind=other`).
+ *
+ * The list is fetched once, worst first (severity, then status), and every
+ * filter and counter on the page is computed from those same rows, so a chip's
+ * count can never disagree with what clicking it shows. The asset chosen in the
+ * top bar scopes it.
  *
  * Vendor collection is detached, so "Collect now" only starts the job and the
  * page reports progress on the next load.
  */
 export function BreachIncidents({ onAuthLost }: { onAuthLost: () => void }) {
   const overview = useApi<BreachOverviewPayload>('/breach-monitor/overview', onAuthLost);
+  const [assetId] = useAssetScope();
   const [status, setStatus] = useState<'' | IncidentStatus>('OPEN');
-  const path = status ? `/breach-monitor/incidents?status=${status}` : '/breach-monitor/incidents';
+  const [severity, setSeverity] = useState('');
+  const [source, setSource] = useState('');
+  const path = `/breach-monitor/incidents?kind=other&sort=severity&limit=${LIST_LIMIT}${assetId !== null ? `&assetId=${assetId}` : ''}`;
   const list = useApi<{ incidents: BreachIncident[] }>(path, onAuthLost);
   const [triggering, setTriggering] = useState(false);
   const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
@@ -61,10 +71,17 @@ export function BreachIncidents({ onAuthLost }: { onAuthLost: () => void }) {
   }
 
   const data = overview.data;
-  const counts = data?.incidents.byStatus ?? {};
   const scan = data?.scan;
-  const rows = list.data?.incidents ?? [];
-  const handled = (counts.ACKNOWLEDGED ?? 0) + (counts.RESOLVED ?? 0);
+  const all = useMemo(() => list.data?.incidents ?? [], [list.data]);
+  const sources = useMemo(() => [...new Set(all.map(incident => incident.sourceName))].sort(), [all]);
+  const matches = (incident: BreachIncident) =>
+    (!severity || incident.severity === severity) && (!source || incident.sourceName === source);
+  const filtered = all.filter(matches);
+  const counts: Record<string, number> = {};
+  for (const incident of filtered) counts[incident.status] = (counts[incident.status] ?? 0) + 1;
+  const rows = filtered.filter(incident => !status || incident.status === status);
+  // While looking at what is open, the rest folds away below rather than hiding behind a filter.
+  const handled = status === 'OPEN' ? filtered.filter(incident => incident.status !== 'OPEN') : [];
 
   return (
     <>
@@ -105,8 +122,8 @@ export function BreachIncidents({ onAuthLost }: { onAuthLost: () => void }) {
           {overview.loading && !data ? <Loading what="breach monitor" /> : null}
           {data ? (
             <div className="grid cols-4">
-              <Stat label="Open" value={counts.OPEN ?? 0} />
-              <Stat label="Incidents" value={data.incidents.total} />
+              <Stat label="Open" value={list.data ? all.filter(incident => incident.status === 'OPEN').length : '…'} />
+              <Stat label="Incidents" value={list.data ? `${all.length}${all.length >= LIST_LIMIT ? '+' : ''}` : '…'} />
               <Stat label="Assets watched" value={data.assets.enabled} />
               <Stat label="Assets total" value={data.assets.total} />
             </div>
@@ -123,26 +140,54 @@ export function BreachIncidents({ onAuthLost }: { onAuthLost: () => void }) {
           <h3 style={{ margin: '0 0 0.5rem', fontSize: '0.95rem' }}>
             {status === 'OPEN' ? 'Needs action now' : status ? `${status.toLowerCase()} incidents` : 'All incidents'}
           </h3>
-          <div className="toolbar" role="group" aria-label="Filter by status">
-            {FILTERS.map(f => (
-              <button
-                key={f.value}
-                className={status === f.value ? 'primary' : ''}
-                aria-pressed={status === f.value}
-                onClick={() => setStatus(f.value)}
-              >
-                {f.label}
-                {f.value && counts[f.value] !== undefined ? ` (${counts[f.value]})` : ''}
-              </button>
-            ))}
+          <div className="toolbar filter-bar">
+            <div className="row" role="group" aria-label="Filter by status">
+              {FILTERS.map(f => (
+                <button
+                  key={f.value}
+                  className={status === f.value ? 'primary' : ''}
+                  aria-pressed={status === f.value}
+                  onClick={() => setStatus(f.value)}
+                >
+                  {f.label}
+                  {f.value ? ` (${counts[f.value] ?? 0})` : ` (${filtered.length})`}
+                </button>
+              ))}
+            </div>
+            <div className="row" role="group" aria-label="Filter by severity">
+              {SEVERITY_FILTERS.map(level => (
+                <button
+                  key={level}
+                  className={severity === level ? 'primary' : ''}
+                  aria-pressed={severity === level}
+                  onClick={() => setSeverity(current => (current === level ? '' : level))}
+                >
+                  {level.toLowerCase()}
+                </button>
+              ))}
+            </div>
+            <label className="row">
+              <span className="visually-hidden">Filter by source</span>
+              <select value={source} onChange={event => setSource(event.target.value)}>
+                <option value="">Every source</option>
+                {sources.map(name => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
+          <p className="muted mono" style={{ fontSize: '0.66rem', margin: '0.2rem 0 0.5rem' }}>
+            Ordered by severity, then status.
+          </p>
           {list.loading && !list.data ? <Loading what="incidents" /> : null}
           {list.error ? <Notice kind="error">{list.error}</Notice> : null}
           {list.data && rows.length === 0 ? (
             <Empty>
-              {status === 'OPEN'
-                ? 'Nothing open. Add assets, then import a dump or collect from a vendor to find more.'
-                : `No incidents${status ? ` with status ${status}` : ''}.`}
+              {status === 'OPEN' && !severity && !source
+                ? 'Nothing open.'
+                : 'No incidents match these filters.'}
             </Empty>
           ) : null}
         </Body>
@@ -153,16 +198,21 @@ export function BreachIncidents({ onAuthLost }: { onAuthLost: () => void }) {
           </Body>
         ) : null}
 
-        {status === 'OPEN' && handled > 0 ? (
+        {handled.length > 0 ? (
           <Body>
-            <button className="link" onClick={() => setStatus('')}>
-              Acknowledged and resolved ({handled}) →
-            </button>
+            <Disclosure summary="Acknowledged and resolved" count={handled.length} flush>
+              <IncidentTable incidents={handled} />
+            </Disclosure>
           </Body>
         ) : null}
+        <Body>
+          <p className="muted" style={{ fontSize: '0.7rem', margin: 0 }}>
+            To find more, <Link to="/breach/assets">add assets</Link> or <Link to="/breach/import">import a dump</Link>.
+          </p>
+        </Body>
         {rows.length >= LIST_LIMIT ? (
           <Body>
-            <p className="muted">Showing the {LIST_LIMIT} most recently seen.</p>
+            <p className="muted">Showing the {LIST_LIMIT} worst first; narrow by asset to see the rest.</p>
           </Body>
         ) : null}
       </Window>
@@ -225,7 +275,6 @@ function IncidentTable({ incidents }: { incidents: BreachIncident[] }) {
             <th>Source</th>
             <th>Records</th>
             <th>Last seen</th>
-            <th>Alert</th>
             <th>
               <span className="visually-hidden">Open</span>
             </th>
@@ -254,9 +303,6 @@ function IncidentTable({ incidents }: { incidents: BreachIncident[] }) {
               <td className="tight mono">{incident.sourceName}</td>
               <td className="tight">{incident.recordCount}</td>
               <td className="tight">{relativeTime(incident.lastSeenAt)}</td>
-              <td className="tight" title={incident.notifiedAt ? 'Sent to the alert channels' : 'Not sent yet'}>
-                {incident.notifiedAt ? `sent ${relativeTime(incident.notifiedAt)}` : <span className="muted">—</span>}
-              </td>
               <td className="tight">
                 <Link className="button" to={`/breach/incidents/${incident.id}`}>
                   Open ›

@@ -1,4 +1,5 @@
 import { NavLink, useLocation } from 'react-router-dom';
+import { scopedSearch, useAssetScope } from '../../hooks/assetScope';
 
 /**
  * Sub-navigation shared by every Breach Monitor page.
@@ -17,13 +18,14 @@ const TABS = [
 export function BreachTabs() {
   const { pathname } = useLocation();
   const onIncident = pathname.startsWith('/breach/incidents');
+  const [assetId] = useAssetScope();
 
   return (
     <nav className="tabs" aria-label="Breach Monitor">
       {TABS.map(tab => (
         <NavLink
           key={tab.to}
-          to={tab.to}
+          to={{ pathname: tab.to, search: scopedSearch(assetId) }}
           end={tab.end}
           className={({ isActive }) => (isActive || (onIncident && tab.to === '/breach') ? 'active' : '')}
         >

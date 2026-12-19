@@ -566,6 +566,15 @@ label {
   text-underline-offset: 0.25em;
 }
 
+.filter-bar {
+  flex-wrap: wrap;
+  gap: 0.45rem 1rem;
+}
+
+.filter-bar .row {
+  gap: 0.3rem;
+}
+
 .toolbar .spacer {
   flex: 1;
 }
@@ -1407,6 +1416,17 @@ button.chip {
   gap: 0.4rem;
 }
 
+.crumb-back {
+  color: var(--cyan);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  text-decoration: none;
+}
+
+.crumb-back:hover {
+  text-decoration: underline;
+}
+
 /* Main column and a side panel of technical detail. */
 .split {
   display: grid;
@@ -1443,6 +1463,15 @@ button.chip {
 .alert-chip[data-sent='false'] {
   color: var(--fg-secondary);
   border-style: dashed;
+}
+
+.alert-channels {
+  color: var(--fg-secondary);
+  font-size: 0.7rem;
+}
+
+.alert-channels [data-ok='false'] {
+  color: var(--pink);
 }
 
 /* OPEN → ACKNOWLEDGED → RESOLVED, the current step filled. */

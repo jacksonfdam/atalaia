@@ -111,11 +111,14 @@ export function BreachIncidentDetail({ onAuthLost }: { onAuthLost: () => void })
             <span className="muted" style={{ fontSize: '0.7rem' }}>
               last seen {relativeTime(incident.lastSeenAt)}
             </span>
-            <AlertChip notifiedAt={incident.notifiedAt} pending="Not alerted yet" />
+            <AlertChip notifiedAt={incident.notifiedAt} channels={incident.notifiedChannels} pending="Not alerted yet" />
           </>
         }
         actions={
           <>
+            <Link className="crumb-back" to={darkweb ? '/darkweb' : '/breach'}>
+              ← {darkweb ? 'All alerts' : 'All incidents'}
+            </Link>
             <StatusSteps status={incident.status} />
             <div className="row">
               {canAck ? (
@@ -130,6 +133,7 @@ export function BreachIncidentDetail({ onAuthLost }: { onAuthLost: () => void })
               ) : null}
               {!canResolve ? <span className="muted">Resolved — no further action.</span> : null}
             </div>
+            {canResolve ? <span className="muted" style={{ fontSize: '0.66rem' }}>Only the valid next steps are offered.</span> : null}
           </>
         }
       />
@@ -167,7 +171,11 @@ export function BreachIncidentDetail({ onAuthLost }: { onAuthLost: () => void })
                 <div className="row">
                   {evidence.assetKind ? <span className="badge">{evidence.assetKind}</span> : null}
                   <span className="mono">{evidence.assetValue ?? `asset #${incident.assetId}`}</span>
-                  <Link to="/breach/assets" style={{ marginLeft: 'auto' }}>
+                  <Link
+                    className="button"
+                    to={`/breach/assets${incident.assetId ? `?asset=${incident.assetId}` : ''}`}
+                    style={{ marginLeft: 'auto' }}
+                  >
                     View in Assets
                   </Link>
                 </div>
