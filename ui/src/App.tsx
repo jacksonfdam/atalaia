@@ -257,6 +257,12 @@ function Shell({ onAuthLost, session }: { onAuthLost: () => void; session: Sessi
 
       <main className="main" id="main" tabIndex={-1}>
         <h1 className="visually-hidden">{sectionLabel(pathname)}</h1>
+        {/* The flagged routes depend on the settings: until they arrive, a deep
+            link to /breach would match nothing but the catch-all and be sent
+            home. So nothing routes until the flags are known. */}
+        {!settings.data && !settings.error ? (
+          <Loading what="console" />
+        ) : (
         <Suspense fallback={<Loading what="page" />}>
           <Routes>
             <Route path="/" element={<Overview onAuthLost={onAuthLost} />} />
@@ -328,6 +334,7 @@ function Shell({ onAuthLost, session }: { onAuthLost: () => void; session: Sessi
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Suspense>
+        )}
       </main>
       </div>
     </div>
