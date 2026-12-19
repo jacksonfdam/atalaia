@@ -1,4 +1,5 @@
 import { query, queryAll, queryOne } from '../db/pool.js';
+import { likePattern } from '../db/likePattern.js';
 import Incident from '../../domain/entities/Incident.js';
 import { Severity } from '../../domain/enums/Severity.js';
 
@@ -194,6 +195,32 @@ export async function listIncidents({
     const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
     const rows = await queryAll(
         `SELECT * FROM breach_incidents ${where} ORDER BY ${ORDER[sort] ?? ORDER.recent} LIMIT @limit`,
+        params
+    );
+    return rows.map(toEntity);
+}
+
+/**
+ * Incidents whose title, monitored value, masked evidence hint or source name
+ * contains the term. Only what is already shown in the console is searched:
+ * the encrypted evidence never is.
+ * @param {string} term
+ * @param {{ assetId?: number|null, limit?: number }} [options]
+ * @returns {Promise<Incident[]>}
+ */
+export async function searchIncidents(term, { assetId = null, limit = 10 } = {}) {
+    const params = { pattern: likePattern(term), limit };
+    const scope = assetId === null ? '' : 'AND asset_id = @assetId';
+    if (assetId !== null) params.assetId = assetId;
+    const rows = await queryAll(
+        `SELECT * FROM breach_incidents
+          WHERE (title ILIKE @pattern ESCAPE '\\'
+                 OR evidence->>'assetValue' ILIKE @pattern ESCAPE '\\'
+                 OR evidence->>'evidenceHint' ILIKE @pattern ESCAPE '\\'
+                 OR source_name ILIKE @pattern ESCAPE '\\')
+                ${scope}
+          ORDER BY last_seen_at DESC, id DESC
+          LIMIT @limit`,
         params
     );
     return rows.map(toEntity);

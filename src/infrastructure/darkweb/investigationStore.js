@@ -1,4 +1,5 @@
 import { query, queryOne, queryAll } from '../db/pool.js';
+import { likePattern } from '../db/likePattern.js';
 
 /**
  * Persistence for dark-web investigations. Rows come back with snake_case
@@ -39,6 +40,23 @@ export async function list({ limit = 50 } = {}) {
           ORDER BY created_at DESC, id DESC
           LIMIT @n`,
         { n }
+    );
+}
+
+/**
+ * Live investigations whose query contains the term, newest first, without
+ * the report body.
+ * @param {string} term
+ * @param {{ limit?: number }} [options]
+ */
+export async function search(term, { limit = 10 } = {}) {
+    return queryAll(
+        `SELECT id, query, preset, status, created_at, finished_at, jsonb_array_length(results) AS result_count
+           FROM darkweb_investigations
+          WHERE deleted_at IS NULL AND query ILIKE @pattern ESCAPE '\\'
+          ORDER BY created_at DESC, id DESC
+          LIMIT @limit`,
+        { pattern: likePattern(term), limit }
     );
 }
 

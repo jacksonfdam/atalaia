@@ -1,4 +1,5 @@
 import { query, queryAll, queryOne } from '../db/pool.js';
+import { likePattern } from '../db/likePattern.js';
 import { encrypt, decrypt, canEncrypt } from '../crypto.js';
 import { Status } from '../../domain/enums/Status.js';
 import DorkFinding from '../../domain/entities/DorkFinding.js';
@@ -126,6 +127,31 @@ export async function listFindings({ assetId = null, category = null, severity =
     const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
     const rows = await queryAll(
         `SELECT f.*, ${WITH_REMEDIATION} FROM dork_findings f ${where} ORDER BY f.observed_at DESC LIMIT @limit`,
+        params
+    );
+    return rows.map(toEntity);
+}
+
+/**
+ * Findings whose URL, page title, domain or masked evidence hint contains the
+ * term. The encrypted snippet is never searched.
+ * @param {string} term
+ * @param {{ assetId?: number|null, limit?: number }} [options]
+ * @returns {Promise<DorkFinding[]>}
+ */
+export async function searchFindings(term, { assetId = null, limit = 10 } = {}) {
+    const params = { pattern: likePattern(term), limit };
+    const scope = assetId === null ? '' : 'AND f.asset_id = @assetId';
+    if (assetId !== null) params.assetId = assetId;
+    const rows = await queryAll(
+        `SELECT f.*, ${WITH_REMEDIATION} FROM dork_findings f
+          WHERE (f.url ILIKE @pattern ESCAPE '\\'
+                 OR f.title ILIKE @pattern ESCAPE '\\'
+                 OR f.asset_value ILIKE @pattern ESCAPE '\\'
+                 OR f.evidence_hint ILIKE @pattern ESCAPE '\\')
+                ${scope}
+          ORDER BY f.observed_at DESC, f.id DESC
+          LIMIT @limit`,
         params
     );
     return rows.map(toEntity);
