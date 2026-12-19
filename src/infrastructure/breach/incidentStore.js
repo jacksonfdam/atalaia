@@ -40,6 +40,7 @@ function toEntity(row) {
         statusChangedBy: row.status_changed_by,
         statusChangedAt: row.status_changed_at,
         resolvedAt: row.resolved_at,
+        resolution: row.resolution,
         assessment: row.assessment,
         notifiedAt: row.notified_at,
         notifiedChannels: row.notified_channels,
@@ -110,6 +111,7 @@ export async function upsertIncident(input) {
                 status_changed_by = CASE WHEN @reopened THEN 'atalaia' ELSE status_changed_by END,
                 status_changed_at = CASE WHEN @reopened THEN now() ELSE status_changed_at END,
                 resolved_at = CASE WHEN @reopened THEN NULL ELSE resolved_at END,
+                resolution = CASE WHEN @reopened THEN NULL ELSE resolution END,
                 updated_at = now()
           WHERE id = @id
           RETURNING *`,
@@ -163,7 +165,7 @@ const ORDER = {
 /**
  * @param {{ status?: string|null, severity?: string|null, sourceName?: string|null, assetId?: number|null,
  *           kind?: 'darkweb'|'ransomware'|'other'|null, sort?: 'recent'|'severity', limit?: number,
- *           firstSeenSince?: string|Date|null }} [options]
+ *           firstSeenSince?: string|Date|null, resolution?: 'fixed'|'dismissed'|null }} [options]
  * @returns {Promise<Incident[]>}
  */
 export async function listIncidents({
@@ -175,6 +177,7 @@ export async function listIncidents({
     sort = 'recent',
     limit = 200,
     firstSeenSince = null,
+    resolution = null,
 } = {}) {
     const clauses = [];
     const params = { limit };
@@ -191,6 +194,7 @@ export async function listIncidents({
         }
     }
     if (firstSeenSince !== null) { clauses.push('first_seen_at >= @firstSeenSince'); params.firstSeenSince = firstSeenSince; }
+    if (resolution !== null) { clauses.push('resolution = @resolution'); params.resolution = resolution; }
 
     const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
     const rows = await queryAll(
@@ -249,7 +253,7 @@ export async function incidentCounts() {
  * writes the result.
  *
  * @param {number|string} id
- * @param {{ status: string, statusChangedBy: string, statusChangedAt: string, resolvedAt?: string|null }} patch
+ * @param {{ status: string, statusChangedBy: string, statusChangedAt: string, resolvedAt?: string|null, resolution?: string|null }} patch
  * @returns {Promise<Incident|null>}
  */
 export async function updateIncidentStatus(id, patch) {
@@ -259,6 +263,7 @@ export async function updateIncidentStatus(id, patch) {
                 status_changed_by = @statusChangedBy,
                 status_changed_at = @statusChangedAt,
                 resolved_at = @resolvedAt,
+                resolution = @resolution,
                 updated_at = now()
           WHERE id = @id
           RETURNING *`,
@@ -268,6 +273,7 @@ export async function updateIncidentStatus(id, patch) {
             statusChangedBy: patch.statusChangedBy,
             statusChangedAt: patch.statusChangedAt,
             resolvedAt: patch.resolvedAt ?? null,
+            resolution: patch.resolution ?? null,
         }
     );
     return toEntity(row);

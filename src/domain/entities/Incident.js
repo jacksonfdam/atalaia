@@ -25,6 +25,7 @@ class Incident {
         statusChangedBy = null,
         statusChangedAt = null,
         resolvedAt = null,
+        resolution = null,
         assessment = null,
         notifiedAt = null,
         notifiedChannels = null,
@@ -46,6 +47,8 @@ class Incident {
         this.statusChangedBy = statusChangedBy;
         this.statusChangedAt = statusChangedAt;
         this.resolvedAt = resolvedAt;
+        // 'fixed' or 'dismissed' once resolved; see IncidentResolution.
+        this.resolution = resolution ?? null;
         // The model's opinion, beside the rule severity — never in place of it.
         this.assessment = assessment ?? null;
         this.notifiedAt = notifiedAt ?? null;

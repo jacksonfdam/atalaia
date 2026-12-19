@@ -34,9 +34,10 @@ import { parseAssetList } from '../../application/parseAssetList.js';
 import { AssetKind, isValidOwnership, normalizeAssetKind } from '../../domain/enums/AssetKind.js';
 import { incidentKindOf, isValidIncidentKind } from '../../domain/enums/IncidentKind.js';
 import { isValidSeverity } from '../../domain/enums/Severity.js';
+import { isValidResolution } from '../../domain/enums/IncidentResolution.js';
 import { isValidStatus } from '../../domain/enums/Status.js';
 import { acknowledgeIncident } from '../../application/acknowledgeIncident.js';
-import { resolveIncident } from '../../application/resolveIncident.js';
+import { dismissIncident, resolveIncident } from '../../application/resolveIncident.js';
 import { enqueue, queueState } from '../../infrastructure/queue/boss.js';
 import { QUEUES } from '../../infrastructure/queue/jobs.js';
 import logger from '../../infrastructure/logger.js';
@@ -86,7 +87,7 @@ const presentAssessment = (assessment, available) => assessment ?? (available ==
 /**
  * The incident list's query: every filter optional, each checked against its
  * enum so a typo is a 400 rather than an empty list that reads as "nothing".
- * @returns {{ status: string|null, severity: string|null, sourceName: string|null, assetId: number|null, kind: string|null, sort: string, limit: number, error?: string }}
+ * @returns {{ status: string|null, severity: string|null, sourceName: string|null, assetId: number|null, kind: string|null, sort: string, limit: number, resolution: string|null, error?: string }}
  */
 export function parseIncidentFilters(query) {
     const text = value => (typeof value === 'string' && value.trim() !== '' ? value.trim() : null);
@@ -98,11 +99,13 @@ export function parseIncidentFilters(query) {
         kind: text(query.kind),
         sort: text(query.sort) ?? 'recent',
         limit: text(query.limit) === null ? INCIDENT_LIST_DEFAULT : Number(query.limit),
+        resolution: text(query.resolution),
     };
     if (filters.status !== null && !isValidStatus(filters.status)) return { error: `Unknown status: ${filters.status}` };
     if (filters.severity !== null && !isValidSeverity(filters.severity)) return { error: `Unknown severity: ${filters.severity}` };
     if (filters.assetId !== null && !Number.isInteger(filters.assetId)) return { error: 'assetId must be an integer' };
     if (filters.kind !== null && !isValidIncidentKind(filters.kind)) return { error: `Unknown kind: ${filters.kind}` };
+    if (filters.resolution !== null && !isValidResolution(filters.resolution)) return { error: `Unknown resolution: ${filters.resolution}` };
     if (!INCIDENT_SORTS.includes(filters.sort)) return { error: `sort must be one of ${INCIDENT_SORTS.join(', ')}` };
     if (!Number.isInteger(filters.limit) || filters.limit < 1 || filters.limit > INCIDENT_LIST_MAX) {
         return { error: `limit must be between 1 and ${INCIDENT_LIST_MAX}` };
@@ -132,6 +135,7 @@ function presentIncident(incident, available) {
         statusChangedBy: incident.statusChangedBy,
         statusChangedAt: incident.statusChangedAt,
         resolvedAt: incident.resolvedAt,
+        resolution: incident.resolution ?? null,
         // When the one instant alert went out; null until it has.
         notifiedAt: incident.notifiedAt ?? null,
         notifiedChannels: incident.notifiedChannels ?? null,
@@ -455,6 +459,17 @@ export function createBreachRoutes() {
     router.post('/incidents/:id/resolve', async (req, res) => {
         try {
             const incident = await resolveIncident(req.params.id, req.get('X-Actor') || 'api:admin');
+            res.json(presentIncident(incident));
+        } catch (error) {
+            const status = /not found/.test(error.message) ? 404 : 409;
+            res.status(status).json({ error: error.message });
+        }
+    });
+
+    // Resolve as not worth acting on: the same transition, recorded as dismissed.
+    router.post('/incidents/:id/dismiss', async (req, res) => {
+        try {
+            const incident = await dismissIncident(req.params.id, req.get('X-Actor') || 'api:admin');
             res.json(presentIncident(incident));
         } catch (error) {
             const status = /not found/.test(error.message) ? 404 : 409;
