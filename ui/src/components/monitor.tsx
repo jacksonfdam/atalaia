@@ -38,17 +38,48 @@ export function PageHead({
   );
 }
 
+const CHANNEL_LABEL: Record<string, string> = {
+  slack: 'Slack',
+  teams: 'Teams',
+  discord: 'Discord',
+  telegram: 'Telegram',
+};
+
 /**
- * When the one instant alert went out. Only for records that really alert
- * (breach incidents, recon findings at or above the threshold); which channels
- * received it is not recorded, so none are named.
+ * When the one instant alert went out, and the channels it reached beside it.
+ * Only for records that really alert (breach incidents, recon findings at or
+ * above the threshold). A channel whose send failed is named as failed; an
+ * alert from before channels were recorded names none rather than guessing.
  */
-export function AlertChip({ notifiedAt, pending }: { notifiedAt: string | null | undefined; pending: string }) {
+export function AlertChip({
+  notifiedAt,
+  channels,
+  pending,
+}: {
+  notifiedAt: string | null | undefined;
+  channels?: { channel: string; ok: boolean }[] | null;
+  pending: string;
+}) {
   return (
-    <span className="alert-chip" data-sent={notifiedAt ? 'true' : 'false'}>
-      <span aria-hidden="true">🔔</span>
-      {notifiedAt ? `Alerted ${formatDate(notifiedAt)}` : pending}
-    </span>
+    <>
+      <span className="alert-chip" data-sent={notifiedAt ? 'true' : 'false'}>
+        <span aria-hidden="true">🔔</span>
+        {notifiedAt ? `Alerted ${formatDate(notifiedAt)}` : pending}
+      </span>
+      {notifiedAt && channels ? (
+        <span className="alert-channels">
+          {channels.length === 0
+            ? 'no channel configured'
+            : channels.map((delivery, index) => (
+                <span key={delivery.channel} data-ok={delivery.ok ? 'true' : 'false'}>
+                  {index > 0 ? ' · ' : ''}
+                  {CHANNEL_LABEL[delivery.channel] ?? delivery.channel}
+                  {delivery.ok ? '' : ' (failed)'}
+                </span>
+              ))}
+        </span>
+      ) : null}
+    </>
   );
 }
 

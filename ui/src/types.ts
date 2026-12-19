@@ -901,6 +901,18 @@ export interface BreachIncident {
   resolvedAt: string | null;
   /** When the one instant alert went out; null until it has. */
   notifiedAt?: string | null;
+  /** Which channels that alert reached; null when it was not recorded (older alerts). */
+  notifiedChannels?: AlertDelivery[] | null;
+  /** `other` for a leak, `darkweb` or `ransomware` for the Dark Web's alerts. */
+  kind?: 'darkweb' | 'ransomware' | 'other';
+  /** Why a resolved incident was closed: fixed, or dismissed as not relevant. */
+  resolution?: 'fixed' | 'dismissed' | null;
+}
+
+/** One channel an instant alert was sent to, and whether the send worked. */
+export interface AlertDelivery {
+  channel: string;
+  ok: boolean;
 }
 
 export interface BreachFinding {
