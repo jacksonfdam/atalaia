@@ -190,6 +190,8 @@ A kind is reconciled only when every source that reports it answered for that do
 
 Surface changes do not alert: they are shown in the console, beside the findings.
 
+**In the console**, the Recon section's **Surface** tab shows one window per owned domain. It opens on *only what changed since the last scan*: subdomains, certificates, ports and services the last run added (marked **New**), what it no longer saw, and recon findings first seen since the last active scan, with *Acknowledge* and *Resolve* in place. Turn the filter off to see everything. A third-party domain is listed as such and never searched. A domain's own page carries **Ports**, **Services**, **Certificates** and **Change history** tabs beside the finding's, so the surface is there even for a domain with no findings. The sources, their switches and the Shodan key are under **Recon → Providers**.
+
 ## MCP tools
 
 Agents at `/mcp` get four recon tools: `recon_list_dorks`, `recon_checklist` (outbound-free; takes a `domains` array and reports what the stack filter left out), `recon_list_findings` (masked — the raw snippet is never returned over MCP), and `recon_scan` (queues a scan).

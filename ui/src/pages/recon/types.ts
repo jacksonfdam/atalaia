@@ -90,6 +90,69 @@ export interface DorkFindingView {
   observedAt: string | null;
   /** When the alert went out; null below the alert threshold or until sent. */
   notifiedAt?: string | null;
+  /** Which channels that alert reached; null when not recorded. */
+  notifiedChannels?: { channel: string; ok: boolean }[] | null;
+}
+
+export type SurfaceKind = 'subdomain' | 'certificate' | 'port' | 'service';
+
+/** One thing the passive sources say an owned domain exposes. */
+export interface SurfaceItem {
+  id: number;
+  assetId: number;
+  kind: SurfaceKind;
+  value: string;
+  source: string;
+  details: Record<string, unknown>;
+  firstSeenRunId: number | null;
+  lastSeenRunId: number | null;
+  firstSeenAt: string;
+  lastSeenAt: string;
+  removedAt: string | null;
+  /** First seen in the latest finished run. */
+  isNew: boolean;
+}
+
+export interface SurfaceChange {
+  id: number;
+  assetId: number;
+  runId: number | null;
+  kind: SurfaceKind;
+  value: string;
+  change: 'added' | 'removed';
+  at: string;
+}
+
+/** One recorded recon run: the active dork scan, or a surface collection. */
+export interface ReconRun {
+  id: number;
+  kind: 'dork' | 'surface';
+  status: 'running' | 'ok' | 'partial' | 'failed';
+  startedAt: string;
+  finishedAt: string | null;
+  summary: Record<string, unknown>;
+  error: string | null;
+}
+
+export interface SurfacePayload {
+  enabled: boolean;
+  lastRun: ReconRun | null;
+  items: SurfaceItem[];
+  removed: SurfaceChange[];
+}
+
+export interface SurfaceSourceView {
+  name: string;
+  label: string;
+  kinds: SurfaceKind[];
+  note: string;
+  enabled: boolean;
+  defaultEnabled: boolean;
+  requiresKey: boolean;
+  unconfiguredReason: string | null;
+  hasKey: boolean;
+  keyHint: string | null;
+  envLocked: boolean;
 }
 
 export interface ScanState {
