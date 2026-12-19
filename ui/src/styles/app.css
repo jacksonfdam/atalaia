@@ -1416,6 +1416,26 @@ button.link {
   text-decoration: line-through;
 }
 
+.cron-chip {
+  padding: 0.15rem 0.45rem;
+  background: #fff;
+  border: 1px solid var(--win-mid);
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+}
+
+.button[data-off='true'] {
+  color: var(--win-dark);
+  border-style: dashed;
+  opacity: 0.8;
+}
+
+.report-summary {
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+}
+
 .window-heading {
   margin: 0 0 0.6rem;
   font-size: 0.95rem;

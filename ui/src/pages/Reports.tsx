@@ -1,11 +1,21 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api/client';
 import { useApi } from '../hooks/useApi';
 import { Window, Body, Loading, Notice, Empty, SeverityBadge, StatusBadge, formatDate, TableScroll } from '../components/ui';
 import { DependencyReportView } from '../components/DependencyReportView';
 import { Disclosure, PageHead } from '../components/monitor';
-import type { WeeklyReport, ReportSection, DependencyReport, DarkwebReportSection, DarkwebReportItem } from '../types';
+import type {
+  WeeklyReport,
+  ReportSection,
+  DependencyReport,
+  DarkwebReportSection,
+  DarkwebReportItem,
+  ReportDelivery,
+  MonitorReportSection,
+  BreachReportItem,
+  ReconReportItem,
+} from '../types';
 
 type Tab = 'digest' | 'dependencies';
 
@@ -24,7 +34,7 @@ const TABS: { id: Tab; label: string }[] = [
  * question rather than an incident one.
  */
 export function Reports({ onAuthLost }: { onAuthLost: () => void }) {
-  const payload = useApi<{ report: WeeklyReport | null; reason?: string }>(
+  const payload = useApi<{ report: WeeklyReport | null; reason?: string; delivery?: ReportDelivery }>(
     '/reports/weekly',
     onAuthLost
   );
@@ -62,31 +72,21 @@ export function Reports({ onAuthLost }: { onAuthLost: () => void }) {
     <>
       <PageHead
         title="Reports"
-        subtitle={
-          report
-            ? `What appeared in the last ${report.windowDays} days that reaches this fleet, and what it is built with.`
-            : 'What appeared this week that reaches this fleet, and what it is built with.'
-        }
+        subtitle={`Weekly summary of what appeared in the last ${report?.windowDays ?? 7} days, and what the fleet is built with.`}
       />
 
-      <Window
-        title="REPORTS"
-        accent="var(--violet)"
-      >
-        <Body>
-          <div className="toolbar">
-            {TABS.map(entry => (
-              <button
-                key={entry.id}
-                className={tab === entry.id ? 'primary' : ''}
-                onClick={() => setTab(entry.id)}
-              >
-                {entry.label}
-              </button>
-            ))}
-          </div>
-        </Body>
-      </Window>
+      <div className="toolbar desk-toolbar" role="group" aria-label="Report">
+        {TABS.map(entry => (
+          <button
+            key={entry.id}
+            className={tab === entry.id ? 'primary' : ''}
+            aria-pressed={tab === entry.id}
+            onClick={() => setTab(entry.id)}
+          >
+            {entry.label}
+          </button>
+        ))}
+      </div>
 
       {tab === 'dependencies' ? (
         <DependencyReportView
@@ -98,23 +98,12 @@ export function Reports({ onAuthLost }: { onAuthLost: () => void }) {
 
       {tab === 'digest' ? (
       <>
-      <Window title="DELIVERY.CFG" accent="var(--cyan)">
-        <Body>
-          <p style={{ margin: '0 0 0.3rem' }}>
-            <strong>Sent automatically every week</strong> — Mondays at 09:00 unless{' '}
-            <code>WEEKLY_REPORT_CRON</code> sets another schedule.
-          </p>
-          <p className="muted" style={{ margin: 0 }}>
-            This digest goes out by email and as a Telegram digest — what is on this page is what they carry. Each
-            repository's subscribers get a copy scoped to their repositories.
-          </p>
-        </Body>
-      </Window>
+      <DeliveryCard delivery={payload.data?.delivery} />
 
       <Window
         title="REPORT.TXT"
         note={report ? `${report.windowDays} days` : undefined}
-        accent="var(--cyan)"
+        accent="var(--violet)"
         actions={
           <button disabled={sending || !report} onClick={sendNow}>
             {sending ? 'Sending…' : 'Send now'}
@@ -122,7 +111,7 @@ export function Reports({ onAuthLost }: { onAuthLost: () => void }) {
         }
       >
         <Body>
-          {payload.loading ? <Loading what="the report" /> : null}
+          {payload.loading && !payload.data ? <Loading what="the report" /> : null}
           {payload.error ? <Notice kind="error">{payload.error}</Notice> : null}
           {message ? <Notice kind={message.kind}>{message.text}</Notice> : null}
 
@@ -130,29 +119,14 @@ export function Reports({ onAuthLost }: { onAuthLost: () => void }) {
 
           {report ? (
             <>
-              <p className="muted">
-                Detected in the last {report.windowDays} days, as of {formatDate(report.generatedAt)}.
-                This is exactly what the weekly email carries.
-              </p>
-
-              <div className="grid cols-4">
-                <Stat
-                  label="Affects our code"
-                  value={report.affecting.count}
-                  standing={report.affecting.openCount}
-                  accent="var(--pink)"
-                />
-                <Stat
-                  label="Containers & CI"
-                  value={report.infrastructure.count}
-                  standing={report.infrastructure.openCount}
-                />
-                <Stat label="Everything else" value={report.other.count} />
-                <Stat label="Deps behind" value={report.dependencies.count} />
-              </div>
-
-              <div className="row" style={{ marginTop: '0.6rem' }}>
-                <span className="label-small">Open now: {report.openTotal}</span>
+              <div className="row report-summary">
+                <strong>
+                  Week of {shortDate(report.since)} to {shortDate(report.generatedAt)}
+                </strong>
+                <span className="spacer" />
+                <span>
+                  Open now: <strong>{report.openTotal}</strong>
+                </span>
                 {['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'UNKNOWN'].map(severity =>
                   report.openBySeverity[severity] ? (
                     <span key={severity} className="badge" data-severity={severity}>
@@ -161,12 +135,10 @@ export function Reports({ onAuthLost }: { onAuthLost: () => void }) {
                   ) : null
                 )}
               </div>
-
-              <p className="muted" style={{ marginTop: '0.5rem' }}>
-                The Vulnerabilities page counts{' '}
-                <strong>{report.affecting.openCount + (report.infrastructure.openCount ?? 0)}</strong> as
-                affecting this fleet — the same findings, with containers and CI folded in rather
-                than split out.
+              <p className="muted" style={{ margin: '0.5rem 0 0', fontSize: '0.7rem' }}>
+                As of {formatDate(report.generatedAt)}. The Vulnerabilities page counts{' '}
+                <strong>{report.affecting.openCount + (report.infrastructure.openCount ?? 0)}</strong> as affecting this fleet — the
+                same findings, with containers and CI folded in rather than split out.
               </p>
             </>
           ) : null}
@@ -309,36 +281,65 @@ export function Reports({ onAuthLost }: { onAuthLost: () => void }) {
           ) : null}
 
           {report.darkweb ? <DarkwebSection section={report.darkweb} /> : null}
+
+          {report.breach ? (
+            <MonitorSection
+              title="BREACH.LOG"
+              label="Breach"
+              accent="var(--orange)"
+              section={report.breach}
+              head={['Incident', 'Severity', 'Source', 'First seen', 'Status']}
+              row={(item: BreachReportItem) => (
+                <tr key={item.id}>
+                  <td>
+                    <Link to={`/breach/incidents/${item.id}`}>{item.title}</Link>
+                    {item.assetValue ? <div className="muted mono">{item.assetValue}</div> : null}
+                  </td>
+                  <td className="tight">
+                    <SeverityBadge severity={item.severity} />
+                  </td>
+                  <td className="tight mono">{item.source ?? '—'}</td>
+                  <td className="tight">{formatDate(item.firstSeenAt)}</td>
+                  <td className="tight">
+                    <StatusBadge status={item.status} />
+                  </td>
+                </tr>
+              )}
+            />
+          ) : null}
+
+          {report.recon ? (
+            <MonitorSection
+              title="RECON.LOG"
+              label="Recon"
+              accent="var(--cyan)"
+              section={report.recon}
+              head={['Finding', 'Severity', 'Category', 'First seen', 'Status']}
+              row={(item: ReconReportItem) => (
+                <tr key={item.id}>
+                  <td>
+                    <Link className="mono" to="/recon">
+                      {item.url}
+                    </Link>
+                    {item.assetValue ? <div className="muted mono">{item.assetValue}</div> : null}
+                  </td>
+                  <td className="tight">
+                    <SeverityBadge severity={item.severity} />
+                  </td>
+                  <td className="tight">{item.category ?? '—'}</td>
+                  <td className="tight">{formatDate(item.firstObservedAt)}</td>
+                  <td className="tight">
+                    <StatusBadge status={item.status} />
+                  </td>
+                </tr>
+              )}
+            />
+          ) : null}
         </>
       ) : null}
       </>
       ) : null}
     </>
-  );
-}
-
-function Stat({
-  label,
-  value,
-  standing,
-  accent,
-}: {
-  label: string;
-  value: number;
-  /** Still open, whatever the window — the number the other pages show. */
-  standing?: number;
-  accent?: string;
-}) {
-  return (
-    <div className="stat">
-      <span className="value" style={accent ? { color: accent } : undefined}>
-        {value}
-      </span>
-      <span className="label">
-        {label}
-        {standing !== undefined ? ` · ${standing} open` : ''}
-      </span>
-    </div>
   );
 }
 
@@ -464,7 +465,7 @@ function DarkwebItems({ label, list }: { label: string; list: { count: number; i
             {list.items.map(item => (
               <tr key={item.id}>
                 <td>
-                  <Link to={`/breach/incidents/${item.id}`}>{item.title}</Link>
+                  <Link to={`/darkweb/alerts/${item.id}`}>{item.title}</Link>
                 </td>
                 <td className="tight">
                   <SeverityBadge severity={item.severity} />
@@ -490,4 +491,108 @@ function Shown({ count, shown }: { count: number; shown: number }) {
       Showing {shown} of {count}.
     </p>
   ) : null;
+}
+
+const DAYS = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'];
+
+/** "0 9 * * 1" reads "Mondays at 09:00"; anything less plain is shown as the expression it is. */
+function describeCron(cron: string): string | null {
+  const match = /^(\d{1,2}) (\d{1,2}) \* \* ([0-6])$/.exec(cron.trim());
+  if (!match) return null;
+  const [, minute, hour, day] = match;
+  return `${DAYS[Number(day)]} at ${hour.padStart(2, '0')}:${minute.padStart(2, '0')}`;
+}
+
+function shortDate(value: string): string {
+  return formatDate(value).slice(0, 10);
+}
+
+/**
+ * How the digest goes out: the schedule, and which channels are ready. Each
+ * channel links to where it is set up; one that is not configured says so
+ * rather than looking ready.
+ */
+function DeliveryCard({ delivery }: { delivery: ReportDelivery | undefined }) {
+  const when = delivery ? describeCron(delivery.cron) : null;
+  return (
+    <Window title="AUTOMATIC_DELIVERY.CFG" accent="var(--cyan)">
+      <Body>
+        <div className="row" style={{ flexWrap: 'wrap', gap: '0.6rem' }}>
+          <strong>Automatic delivery{delivery ? `: ${when ?? 'on a custom schedule'}` : ''}</strong>
+          {delivery ? (
+            <code className="cron-chip" title="WEEKLY_REPORT_CRON">
+              {delivery.cron}
+            </code>
+          ) : null}
+          <span className="spacer" />
+          {delivery ? (
+            <>
+              <Link className="button" to="/settings/email" data-off={delivery.email ? undefined : 'true'}>
+                Email{delivery.email ? '' : ' — not set up'}
+              </Link>
+              <Link className="button" to="/settings/telegram" data-off={delivery.telegram ? undefined : 'true'}>
+                Telegram{delivery.telegram ? '' : ' — not set up'}
+              </Link>
+              <Link className="button" to="/repositories" data-off={delivery.subscribedRepositories ? undefined : 'true'}>
+                Subscribers in {delivery.subscribedRepositories} repositor{delivery.subscribedRepositories === 1 ? 'y' : 'ies'}
+              </Link>
+            </>
+          ) : null}
+        </div>
+        <p className="muted" style={{ margin: '0.4rem 0 0', fontSize: '0.7rem' }}>
+          The same report appears here, by email and on Telegram. Each repository&apos;s subscribers get a copy scoped to their
+          repositories. Set the schedule with <code>WEEKLY_REPORT_CRON</code> or under Settings → General.
+        </p>
+      </Body>
+    </Window>
+  );
+}
+
+/**
+ * A monitor's section: present whenever the monitor is on, and saying so when
+ * the week was quiet. The count is the whole; the rows the worst ten.
+ */
+function MonitorSection<T>({
+  title,
+  label,
+  accent,
+  section,
+  head,
+  row,
+}: {
+  title: string;
+  label: string;
+  accent: string;
+  section: MonitorReportSection<T>;
+  head: string[];
+  row: (item: T) => ReactNode;
+}) {
+  return (
+    <Window title={title} note={`${section.count}`} accent={accent}>
+      <Body>
+        <Disclosure summary={label} count={section.count} open={!section.quiet} note={section.quiet ? section.summary : undefined}>
+          {section.quiet ? null : (
+            <>
+              <p className="muted" style={{ marginTop: 0 }}>
+                {section.summary}.
+              </p>
+              <TableScroll label={label}>
+                <table>
+                  <thead>
+                    <tr>
+                      {head.map(column => (
+                        <th key={column}>{column}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>{section.items.map(row)}</tbody>
+                </table>
+              </TableScroll>
+              <Shown count={section.count} shown={section.items.length} />
+            </>
+          )}
+        </Disclosure>
+      </Body>
+    </Window>
+  );
 }

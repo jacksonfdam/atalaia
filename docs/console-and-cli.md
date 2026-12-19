@@ -20,7 +20,7 @@ The sidebar lists the product's pages, then a **Monitoring** group — Breach, D
 |------|-----------------|
 | Overview | Counts by severity/status/source, open criticals, trigger a monitoring cycle |
 | Vulnerabilities | Filter, paginate, acknowledge and resolve — one row at a time, or a ticked selection in batch |
-| Reports | Two tabs. **Weekly digest** is what the email sends: findings grouped by repository, each with the dependency it arrives through and a short explanation — *Send now* mails it immediately. **Dependencies & technologies** is the other direction: what the fleet is made of, what is behind, and what nobody has checked |
+| Reports | Two tabs. **Weekly digest** is what the email and Telegram send: findings grouped by repository, each with the dependency it arrives through and a short explanation, then the Dark Web, Breach and Recon sections while those monitors are on (each says so when the week was quiet) — *Send now* mails it immediately. A delivery card above it shows the schedule (`WEEKLY_REPORT_CRON`) and whether email, Telegram and repository subscribers are set up. **Dependencies & technologies** is the other direction: what the fleet is made of, what is behind, and what nobody has checked |
 | Repositories | Add, enable/disable, scan, inspect technologies and parsed dependencies, read the same dependency report scoped to one repository, and subscribe someone to be told when a CVE reaches one |
 | Settings | Everything configurable, one tab at a time |
 
