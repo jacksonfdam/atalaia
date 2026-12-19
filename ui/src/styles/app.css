@@ -83,6 +83,13 @@ body {
 .sidebar {
   position: sticky;
   top: clamp(0.75rem, 1.6vw, 1.5rem);
+  /* A sticky box taller than the viewport hides its own bottom until the page
+     ends, so the sidebar scrolls by itself instead. */
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 2 * clamp(0.75rem, 1.6vw, 1.5rem));
+  min-height: calc(100dvh - 2 * clamp(0.75rem, 1.6vw, 1.5rem));
+  overflow-y: auto;
   background: var(--win-face);
   padding: var(--outer-pad);
   box-shadow: var(--shadow) var(--shadow) 0 var(--win-black);
@@ -123,7 +130,37 @@ body {
   gap: 0.28rem;
 }
 
-.nav a {
+.nav-group {
+  margin: 0.7rem 0 0.1rem;
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--win-dark);
+}
+
+.nav-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.nav-icon {
+  display: inline-block;
+  width: 1rem;
+  text-align: center;
+  font-size: 0.8rem;
+}
+
+.nav .nav-button {
+  width: 100%;
+  margin: 0;
+  text-align: start;
+}
+
+.nav a,
+.nav .nav-button {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -142,7 +179,8 @@ body {
   text-decoration: none;
 }
 
-.nav a:hover {
+.nav a:hover,
+.nav .nav-button:hover {
   background: var(--lime);
 }
 
@@ -164,7 +202,7 @@ body {
 }
 
 .sidebar-foot {
-  margin-top: 0.6rem;
+  margin-top: auto;
   padding-top: 0.5rem;
   border-top: 2px solid var(--win-mid);
   font-family: var(--font-mono);
@@ -174,11 +212,63 @@ body {
   word-break: break-word;
 }
 
+.sidebar-meta {
+  margin-top: 0.5rem;
+}
+
+.content {
+  display: grid;
+  gap: var(--gap);
+  align-content: start;
+  min-width: 0;
+}
+
 .main {
   display: grid;
   gap: var(--gap);
   align-content: start;
   min-width: 0;
+}
+
+/* ---------------------------------------------------------------- top bar */
+
+.topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.55rem;
+  background: var(--win-face);
+  box-shadow: var(--shadow) var(--shadow) 0 var(--win-black);
+}
+
+.topbar-search {
+  position: relative;
+  flex: 1 1 22rem;
+  min-width: 0;
+}
+
+.topbar-search-icon {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0.6rem;
+  display: grid;
+  place-items: center;
+  color: var(--win-dark);
+  pointer-events: none;
+}
+
+.topbar-search input {
+  width: 100%;
+  padding-inline-start: 1.9rem;
+  font-family: var(--font-mono);
+}
+
+.topbar-scope select {
+  font-weight: 800;
+  text-transform: uppercase;
+  font-size: 0.72rem;
+  letter-spacing: 0.02em;
 }
 
 /* ---------------------------------------------------------------- window */
@@ -890,6 +980,8 @@ a {
 
   .sidebar {
     position: static;
+    max-height: none;
+    min-height: 0;
   }
 
   .nav {
@@ -963,6 +1055,7 @@ a {
     }
 
     .sidebar,
+    .topbar,
     .tabs,
     .toolbar,
     .batch-bar,

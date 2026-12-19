@@ -124,7 +124,7 @@ export function Overview({ onAuthLost }: { onAuthLost: () => void }) {
             <Notice kind="error">
               {brokenFeeds.map(f => f.label).join(', ')}{' '}
               {brokenFeeds.length === 1 ? 'is' : 'are'} not returning usable data. Coverage is
-              incomplete until fixed — <Link to="/feeds">see source health</Link>.
+              incomplete until fixed — <Link to="/settings/sources">see source health</Link>.
             </Notice>
           </Body>
         </Window>

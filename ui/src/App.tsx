@@ -1,5 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useState, type ComponentType } from 'react';
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { TopBar } from './components/TopBar';
+import { scopedSearch, useAssetScope } from './hooks/assetScope';
 import { auth, type SessionInfo } from './api/client';
 import { useApi } from './hooks/useApi';
 import { useSettingsChanged } from './hooks/settingsChanged';
@@ -26,7 +28,7 @@ const Overview = page<AuthProps>(() => import('./pages/Overview'), 'Overview');
 const Vulnerabilities = page<AuthProps>(() => import('./pages/Vulnerabilities'), 'Vulnerabilities');
 const VulnDetail = page<AuthProps>(() => import('./pages/VulnDetail'), 'VulnDetail');
 const Reports = page<AuthProps>(() => import('./pages/Reports'), 'Reports');
-const Feeds = page<AuthProps>(() => import('./pages/Feeds'), 'Feeds');
+const Search = page<AuthProps>(() => import('./pages/Search'), 'Search');
 const Repositories = page<AuthProps>(() => import('./pages/Repositories'), 'Repositories');
 const RepositoryDetail = page<AuthProps>(() => import('./pages/RepositoryDetail'), 'RepositoryDetail');
 const Settings = page<AuthProps & { session: SessionInfo }>(() => import('./pages/Settings'), 'Settings');
@@ -51,19 +53,33 @@ const ReconProviders = page<AuthProps>(() => import('./pages/recon/ReconProvider
 const ReconFindings = page<AuthProps>(() => import('./pages/recon/ReconFindings'), 'ReconFindings');
 const ReconAsset = page<AuthProps>(() => import('./pages/recon/ReconAsset'), 'ReconAsset');
 
-type NavItem = { to: string; label: string; end?: boolean; flag?: 'breach' | 'recon' | 'darkweb' };
+type NavItem = {
+  to: string;
+  label: string;
+  icon: string;
+  end?: boolean;
+  flag?: 'breach' | 'recon' | 'darkweb';
+  group: 'main' | 'monitoring' | 'foot';
+};
 
+/**
+ * The sidebar, in the order it reads: the product's own pages, then the
+ * MONITORING group (each entry exists only while its monitor is on), then
+ * Settings at the bottom. Feed sources live under Settings now.
+ */
 const NAV: NavItem[] = [
-  { to: '/', label: 'Overview', end: true },
-  { to: '/vulnerabilities', label: 'Vulnerabilities' },
-  { to: '/reports', label: 'Reports' },
-  { to: '/feeds', label: 'Sources' },
-  { to: '/repositories', label: 'Repositories' },
-  { to: '/breach', label: 'Breach Monitor', flag: 'breach' },
-  { to: '/darkweb', label: 'Dark Web', flag: 'darkweb' },
-  { to: '/recon', label: 'Recon Monitor', flag: 'recon' },
-  { to: '/settings', label: 'Settings' },
+  { to: '/', label: 'Overview', icon: '▦', end: true, group: 'main' },
+  { to: '/vulnerabilities', label: 'Vulnerabilities', icon: '⚠', group: 'main' },
+  { to: '/repositories', label: 'Repositories', icon: '⌂', group: 'main' },
+  { to: '/reports', label: 'Reports', icon: '☰', group: 'main' },
+  { to: '/breach', label: 'Breach', icon: '⚿', flag: 'breach', group: 'monitoring' },
+  { to: '/darkweb', label: 'Dark Web', icon: '◐', flag: 'darkweb', group: 'monitoring' },
+  { to: '/recon', label: 'Recon', icon: '◎', flag: 'recon', group: 'monitoring' },
+  { to: '/settings', label: 'Settings', icon: '⚙', group: 'foot' },
 ];
+
+/** Names for pages that are not in the sidebar. */
+const EXTRA_LABELS: Record<string, string> = { search: 'Search' };
 
 const APP_TITLE = 'Atalaia Console';
 
@@ -75,10 +91,11 @@ const APP_TITLE = 'Atalaia Console';
 function titleFor(pathname: string): string {
   const [section, detail] = pathname.split('/').filter(Boolean);
   const entry = NAV.find(item => (item.to === '/' ? !section : item.to === `/${section}`));
+  const label = entry?.label ?? (section ? EXTRA_LABELS[section] : undefined);
   const parts = [
     // A CVE id names the page better than the section it lives in.
     section === 'vulnerabilities' && detail ? decodeURIComponent(detail) : null,
-    entry?.label,
+    label,
     APP_TITLE,
   ];
   return parts.filter(Boolean).join(' · ');
@@ -93,7 +110,7 @@ function titleFor(pathname: string): string {
 function sectionLabel(pathname: string): string {
   const [section] = pathname.split('/').filter(Boolean);
   const entry = NAV.find(item => (item.to === '/' ? !section : item.to === `/${section}`));
-  return entry?.label ?? APP_TITLE;
+  return entry?.label ?? (section ? EXTRA_LABELS[section] : undefined) ?? APP_TITLE;
 }
 
 function Shell({ onAuthLost, session }: { onAuthLost: () => void; session: SessionInfo }) {
@@ -139,10 +156,32 @@ function Shell({ onAuthLost, session }: { onAuthLost: () => void; session: Sessi
     feed => feed.status === 'ERROR' || feed.status === 'EMPTY' || feed.status === 'NOT_CONFIGURED'
   ).length;
 
+  // Feed sources moved under Settings, so a degraded feed is counted there.
   const tallies: Record<string, number | undefined> = {
     '/vulnerabilities': stats.data?.byStatus.OPEN,
-    '/feeds': degraded || undefined,
+    '/settings': degraded || undefined,
   };
+
+  // The asset chosen in the top bar follows the operator from page to page.
+  const [assetId] = useAssetScope();
+  const navLink = (item: NavItem) => (
+    <NavLink
+      key={item.to}
+      to={{ pathname: item.to, search: scopedSearch(assetId) }}
+      end={item.end}
+      className={({ isActive }) => (isActive ? 'active' : '')}
+    >
+      <span className="nav-label">
+        <span className="nav-icon" aria-hidden="true">
+          {item.icon}
+        </span>
+        {item.label}
+      </span>
+      {tallies[item.to] ? <span className="tally">{tallies[item.to]}</span> : null}
+    </NavLink>
+  );
+  const shown = (group: NavItem['group']) => NAV.filter(item => item.group === group && (!item.flag || flags[item.flag]));
+  const monitoring = shown('monitoring');
 
   return (
     <div className="shell">
@@ -164,22 +203,41 @@ function Shell({ onAuthLost, session }: { onAuthLost: () => void; session: Sessi
           <small>Console</small>
         </span>
 
-        <nav className="nav">
-          {NAV.filter(item => !item.flag || flags[item.flag]).map(item => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.end}
-              className={({ isActive }) => (isActive ? 'active' : '')}
-            >
-              <span>{item.label}</span>
-              {tallies[item.to] ? <span className="tally">{tallies[item.to]}</span> : null}
-            </NavLink>
-          ))}
+        <nav className="nav" aria-label="Main">
+          {shown('main').map(navLink)}
+          {monitoring.length > 0 ? (
+            <>
+              <p className="nav-group" id="nav-monitoring">
+                Monitoring
+              </p>
+              <div className="nav" role="group" aria-labelledby="nav-monitoring">
+                {monitoring.map(navLink)}
+              </div>
+            </>
+          ) : null}
         </nav>
 
         <div className="sidebar-foot">
-          <div>{stats.data ? `${stats.data.total} CVEs tracked` : 'connecting…'}</div>
+          <nav className="nav" aria-label="Account">
+            {shown('foot').map(navLink)}
+            <button
+              type="button"
+              className="nav-button"
+              onClick={async () => {
+                await auth.logout();
+                onAuthLost();
+              }}
+            >
+              <span className="nav-label">
+                <span className="nav-icon" aria-hidden="true">
+                  ⇥
+                </span>
+                Sign out
+              </span>
+            </button>
+          </nav>
+
+          <div className="sidebar-meta">{stats.data ? `${stats.data.total} CVEs tracked` : 'connecting…'}</div>
 
           {/* One passkey is a single point of failure that looks fine right up
               until the device is gone. Said here, on every page, until there
@@ -191,17 +249,11 @@ function Shell({ onAuthLost, session }: { onAuthLost: () => void; session: Sessi
           ) : null}
 
           <div className="muted">{session.user?.username}</div>
-          <button
-            style={{ marginTop: '0.4rem', width: '100%' }}
-            onClick={async () => {
-              await auth.logout();
-              onAuthLost();
-            }}
-          >
-            Sign out
-          </button>
         </div>
       </aside>
+
+      <div className="content">
+      <TopBar onAuthLost={onAuthLost} monitorsOn={breachEnabled || reconEnabled} />
 
       <main className="main" id="main" tabIndex={-1}>
         <h1 className="visually-hidden">{sectionLabel(pathname)}</h1>
@@ -211,7 +263,9 @@ function Shell({ onAuthLost, session }: { onAuthLost: () => void; session: Sessi
             <Route path="/vulnerabilities" element={<Vulnerabilities onAuthLost={onAuthLost} />} />
             <Route path="/vulnerabilities/:cveId" element={<VulnDetail onAuthLost={onAuthLost} />} />
             <Route path="/reports" element={<Reports onAuthLost={onAuthLost} />} />
-            <Route path="/feeds" element={<Feeds onAuthLost={onAuthLost} />} />
+            <Route path="/search" element={<Search onAuthLost={onAuthLost} />} />
+            {/* Feed sources are configuration: they moved under Settings. */}
+            <Route path="/feeds" element={<Navigate to="/settings/sources" replace />} />
             <Route path="/repositories" element={<Repositories onAuthLost={onAuthLost} />} />
             <Route path="/repositories/:id" element={<RepositoryDetail onAuthLost={onAuthLost} />} />
             {/* The breach section is feature-flagged: when off, the routes are
@@ -275,6 +329,7 @@ function Shell({ onAuthLost, session }: { onAuthLost: () => void; session: Sessi
           </Routes>
         </Suspense>
       </main>
+      </div>
     </div>
   );
 }

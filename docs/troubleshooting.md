@@ -27,7 +27,7 @@
 | **Test model** answers gibberish, or nothing at all | The model name ends in `-base`. A base model continues text instead of answering it; the test says so next to the sample. Switch to the instruct or chat variant. |
 | **Test model** reports a 404 on the endpoint | The URL is a chat path, not a base. Atalaia strips the usual ones, but a path it does not recognise is sent as given — use the provider's base URL. |
 | The model works in `curl` but not from Atalaia | Atalaia runs in a container, where `localhost` is the container. A refused loopback is retried against `host.docker.internal` automatically; if the model listens on `127.0.0.1` only, bind it to all interfaces. |
-| Feed shows as failing under Sources | Upstream scraping target changed or is rate-limiting. The cycle continues; other feeds are unaffected. Disable it from the Sources page if it stays broken. |
+| Feed shows as failing under Settings → Feed sources | Upstream scraping target changed or is rate-limiting. The cycle continues; other feeds are unaffected. Disable it from that tab if it stays broken. |
 | GHSA returns 403 | Unauthenticated GitHub calls get 60 requests/hour per IP. Set `GITHUB_TOKEN`. |
 | `Cannot decrypt the token for "…"` | `TOKEN_ENCRYPTION_KEY` (or `API_KEY`, when it is the fallback) is not the value the token was stored with. Save the token again. |
 | `GitHub rejected the token for this organization` | The token expired or cannot see that organization. Replace it under **Settings → Organizations**. |
