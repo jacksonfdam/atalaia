@@ -49,6 +49,8 @@ function evidenceFor(match) {
         verdict: match.verdict,
         reason: match.reason,
         sourceRef: match.sourceRef,
+        // The investigation that found it, so the alert page can show its context.
+        ...(match.investigationId ? { investigationId: match.investigationId } : {}),
     };
 }
 

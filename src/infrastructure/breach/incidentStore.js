@@ -105,7 +105,9 @@ export async function upsertIncident(input) {
             SET last_seen_at = now(),
                 record_count = record_count + @recordCount,
                 severity = @severity,
-                evidence = @evidence,
+                -- Merged, not replaced: a later sighting from another source keeps
+                -- what an earlier one recorded (the investigation that found it).
+                evidence = COALESCE(evidence, '{}'::jsonb) || @evidence::jsonb,
                 title = CASE WHEN @reopened THEN @title ELSE title END,
                 status = CASE WHEN @reopened THEN 'OPEN' ELSE status END,
                 status_changed_by = CASE WHEN @reopened THEN 'atalaia' ELSE status_changed_by END,
@@ -119,7 +121,7 @@ export async function upsertIncident(input) {
             id: existing.id,
             recordCount: input.recordCount ?? 1,
             severity: nextSeverity,
-            evidence: JSON.stringify(input.evidence ?? existing.evidence ?? {}),
+            evidence: JSON.stringify(input.evidence ?? {}),
             reopened,
             title: input.title,
         }
