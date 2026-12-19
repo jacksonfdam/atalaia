@@ -2,7 +2,7 @@
 
 Atalaia ships a catalog of the public vulnerability databases it knows about (`config/vulnerability-databases.json`, kept in step with [haxdoggy/vulnerability-databases](https://github.com/haxdoggy/vulnerability-databases)). The catalog is deliberately larger than the set Atalaia collects: a database you cannot collect is still worth seeing, along with the reason.
 
-Each source with an adapter can be switched on or off at runtime, from the console's **Sources** page or through the API. The choice is stored in the database, so it survives a restart; sources you never touch keep following the default shipped in the registry.
+Each source with an adapter can be switched on or off at runtime, from the console's **Settings → Feed sources** tab or through the API. The choice is stored in the database, so it survives a restart; sources you never touch keep following the default shipped in the registry.
 
 ```bash
 curl -X PATCH -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \

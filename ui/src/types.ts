@@ -1075,3 +1075,62 @@ export interface Investigation extends Omit<InvestigationSummary, 'result_count'
   pivots: string[];
   followups: { question: string; answer: string; askedAt: string }[];
 }
+
+/** GET /search/assets: the assets the top bar can scope the console to. */
+export interface ScopeAsset {
+  id: number;
+  kind: string;
+  value: string;
+  label: string | null;
+  ownership: string;
+  enabled: boolean;
+  reconEnabled: boolean;
+}
+
+export interface SearchIncidentHit {
+  id: number;
+  title: string;
+  kind: string | null;
+  severity: string;
+  status: string;
+  assetId: number | null;
+  assetValue: string | null;
+  evidenceHint: string | null;
+  sourceName: string;
+  lastSeenAt: string;
+}
+
+export interface SearchFindingHit {
+  id: number;
+  url: string;
+  title: string | null;
+  assetId: number;
+  assetValue: string;
+  category: string;
+  severity: string;
+  status: string;
+  evidenceHint: string | null;
+  observedAt: string;
+}
+
+export interface SearchInvestigationHit {
+  id: number;
+  query: string;
+  preset: string | null;
+  status: string;
+  resultCount: number;
+  createdAt: string;
+}
+
+/** GET /search?q=: one search across the monitors; `searched` names the sections looked at. */
+export interface SearchResponse {
+  query: string;
+  assetId: number | null;
+  searched: Array<'assets' | 'incidents' | 'reconFindings' | 'investigations'>;
+  results: {
+    assets?: Array<Omit<ScopeAsset, 'enabled' | 'reconEnabled'>>;
+    incidents?: SearchIncidentHit[];
+    reconFindings?: SearchFindingHit[];
+    investigations?: SearchInvestigationHit[];
+  };
+}

@@ -11,6 +11,7 @@ import { TelegramSettings } from './TelegramSettings';
 import { DesktopAlerts } from './DesktopAlerts';
 import { AccountSettings } from './AccountSettings';
 import { PeopleSettings } from './PeopleSettings';
+import { Feeds } from './Feeds';
 import type { SessionInfo } from '../api/client';
 
 /**
@@ -22,6 +23,7 @@ import type { SessionInfo } from '../api/client';
  */
 type TabId =
   | 'general'
+  | 'sources'
   | 'account'
   | 'people'
   | 'organizations'
@@ -36,6 +38,7 @@ type TabId =
 /** `admin` keeps a tab out of the list for anyone who cannot use it. */
 const TABS: { id: TabId; label: string; admin?: boolean }[] = [
   { id: 'general', label: 'General' },
+  { id: 'sources', label: 'Feed sources' },
   { id: 'account', label: 'Passkeys' },
   { id: 'people', label: 'People', admin: true },
   { id: 'organizations', label: 'Organizations' },
@@ -70,6 +73,7 @@ export function Settings({
 
   const panels: Record<TabId, ReactNode> = {
     general: <GeneralSettings onAuthLost={onAuthLost} />,
+    sources: <Feeds onAuthLost={onAuthLost} />,
     account: <AccountSettings />,
     people: isAdmin ? <PeopleSettings /> : <GeneralSettings onAuthLost={onAuthLost} />,
     organizations: <Organizations onAuthLost={onAuthLost} />,

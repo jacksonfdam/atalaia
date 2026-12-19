@@ -9,12 +9,18 @@ The management console is a **separate service** (`ui/`, port 3001). It talks to
 open http://localhost:3001
 ```
 
+Every page sits under the same **top bar**: one search box and an asset scope.
+
+- **Search** looks a domain, an email, an IP or a credential hint up across monitored assets, breach and dark-web incidents, recon findings and dark-web investigations at once (`GET /search`). It searches only what the console already shows — names, URLs, masked hints, queries — never encrypted evidence, so a full password finds nothing by design. A section whose monitor is off is listed as not searched rather than as empty. Results open at `/search?q=…`, a link you can send.
+- **All assets ▾** scopes the console to one monitored asset. The choice lives in the URL (`?asset=12`) and follows you through the sidebar, so a scoped view is a link too, and the back button undoes it. The Breach, Dark Web and Recon pages read it; pages it does not apply to ignore it.
+
+The sidebar lists the product's pages, then a **Monitoring** group — Breach, Dark Web and Recon, each shown only while its monitor is on — and Settings and Sign out at the bottom.
+
 | Page | What it manages |
 |------|-----------------|
 | Overview | Counts by severity/status/source, open criticals, trigger a monitoring cycle |
 | Vulnerabilities | Filter, paginate, acknowledge and resolve — one row at a time, or a ticked selection in batch |
 | Reports | Two tabs. **Weekly digest** is what the email sends: findings grouped by repository, each with the dependency it arrives through and a short explanation — *Send now* mails it immediately. **Dependencies & technologies** is the other direction: what the fleet is made of, what is behind, and what nobody has checked |
-| Sources | Enable/disable each source, live per-feed health, and the full database catalog |
 | Repositories | Add, enable/disable, scan, inspect technologies and parsed dependencies, read the same dependency report scoped to one repository, and subscribe someone to be told when a CVE reaches one |
 | Settings | Everything configurable, one tab at a time |
 
@@ -23,6 +29,7 @@ Settings is tabbed, because stacking every integration on one page made the bott
 | Tab | Path | What it manages |
 |-----|------|-----------------|
 | General | `/settings/general` | Schedules, switches, and which environment secrets are present |
+| Feed sources | `/settings/sources` | Enable/disable each vulnerability feed, live per-feed health, and the full database catalog. The old `/feeds` link lands here |
 | Passkeys | `/settings/account` | This account's passkeys and its recovery codes |
 | People | `/settings/people` | Accounts, invitations and resets. Administrators only |
 | Organizations | `/settings/organizations` | GitHub organizations, their read-only tokens, and repository import |
