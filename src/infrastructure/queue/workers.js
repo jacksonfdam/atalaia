@@ -1,6 +1,6 @@
 import logger from '../logger.js';
 import { getBoss, writeProgress, enqueue } from './boss.js';
-import { QUEUES, SCHEDULES } from './jobs.js';
+import { QUEUES, SCHEDULES, resolveCron } from './jobs.js';
 import { getSetting } from '../settings.js';
 import monitorVulns from '../../application/monitorVulns.js';
 import { scanAllRepositories } from '../../application/scanAllRepositories.js';
@@ -342,11 +342,9 @@ export async function registerSchedules() {
             continue;
         }
 
-        const cron = schedule.setting
-            ? await getSetting(schedule.setting)
-            : process.env[schedule.env] || schedule.fallback;
+        const cron = await resolveCron(schedule, getSetting);
 
-        await boss.schedule(schedule.queue, cron || schedule.fallback);
-        logger.info({ queue: schedule.queue, cron: cron || schedule.fallback }, 'Scheduled');
+        await boss.schedule(schedule.queue, cron);
+        logger.info({ queue: schedule.queue, cron }, 'Scheduled');
     }
 }

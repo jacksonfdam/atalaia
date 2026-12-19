@@ -1,6 +1,32 @@
 import express from 'express';
 import { buildReport } from '../../application/buildReport.js';
 import { buildDependencyReport } from '../../application/dependencyReport.js';
+import { subscriptionsByRepositoryUrl } from '../../application/notifySubscribers.js';
+import { QUEUES, SCHEDULES, resolveCron } from '../../infrastructure/queue/jobs.js';
+import { getSetting } from '../../infrastructure/settings.js';
+import { resolveEmailConfig } from '../../infrastructure/notifiers/emailConfig.js';
+import { resolveTelegramConfig } from '../../infrastructure/notifiers/telegramConfig.js';
+
+/**
+ * How the weekly report goes out: the cron the worker registers it with, and
+ * which of its three channels are ready. Said by the API so the console states
+ * the real schedule, not the default.
+ */
+async function weeklyDelivery() {
+    const schedule = SCHEDULES.find(s => s.queue === QUEUES.REPORT_WEEKLY);
+    const [cron, email, telegram, subscriptions] = await Promise.all([
+        resolveCron(schedule, getSetting),
+        resolveEmailConfig().catch(() => ({ ready: false })),
+        resolveTelegramConfig().catch(() => ({ ready: false })),
+        subscriptionsByRepositoryUrl().catch(() => new Map()),
+    ]);
+    return {
+        cron,
+        email: Boolean(email.ready),
+        telegram: Boolean(telegram.ready),
+        subscribedRepositories: subscriptions.size,
+    };
+}
 
 export function createReportRoutes(cache) {
     const router = express.Router();
@@ -12,18 +38,20 @@ export function createReportRoutes(cache) {
     router.get('/weekly', async (req, res) => {
         const windowDays = parseInt(req.query.windowDays, 10);
 
-        const report = await buildReport(cache, {
-            windowDays: Number.isNaN(windowDays) ? undefined : windowDays,
-        });
+        const [report, delivery] = await Promise.all([
+            buildReport(cache, { windowDays: Number.isNaN(windowDays) ? undefined : windowDays }),
+            weeklyDelivery(),
+        ]);
 
         if (!report) {
             return res.json({
                 report: null,
+                delivery,
                 reason: 'Nothing open, nothing new and nothing behind this period',
             });
         }
 
-        res.json({ report });
+        res.json({ report, delivery });
     });
 
     // GET /reports/dependencies — what the fleet is built with, and how far
