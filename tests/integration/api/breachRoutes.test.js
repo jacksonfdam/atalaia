@@ -423,6 +423,9 @@ describe('Breach Monitor incident list filters', () => {
         expect(darkweb.body.incidents[0].kind).toBe('darkweb');
         expect(ids(await request(app).get(`${BASE}/incidents?kind=other`).set(KEY)).sort())
             .toEqual([seeded.low.id, seeded.ackedCritical.id].sort());
+        expect(ids(await request(app).get(`${BASE}/incidents?kind=darkweb,ransomware`).set(KEY)).sort())
+            .toEqual([seeded.dark.id, seeded.ransom.id].sort());
+        expect((await request(app).get(`${BASE}/incidents?kind=darkweb,leak`).set(KEY)).status).toBe(400);
     });
 
     test('sorts by severity, then open before acknowledged', async () => {
@@ -436,5 +439,47 @@ describe('Breach Monitor incident list filters', () => {
     ])('rejects %s with 400 instead of an empty list', async q => {
         const res = await request(app).get(`${BASE}/incidents?${q}`).set(KEY);
         expect(res.status).toBe(400);
+    });
+});
+
+describe('Breach Monitor dismiss', () => {
+    async function seed(fingerprint) {
+        const { upsertIncident } = await import('#app/infrastructure/breach/incidentStore.js');
+        return (await upsertIncident({ fingerprint, title: fingerprint, severity: 'HIGH' })).incident;
+    }
+
+    test('dismiss resolves the incident and records it as dismissed; resolve records fixed', async () => {
+        const noise = await seed('x:darkweb:noise.onion');
+        const real = await seed('x:darkweb:real.onion');
+
+        const dismissed = await request(app).post(`${BASE}/incidents/${noise.id}/dismiss`).set(KEY);
+        expect(dismissed.status).toBe(200);
+        expect(dismissed.body).toMatchObject({ status: 'RESOLVED', resolution: 'dismissed' });
+        expect(dismissed.body.resolvedAt).toBeTruthy();
+
+        const fixed = await request(app).post(`${BASE}/incidents/${real.id}/resolve`).set(KEY);
+        expect(fixed.body).toMatchObject({ status: 'RESOLVED', resolution: 'fixed' });
+
+        const list = await request(app).get(`${BASE}/incidents?resolution=dismissed`).set(KEY);
+        expect(list.body.incidents.map(i => i.id)).toEqual([noise.id]);
+    });
+
+    test('a resolved incident cannot be dismissed, and an unknown one is a 404', async () => {
+        const incident = await seed('x:darkweb:a.onion');
+        await request(app).post(`${BASE}/incidents/${incident.id}/resolve`).set(KEY);
+        expect((await request(app).post(`${BASE}/incidents/${incident.id}/dismiss`).set(KEY)).status).toBe(409);
+        expect((await request(app).post(`${BASE}/incidents/999999/dismiss`).set(KEY)).status).toBe(404);
+        expect((await request(app).get(`${BASE}/incidents?resolution=gone`).set(KEY)).status).toBe(400);
+    });
+
+    test('a reopened incident loses its old resolution', async () => {
+        const { upsertIncident, getIncident } = await import('#app/infrastructure/breach/incidentStore.js');
+        const { query } = await import('#app/infrastructure/db/pool.js');
+        const listing = (await upsertIncident({ fingerprint: 'x:ransomware:lockbit', title: 't', severity: 'HIGH' })).incident;
+        await request(app).post(`${BASE}/incidents/${listing.id}/dismiss`).set(KEY);
+        await query(`UPDATE breach_incidents SET last_seen_at = now() - interval '40 days' WHERE id = @id`, { id: listing.id });
+        const { reopened } = await upsertIncident({ fingerprint: 'x:ransomware:lockbit', title: 't', severity: 'HIGH', reopenable: true });
+        expect(reopened).toBe(true);
+        expect((await getIncident(listing.id)).resolution).toBeNull();
     });
 });

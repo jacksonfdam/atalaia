@@ -40,6 +40,7 @@ function toEntity(row) {
         statusChangedBy: row.status_changed_by,
         statusChangedAt: row.status_changed_at,
         resolvedAt: row.resolved_at,
+        resolution: row.resolution,
         assessment: row.assessment,
         notifiedAt: row.notified_at,
         notifiedChannels: row.notified_channels,
@@ -104,12 +105,15 @@ export async function upsertIncident(input) {
             SET last_seen_at = now(),
                 record_count = record_count + @recordCount,
                 severity = @severity,
-                evidence = @evidence,
+                -- Merged, not replaced: a later sighting from another source keeps
+                -- what an earlier one recorded (the investigation that found it).
+                evidence = COALESCE(evidence, '{}'::jsonb) || @evidence::jsonb,
                 title = CASE WHEN @reopened THEN @title ELSE title END,
                 status = CASE WHEN @reopened THEN 'OPEN' ELSE status END,
                 status_changed_by = CASE WHEN @reopened THEN 'atalaia' ELSE status_changed_by END,
                 status_changed_at = CASE WHEN @reopened THEN now() ELSE status_changed_at END,
                 resolved_at = CASE WHEN @reopened THEN NULL ELSE resolved_at END,
+                resolution = CASE WHEN @reopened THEN NULL ELSE resolution END,
                 updated_at = now()
           WHERE id = @id
           RETURNING *`,
@@ -117,7 +121,7 @@ export async function upsertIncident(input) {
             id: existing.id,
             recordCount: input.recordCount ?? 1,
             severity: nextSeverity,
-            evidence: JSON.stringify(input.evidence ?? existing.evidence ?? {}),
+            evidence: JSON.stringify(input.evidence ?? {}),
             reopened,
             title: input.title,
         }
@@ -162,8 +166,8 @@ const ORDER = {
 
 /**
  * @param {{ status?: string|null, severity?: string|null, sourceName?: string|null, assetId?: number|null,
- *           kind?: 'darkweb'|'ransomware'|'other'|null, sort?: 'recent'|'severity', limit?: number,
- *           firstSeenSince?: string|Date|null }} [options]
+ *           kind?: 'darkweb'|'ransomware'|'other'|null, kinds?: string[]|null, sort?: 'recent'|'severity', limit?: number,
+ *           firstSeenSince?: string|Date|null, resolution?: 'fixed'|'dismissed'|null }} [options]
  * @returns {Promise<Incident[]>}
  */
 export async function listIncidents({
@@ -172,9 +176,11 @@ export async function listIncidents({
     sourceName = null,
     assetId = null,
     kind = null,
+    kinds = null,
     sort = 'recent',
     limit = 200,
     firstSeenSince = null,
+    resolution = null,
 } = {}) {
     const clauses = [];
     const params = { limit };
@@ -182,15 +188,16 @@ export async function listIncidents({
     if (severity !== null) { clauses.push('severity = @severity'); params.severity = severity; }
     if (sourceName !== null) { clauses.push('source_name = @sourceName'); params.sourceName = sourceName; }
     if (assetId !== null) { clauses.push('asset_id = @assetId'); params.assetId = assetId; }
-    if (kind !== null) {
-        if (kind === 'other') {
-            clauses.push(`${KIND_SQL} NOT IN ('darkweb', 'ransomware')`);
-        } else {
-            clauses.push(`${KIND_SQL} = @kind`);
-            params.kind = kind;
-        }
+    const wanted = kinds ?? (kind === null ? null : [kind]);
+    if (wanted !== null && wanted.length > 0) {
+        const named = wanted.filter(k => k !== 'other');
+        const either = [];
+        if (named.length > 0) { either.push(`${KIND_SQL} = ANY(@kinds)`); params.kinds = named; }
+        if (wanted.includes('other')) either.push(`${KIND_SQL} NOT IN ('darkweb', 'ransomware')`);
+        clauses.push(`(${either.join(' OR ')})`);
     }
     if (firstSeenSince !== null) { clauses.push('first_seen_at >= @firstSeenSince'); params.firstSeenSince = firstSeenSince; }
+    if (resolution !== null) { clauses.push('resolution = @resolution'); params.resolution = resolution; }
 
     const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
     const rows = await queryAll(
@@ -249,7 +256,7 @@ export async function incidentCounts() {
  * writes the result.
  *
  * @param {number|string} id
- * @param {{ status: string, statusChangedBy: string, statusChangedAt: string, resolvedAt?: string|null }} patch
+ * @param {{ status: string, statusChangedBy: string, statusChangedAt: string, resolvedAt?: string|null, resolution?: string|null }} patch
  * @returns {Promise<Incident|null>}
  */
 export async function updateIncidentStatus(id, patch) {
@@ -259,6 +266,7 @@ export async function updateIncidentStatus(id, patch) {
                 status_changed_by = @statusChangedBy,
                 status_changed_at = @statusChangedAt,
                 resolved_at = @resolvedAt,
+                resolution = @resolution,
                 updated_at = now()
           WHERE id = @id
           RETURNING *`,
@@ -268,6 +276,7 @@ export async function updateIncidentStatus(id, patch) {
             statusChangedBy: patch.statusChangedBy,
             statusChangedAt: patch.statusChangedAt,
             resolvedAt: patch.resolvedAt ?? null,
+            resolution: patch.resolution ?? null,
         }
     );
     return toEntity(row);

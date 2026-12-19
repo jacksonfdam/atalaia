@@ -3,7 +3,10 @@
  * stopping early with a status that says why, and never storing what it read.
  */
 import { jest, test, expect, describe, beforeEach } from '@jest/globals';
-import { runInvestigation } from '#app/application/runInvestigation.js';
+
+const correlateInvestigation = jest.fn(async () => ({ matched: 0, incidentIds: [] }));
+jest.unstable_mockModule('#app/application/correlateInvestigation.js', () => ({ correlateInvestigation }));
+const { runInvestigation } = await import('#app/application/runInvestigation.js');
 import { UNTRUSTED_OPEN, UNTRUSTED_CLOSE, presetById } from '#app/application/investigationPresets.js';
 
 const MARKER = 'ZZ-SCRAPED-PAGE-MARKER-7731';
@@ -179,5 +182,19 @@ describe('runInvestigation', () => {
         const row = await runInvestigation(7, { store, llm: stubModel(), search: jest.fn(async () => { throw new Error('boom'); }), fetchText: jest.fn() });
         expect(row).toMatchObject({ status: 'failed', error: 'boom' });
         expect(row.finished_at).toBeInstanceOf(Date);
+    });
+
+    test('results are matched to monitored assets as soon as they are in, model or not', async () => {
+        const store = memoryStore();
+        const row = await runInvestigation(7, { store, llm: null, search: okSearch, fetchText: jest.fn() });
+        expect(row.status).toBe('no_model');
+        expect(correlateInvestigation).toHaveBeenCalledWith(7, expect.arrayContaining([expect.objectContaining({ url: A })]));
+    });
+
+    test('a matching failure never fails the investigation', async () => {
+        correlateInvestigation.mockRejectedValueOnce(new Error('db down'));
+        const store = memoryStore();
+        const row = await runInvestigation(7, { store, llm: null, search: okSearch, fetchText: jest.fn() });
+        expect(row.status).toBe('no_model');
     });
 });

@@ -1,4 +1,5 @@
 import * as investigationStore from '../infrastructure/darkweb/investigationStore.js';
+import { correlateInvestigation } from './correlateInvestigation.js';
 import { searchOnion } from '../infrastructure/darkweb/searchOnion.js';
 import { torConfigured, torFetchText } from '../infrastructure/tor/torHttp.js';
 import { createLLMAdapter, renderPrompt } from '../infrastructure/llm/llmAdapter.js';
@@ -109,6 +110,7 @@ export async function runInvestigation(id, options = {}) {
     }
     const search = options.search ?? (torConfigured() ? searchOnion : noTorSearch);
     const fetchText = options.fetchText ?? torFetchText;
+    const correlate = options.correlate ?? correlateInvestigation;
 
     const finish = patch => store.update(id, { ...patch, finished_at: new Date() });
     await store.update(id, { status: 'running', started_at: new Date(), model, error: null });
@@ -125,6 +127,16 @@ export async function runInvestigation(id, options = {}) {
         const { results: found, engines } = await search(refined, { maxPerEngine: maxResults });
         const results = found.slice(0, maxResults);
         await store.update(id, { engine_stats: engines, results });
+
+        // Results that name a monitored asset become dark-web incidents, before
+        // the model is even asked: matching needs no model. A failure here is
+        // logged and never fails the investigation.
+        try {
+            const correlation = await correlate(id, results);
+            if (correlation.matched > 0) logger.info({ investigation: id, ...correlation }, 'Investigation results named monitored assets');
+        } catch (err) {
+            logger.warn({ investigation: id, err: err.message }, 'Investigation results could not be matched to assets');
+        }
 
         const answered = engines.filter(e => e.status !== 'failed').length;
         if (answered === 0 && engines.some(e => e.status === 'failed')) return finish({ status: 'engines_unreachable' });

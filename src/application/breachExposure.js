@@ -27,6 +27,7 @@ import { classifyBreachSeverity } from './classifyBreachSeverity.js';
  * @property {string} [incidentKey] Folds sightings into one incident across sources;
  *                                  without it an incident is one per asset per source
  * @property {string} [incidentTitle] The incident's title, when the source can name it better
+ * @property {number} [investigationId] The dark-web investigation whose results named the asset
  *
  * @typedef {object} ProtoFinding
  * @property {number} assetId
@@ -89,6 +90,7 @@ export function evaluateExposure(assets, items, { sourceName, sourceTier = 'stan
                 ...(item.incidentKey ? { incidentKey: item.incidentKey } : {}),
                 ...(item.incidentTitle ? { incidentTitle: item.incidentTitle } : {}),
                 ...(item.discoveredAt ? { discoveredAt: item.discoveredAt } : {}),
+                ...(item.investigationId ? { investigationId: item.investigationId } : {}),
             });
         }
     }

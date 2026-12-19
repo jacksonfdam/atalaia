@@ -37,7 +37,8 @@ function maxQueries() {
     return Number.isFinite(n) && n > 0 ? n : DEFAULT_MAX;
 }
 
-function searchedAssets(assets) {
+/** The assets a dark-web search looks for; also what an investigation's results are matched against. */
+export function searchedAssets(assets) {
     return assets.filter(a => a.kind === AssetKind.DOMAIN || (RECON_TERM_KINDS.includes(a.kind) && a.reconEnabled === true));
 }
 
@@ -52,7 +53,8 @@ function pickUnits(units, cursor, max) {
         .slice(0, max);
 }
 
-function toItem(asset, result) {
+/** One search result naming an asset, as a breach content item. */
+export function mentionItem(asset, result) {
     const host = hostOf(result.url);
     const label = result.hostLabel ? ` (catalogued as ${result.hostLabel.replace(/_/g, ' ')})` : '';
     return {
@@ -68,7 +70,8 @@ function toItem(asset, result) {
     };
 }
 
-function matches(asset, result) {
+/** A result counts only when its title or address names the asset. */
+export function matchesResult(asset, result) {
     return evaluateAssetMatch(asset, `${result.title}\n${result.url}`).verdict === 'match';
 }
 
@@ -102,7 +105,7 @@ export async function fetch(assets = [], { search = searchOnion, now = Date.now,
         if (now() - started >= budgetMs) break;
         try {
             const { results } = await search(asset.value, { engines: used });
-            for (const result of results) if (matches(asset, result)) items.push(toItem(asset, result));
+            for (const result of results) if (matchesResult(asset, result)) items.push(mentionItem(asset, result));
             searched += 1;
             // Only a search that ran counts: a failed one goes first next run.
             await stampUnits(KIND, keys);
