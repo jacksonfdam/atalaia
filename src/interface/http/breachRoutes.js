@@ -87,7 +87,7 @@ const presentAssessment = (assessment, available) => assessment ?? (available ==
 /**
  * The incident list's query: every filter optional, each checked against its
  * enum so a typo is a 400 rather than an empty list that reads as "nothing".
- * @returns {{ status: string|null, severity: string|null, sourceName: string|null, assetId: number|null, kind: string|null, sort: string, limit: number, resolution: string|null, error?: string }}
+ * @returns {{ status: string|null, severity: string|null, sourceName: string|null, assetId: number|null, kinds: string[]|null, sort: string, limit: number, resolution: string|null, error?: string }}
  */
 export function parseIncidentFilters(query) {
     const text = value => (typeof value === 'string' && value.trim() !== '' ? value.trim() : null);
@@ -96,7 +96,8 @@ export function parseIncidentFilters(query) {
         severity: text(query.severity)?.toUpperCase() ?? null,
         sourceName: text(query.source),
         assetId: text(query.assetId) === null ? null : Number(query.assetId),
-        kind: text(query.kind),
+        // One kind, or several comma-separated (the Dark Web page wants darkweb and ransomware).
+        kinds: text(query.kind)?.split(',').map(k => k.trim()).filter(Boolean) ?? null,
         sort: text(query.sort) ?? 'recent',
         limit: text(query.limit) === null ? INCIDENT_LIST_DEFAULT : Number(query.limit),
         resolution: text(query.resolution),
@@ -104,7 +105,8 @@ export function parseIncidentFilters(query) {
     if (filters.status !== null && !isValidStatus(filters.status)) return { error: `Unknown status: ${filters.status}` };
     if (filters.severity !== null && !isValidSeverity(filters.severity)) return { error: `Unknown severity: ${filters.severity}` };
     if (filters.assetId !== null && !Number.isInteger(filters.assetId)) return { error: 'assetId must be an integer' };
-    if (filters.kind !== null && !isValidIncidentKind(filters.kind)) return { error: `Unknown kind: ${filters.kind}` };
+    const badKind = filters.kinds?.find(k => !isValidIncidentKind(k));
+    if (badKind !== undefined) return { error: `Unknown kind: ${badKind}` };
     if (filters.resolution !== null && !isValidResolution(filters.resolution)) return { error: `Unknown resolution: ${filters.resolution}` };
     if (!INCIDENT_SORTS.includes(filters.sort)) return { error: `sort must be one of ${INCIDENT_SORTS.join(', ')}` };
     if (!Number.isInteger(filters.limit) || filters.limit < 1 || filters.limit > INCIDENT_LIST_MAX) {

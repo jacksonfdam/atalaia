@@ -166,7 +166,7 @@ const ORDER = {
 
 /**
  * @param {{ status?: string|null, severity?: string|null, sourceName?: string|null, assetId?: number|null,
- *           kind?: 'darkweb'|'ransomware'|'other'|null, sort?: 'recent'|'severity', limit?: number,
+ *           kind?: 'darkweb'|'ransomware'|'other'|null, kinds?: string[]|null, sort?: 'recent'|'severity', limit?: number,
  *           firstSeenSince?: string|Date|null, resolution?: 'fixed'|'dismissed'|null }} [options]
  * @returns {Promise<Incident[]>}
  */
@@ -176,6 +176,7 @@ export async function listIncidents({
     sourceName = null,
     assetId = null,
     kind = null,
+    kinds = null,
     sort = 'recent',
     limit = 200,
     firstSeenSince = null,
@@ -187,13 +188,13 @@ export async function listIncidents({
     if (severity !== null) { clauses.push('severity = @severity'); params.severity = severity; }
     if (sourceName !== null) { clauses.push('source_name = @sourceName'); params.sourceName = sourceName; }
     if (assetId !== null) { clauses.push('asset_id = @assetId'); params.assetId = assetId; }
-    if (kind !== null) {
-        if (kind === 'other') {
-            clauses.push(`${KIND_SQL} NOT IN ('darkweb', 'ransomware')`);
-        } else {
-            clauses.push(`${KIND_SQL} = @kind`);
-            params.kind = kind;
-        }
+    const wanted = kinds ?? (kind === null ? null : [kind]);
+    if (wanted !== null && wanted.length > 0) {
+        const named = wanted.filter(k => k !== 'other');
+        const either = [];
+        if (named.length > 0) { either.push(`${KIND_SQL} = ANY(@kinds)`); params.kinds = named; }
+        if (wanted.includes('other')) either.push(`${KIND_SQL} NOT IN ('darkweb', 'ransomware')`);
+        clauses.push(`(${either.join(' OR ')})`);
     }
     if (firstSeenSince !== null) { clauses.push('first_seen_at >= @firstSeenSince'); params.firstSeenSince = firstSeenSince; }
     if (resolution !== null) { clauses.push('resolution = @resolution'); params.resolution = resolution; }

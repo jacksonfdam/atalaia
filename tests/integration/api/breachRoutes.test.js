@@ -423,6 +423,9 @@ describe('Breach Monitor incident list filters', () => {
         expect(darkweb.body.incidents[0].kind).toBe('darkweb');
         expect(ids(await request(app).get(`${BASE}/incidents?kind=other`).set(KEY)).sort())
             .toEqual([seeded.low.id, seeded.ackedCritical.id].sort());
+        expect(ids(await request(app).get(`${BASE}/incidents?kind=darkweb,ransomware`).set(KEY)).sort())
+            .toEqual([seeded.dark.id, seeded.ransom.id].sort());
+        expect((await request(app).get(`${BASE}/incidents?kind=darkweb,leak`).set(KEY)).status).toBe(400);
     });
 
     test('sorts by severity, then open before acknowledged', async () => {

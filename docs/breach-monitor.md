@@ -159,7 +159,7 @@ All under `/api/v1/breach-monitor`, all behind the API key and the feature flag.
 | `PUT` | `/sources/:name/session` | store a Playwright session-state escape hatch |
 | `POST` | `/import` | manual import of a page or dump |
 | `GET` | `/findings` | findings (masked evidence only) |
-| `GET` | `/incidents`, `/incidents/:id` | incidents. The list takes `status`, `severity`, `source`, `assetId`, `kind` (`darkweb`, `ransomware` or `other`, read from the fingerprint), `sort` (`recent`, the default, or `severity`: worst first, then open before acknowledged before resolved) and `limit` (1–500, default 200). An unknown value is a `400`, never an empty list. Each incident carries its `kind`, `notifiedAt` and `notifiedChannels` |
+| `GET` | `/incidents`, `/incidents/:id` | incidents. The list takes `status`, `severity`, `source`, `assetId`, `kind` (`darkweb`, `ransomware` or `other`, read from the fingerprint; several comma-separated), `sort` (`recent`, the default, or `severity`: worst first, then open before acknowledged before resolved) and `limit` (1–500, default 200). An unknown value is a `400`, never an empty list. Each incident carries its `kind`, `notifiedAt` and `notifiedChannels` |
 | `POST` | `/incidents/:id/acknowledge`, `/resolve`, `/dismiss` | status transitions. `/resolve` and `/dismiss` both move the incident to `RESOLVED`; the incident's `resolution` says which (`fixed` or `dismissed`, the latter for a false positive or noise). A reopened incident loses its old resolution. The list filters on it with `resolution=` |
 | `POST` | `/incidents/:id/assessment` | regenerate the model's assessment (`202`; `409` when no model is ready or assessment is off); never re-alerts |
 | `GET` `POST` | `/scan` | vendor collection progress / trigger |
