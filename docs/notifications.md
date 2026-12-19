@@ -184,12 +184,17 @@ It is split the way the console splits it, because a report that disagrees with 
 | **Containers & CI only** | It reaches a container image, a GitHub Action, Terraform or Helm — not application code. Capped at 25 rows, with the full count. |
 | **Everything else collected** | Published somewhere, naming nothing this fleet ships. Capped at 25 rows: this is thousands on a real install, and an email that lists them is a database dump. |
 | **Dependencies behind** | Per repository, where the registry has a newer release than the manifest allows. |
+| **Dark web** | Ransomware leak-site listings and dark-web mentions of your assets first seen this week, and the investigations run in it. Only while the Breach Monitor or investigations are on. |
+| **Breach Monitor** | Breach incidents that are not about the dark web (leaked credentials, dumps, vendor hits) first seen this week, worst first, with how many are still open. Only while the Breach Monitor is on. |
+| **Recon Monitor** | Recon findings first observed this week, worst first, with how many are still open. Only while the Recon Monitor is on. |
+
+The three monitor sections are about the whole estate, so a subscriber's per-repository digest leaves them out. Each says so in a quiet week rather than disappearing, and a week whose only news is a new breach incident or recon finding still sends a report. The Telegram digest carries the same sections as a line each, with the worst items.
 
 The short explanation is the model's when one is configured (**Settings → Model**), otherwise the advisory text trimmed to a paragraph — the same fallback the Slack alert uses.
 
 The header states both numbers a reader might be looking for: what arrived this week, and what is still open. The console's *Affects our code* count folds containers and CI in, so it equals this report's first two sections added together.
 
-**Reading it without waiting for Monday:** the console's **Reports** page renders exactly this payload — `GET /api/v1/reports/weekly`, the same one the email is built from — with a *Send now* button beside it, including the dark-web section.
+**Reading it without waiting for Monday:** the console's **Reports** page renders exactly this payload — `GET /api/v1/reports/weekly`, the same one the email is built from — with a *Send now* button beside it, including the dark-web, Breach Monitor and Recon Monitor sections.
 
 The same report goes to Telegram when it is configured — the numbers, the repositories reached, and what fell behind, capped per section with the totals stated so what is cut off is still counted.
 

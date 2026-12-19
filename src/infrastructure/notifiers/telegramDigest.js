@@ -100,8 +100,20 @@ export function buildDigestMessage(report, options = {}) {
         }
     }
 
+    for (const [mark, name, section, label] of [
+        ['🔓', 'Breach Monitor', report.breach, item => item.title],
+        ['🔎', 'Recon Monitor', report.recon, item => item.url],
+    ]) {
+        if (!section) continue;
+        lines.push('', `${mark} <b>${name}:</b> ${escapeHtml(section.summary)}`);
+        for (const item of section.items.slice(0, REPOSITORIES_LISTED)) {
+            lines.push(`  • ${escapeHtml(label(item))} (${escapeHtml(item.severity)})`);
+        }
+    }
+
     const darkwebNews = Boolean(darkweb && (darkweb.listings.count || darkweb.mentions.count));
-    if (report.totalCount === 0 && report.openTotal === 0 && dependencies.count === 0 && !darkwebNews) {
+    const monitorNews = Boolean(report.breach?.count || report.recon?.count);
+    if (report.totalCount === 0 && report.openTotal === 0 && dependencies.count === 0 && !darkwebNews && !monitorNews) {
         return null;
     }
 
