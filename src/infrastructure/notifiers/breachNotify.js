@@ -7,6 +7,7 @@ import { resolveTelegramConfig } from './telegramConfig.js';
 import { callTelegram, escapeHtml } from './notifyTelegram.js';
 import { describeWebhookFailure } from './webhookError.js';
 import { assessmentLines } from './assessmentLines.js';
+import { deliver } from './alertDelivery.js';
 
 const TIMEOUT_MS = 10_000;
 
@@ -53,8 +54,10 @@ async function toSlack(incident, text) {
             );
         }
         logger.info({ incident: incident.id }, 'Sent Slack breach alert');
+        return true;
     } catch (err) {
         logger.error({ err: describeWebhookFailure(err), incident: incident.id }, 'Slack breach alert failed');
+        return false;
     }
 }
 
@@ -75,8 +78,10 @@ async function toTeams(incident, summary, text) {
             { timeout: TIMEOUT_MS }
         );
         logger.info({ incident: incident.id }, 'Sent Teams breach alert');
+        return true;
     } catch (err) {
         logger.error({ err: describeWebhookFailure(err), incident: incident.id }, 'Teams breach alert failed');
+        return false;
     }
 }
 
@@ -86,8 +91,10 @@ async function toDiscord(incident, text) {
     try {
         await axios.post(config.webhookUrl, { content: text.slice(0, 1900) }, { timeout: TIMEOUT_MS });
         logger.info({ incident: incident.id }, 'Sent Discord breach alert');
+        return true;
     } catch (err) {
         logger.error({ err: describeWebhookFailure(err), incident: incident.id }, 'Discord breach alert failed');
+        return false;
     }
 }
 
@@ -102,22 +109,25 @@ async function toTelegram(incident, text) {
             disable_web_page_preview: true,
         });
         logger.info({ incident: incident.id }, 'Sent Telegram breach alert');
+        return true;
     } catch (err) {
         logger.error({ err: describeWebhookFailure(err), incident: incident.id }, 'Telegram breach alert failed');
+        return false;
     }
 }
 
 /**
  * Alert every configured channel about a breach incident.
  * @param {import('../../domain/entities/Incident.js').default} incident
+ * @returns {Promise<Array<{ channel: string, ok: boolean }>>} the configured channels and whether each send worked
  */
 export async function notifyBreachIncident(incident) {
     const summary = summarize(incident);
     // Independent sends; one channel failing must not block the others.
-    await Promise.allSettled([
-        toSlack(incident, summary.text),
-        toTeams(incident, summary, summary.text),
-        toDiscord(incident, summary.text),
-        toTelegram(incident, summary.text),
-    ]);
+    return deliver({
+        slack: toSlack(incident, summary.text),
+        teams: toTeams(incident, summary, summary.text),
+        discord: toDiscord(incident, summary.text),
+        telegram: toTelegram(incident, summary.text),
+    });
 }

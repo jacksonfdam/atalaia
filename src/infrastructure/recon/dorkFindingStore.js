@@ -54,6 +54,7 @@ function toEntity(row) {
         observedAt: row.observed_at,
         assessment: row.assessment,
         notifiedAt: row.notified_at,
+        notifiedChannels: row.notified_channels,
         remediation: row.remediation,
         createdAt: row.created_at,
     });
@@ -187,7 +188,15 @@ export async function setAssessment(id, assessment) {
     return toEntity(row);
 }
 
-/** Record that the alert went out — the assess-and-notify send-once guard. @param {number|string} id */
-export async function markNotified(id) {
-    await query('UPDATE dork_findings SET notified_at = now() WHERE id = @id', { id });
+/**
+ * Record that the alert went out — the assess-and-notify send-once guard — and
+ * which channels it reached.
+ * @param {number|string} id
+ * @param {Array<{ channel: string, ok: boolean }>|null} [channels] - null when unknown
+ */
+export async function markNotified(id, channels = null) {
+    await query(
+        'UPDATE dork_findings SET notified_at = now(), notified_channels = @channels::jsonb WHERE id = @id',
+        { id, channels: channels === null ? null : JSON.stringify(channels) }
+    );
 }

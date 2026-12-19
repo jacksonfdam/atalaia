@@ -68,9 +68,17 @@ describe('assessment store writes', () => {
         await mod().markNotified(id);
         expect((await load(id)).notifiedAt).not.toBeNull();
 
+        expect((await load(id)).notifiedChannels).toBeNull();
+
+        const channels = [{ channel: 'slack', ok: true }, { channel: 'teams', ok: false }];
+        await mod().markNotified(id, channels);
+        expect((await load(id)).notifiedChannels).toEqual(channels);
+
         if (mod().clearNotified) {
             await mod().clearNotified(id);
-            expect((await load(id)).notifiedAt).toBeNull();
+            const cleared = await load(id);
+            expect(cleared.notifiedAt).toBeNull();
+            expect(cleared.notifiedChannels).toBeNull();
         }
     });
 

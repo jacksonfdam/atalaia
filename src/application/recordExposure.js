@@ -1,5 +1,5 @@
 import { createFinding } from '../infrastructure/breach/breachFindingStore.js';
-import { upsertIncident, clearNotified } from '../infrastructure/breach/incidentStore.js';
+import { upsertIncident, clearNotified, markNotified } from '../infrastructure/breach/incidentStore.js';
 import { notifyBreachIncident } from '../infrastructure/notifiers/breachNotify.js';
 import { enqueueAssessment } from './assessAndNotify.js';
 import logger from '../infrastructure/logger.js';
@@ -113,7 +113,10 @@ async function queueAlert(incident, { escalated }) {
     } catch (err) {
         logger.warn({ err, incident: incident.id }, 'Could not queue the breach alert; sending it directly');
         try {
-            await notifyBreachIncident(incident);
+            // The direct send is still an alert: record it, so the console does
+            // not show it as pending and a later job does not send it again.
+            const channels = await notifyBreachIncident(incident);
+            await markNotified(incident.id, channels);
         } catch (notifyErr) {
             logger.warn({ err: notifyErr, incident: incident.id }, 'Breach incident notification failed');
         }

@@ -31,13 +31,13 @@ const KINDS = {
     breach: {
         load: id => incidentStore.getIncident(id),
         setAssessment: (id, a) => incidentStore.setAssessment(id, a),
-        markNotified: id => incidentStore.markNotified(id),
+        markNotified: (id, channels) => incidentStore.markNotified(id, channels),
         notify: row => notifyBreachIncident(row),
     },
     recon: {
         load: id => dorkFindingStore.getFinding(id),
         setAssessment: (id, a) => dorkFindingStore.setAssessment(id, a),
-        markNotified: id => dorkFindingStore.markNotified(id),
+        markNotified: (id, channels) => dorkFindingStore.markNotified(id, channels),
         notify: row => notifyReconFinding(row),
     },
 };
@@ -93,12 +93,15 @@ export async function assessAndNotify({ kind, id, notify, force = false, enqueue
     };
 
     const send = async current => {
+        // null when the notifier threw outright: which channels it reached is unknown.
+        let channels = null;
         try {
-            await ops.notify(current);
+            const delivered = await ops.notify(current);
+            channels = Array.isArray(delivered) ? delivered : null;
         } catch (err) {
             logger.warn({ err, kind, id }, 'Alert failed after assessment');
         }
-        await ops.markNotified(id);
+        await ops.markNotified(id, channels);
     };
 
     const late = notify && Number.isFinite(enqueuedAt) && now() - enqueuedAt > maxDelayMs;

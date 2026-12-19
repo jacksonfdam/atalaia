@@ -7,6 +7,7 @@ import { resolveTelegramConfig } from './telegramConfig.js';
 import { callTelegram, escapeHtml } from './notifyTelegram.js';
 import { describeWebhookFailure } from './webhookError.js';
 import { assessmentLines } from './assessmentLines.js';
+import { deliver } from './alertDelivery.js';
 
 const TIMEOUT_MS = 10_000;
 
@@ -54,8 +55,10 @@ async function toSlack(finding, text) {
             );
         }
         logger.info({ finding: finding.id }, 'Sent Slack recon alert');
+        return true;
     } catch (err) {
         logger.error({ err: describeWebhookFailure(err), finding: finding.id }, 'Slack recon alert failed');
+        return false;
     }
 }
 
@@ -76,8 +79,10 @@ async function toTeams(finding, summary, text) {
             { timeout: TIMEOUT_MS }
         );
         logger.info({ finding: finding.id }, 'Sent Teams recon alert');
+        return true;
     } catch (err) {
         logger.error({ err: describeWebhookFailure(err), finding: finding.id }, 'Teams recon alert failed');
+        return false;
     }
 }
 
@@ -87,8 +92,10 @@ async function toDiscord(finding, text) {
     try {
         await axios.post(config.webhookUrl, { content: text.slice(0, 1900) }, { timeout: TIMEOUT_MS });
         logger.info({ finding: finding.id }, 'Sent Discord recon alert');
+        return true;
     } catch (err) {
         logger.error({ err: describeWebhookFailure(err), finding: finding.id }, 'Discord recon alert failed');
+        return false;
     }
 }
 
@@ -103,21 +110,25 @@ async function toTelegram(finding, text) {
             disable_web_page_preview: true,
         });
         logger.info({ finding: finding.id }, 'Sent Telegram recon alert');
+        return true;
     } catch (err) {
         logger.error({ err: describeWebhookFailure(err), finding: finding.id }, 'Telegram recon alert failed');
+        return false;
     }
 }
 
 /**
  * Alert every configured channel about one recon finding.
  * @param {import('../../domain/entities/DorkFinding.js').default} finding
+ * @returns {Promise<Array<{ channel: string, ok: boolean }>>} the configured channels and whether each send worked
  */
 export async function notifyReconFinding(finding) {
     const summary = summarize(finding);
-    await Promise.allSettled([
-        toSlack(finding, summary.text),
-        toTeams(finding, summary, summary.text),
-        toDiscord(finding, summary.text),
-        toTelegram(finding, summary.text),
-    ]);
+    // Independent sends; one channel failing must not block the others.
+    return deliver({
+        slack: toSlack(finding, summary.text),
+        teams: toTeams(finding, summary, summary.text),
+        discord: toDiscord(finding, summary.text),
+        telegram: toTelegram(finding, summary.text),
+    });
 }

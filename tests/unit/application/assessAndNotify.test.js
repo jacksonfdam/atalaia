@@ -163,6 +163,15 @@ describe('assessAndNotify', () => {
         const result = await assessAndNotify({ kind: 'recon', id: 5, notify: true, enqueuedAt: NOW }, { now });
         expect(result.notified).toBe(true);
         expect(calls).toContain('recon.markNotified');
+        // Which channels it reached is unknown, so none is claimed.
+        expect(reconStore.markNotified).toHaveBeenCalledWith(5, null);
+    });
+
+    test('the channels each alert reached are recorded with it', async () => {
+        const channels = [{ channel: 'slack', ok: true }, { channel: 'telegram', ok: false }];
+        notifyBreachIncident.mockResolvedValueOnce(channels);
+        await assessAndNotify({ kind: 'breach', id: 9, notify: true, enqueuedAt: NOW }, { now });
+        expect(breachStore.markNotified).toHaveBeenCalledWith(9, channels);
     });
 
     test('a deleted asset does not stop the alert', async () => {

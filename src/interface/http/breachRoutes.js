@@ -99,6 +99,7 @@ function presentIncident(incident, available) {
         resolvedAt: incident.resolvedAt,
         // When the one instant alert went out; null until it has.
         notifiedAt: incident.notifiedAt ?? null,
+        notifiedChannels: incident.notifiedChannels ?? null,
     };
 }
 
