@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../../api/client';
 import { useApi } from '../../hooks/useApi';
+import { useAssetScope } from '../../hooks/assetScope';
 import {
   Window,
   Body,
@@ -33,7 +34,11 @@ type Card = { assetId: number; value: string; findings: DorkFindingView[] };
  */
 export function ReconFindings({ onAuthLost }: { onAuthLost: () => void }) {
   const [needsAction, setNeedsAction] = useState(true);
-  const path = needsAction ? '/recon-monitor/findings?status=OPEN' : '/recon-monitor/findings';
+  const [assetId] = useAssetScope();
+  const params = new URLSearchParams();
+  if (needsAction) params.set('status', 'OPEN');
+  if (assetId !== null) params.set('assetId', String(assetId));
+  const path = `/recon-monitor/findings${params.size ? `?${params}` : ''}`;
   const list = useApi<{ findings: DorkFindingView[] }>(path, onAuthLost);
   const settings = useApi<SettingsPayload>('/settings', onAuthLost);
   const breachOn = settings.data?.settings.find(item => item.key === 'breachMonitor.enabled')?.value === true;
@@ -59,7 +64,7 @@ export function ReconFindings({ onAuthLost }: { onAuthLost: () => void }) {
   const findings = list.data?.findings ?? [];
   const cards = groupByAsset(findings);
   const withFindings = new Set(cards.map(card => card.assetId));
-  const live = (assets.data?.assets ?? []).filter(asset => asset.enabled);
+  const live = (assets.data?.assets ?? []).filter(asset => asset.enabled && (assetId === null || asset.id === assetId));
   // What the scan searches: the operator's own domains, and terms opted in.
   const searched = live.filter(
     asset => (asset.kind === 'DOMAIN' && asset.ownership === 'owned') || (asset.kind !== 'DOMAIN' && asset.reconEnabled)

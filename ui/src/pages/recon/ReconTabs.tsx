@@ -1,18 +1,21 @@
 import { useState, type ReactNode } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
+import { scopedSearch, useAssetScope } from '../../hooks/assetScope';
 import { api } from '../../api/client';
 import { useApi } from '../../hooks/useApi';
-import { Notice, relativeTime } from '../../components/ui';
+import { Notice, parseTimestamp, relativeTime } from '../../components/ui';
 import { PageHead } from '../../components/monitor';
 import type { BreachScanState, SettingsPayload } from '../../types';
+import type { ReconRun } from './types';
 
 /**
  * Sub-navigation shared by every Recon Monitor page. The section is one entry in
  * the main sidebar; these tabs move between its views without leaving it.
- * Findings come first, because they are what needs action, and the tab stays
- * lit on a domain's own page.
+ * Findings are the landing page, because they are what needs action, and the
+ * tab stays lit on a domain's own page. The asset chosen in the top bar is kept.
  */
 const TABS = [
+  { to: '/recon/surface', label: 'Surface' },
   { to: '/recon', label: 'Findings', end: true },
   { to: '/recon/builder', label: 'Builder' },
   { to: '/recon/catalog', label: 'Catalog' },
@@ -22,13 +25,14 @@ const TABS = [
 export function ReconTabs() {
   const { pathname } = useLocation();
   const onAsset = pathname.startsWith('/recon/assets');
+  const [assetId] = useAssetScope();
 
   return (
     <nav className="tabs" aria-label="Recon Monitor">
       {TABS.map(tab => (
         <NavLink
           key={tab.to}
-          to={tab.to}
+          to={{ pathname: tab.to, search: scopedSearch(assetId) }}
           end={tab.end}
           className={({ isActive }) => (isActive || (onAsset && tab.to === '/recon') ? 'active' : '')}
         >
@@ -87,6 +91,18 @@ export function ScanButton({ onAuthLost, onStarted }: { onAuthLost?: () => void;
       {message ? <Notice kind={message.kind}>{message.text}</Notice> : null}
     </>
   );
+}
+
+/** The latest finished active (dork) scan: what "new since the last scan" is measured against. */
+export function useLastDorkRun(onAuthLost?: () => void): ReconRun | null {
+  const runs = useApi<{ runs: ReconRun[] }>('/recon-monitor/runs?kind=dork&limit=1', onAuthLost);
+  return runs.data?.runs[0] ?? null;
+}
+
+/** A finding first observed during or after the last scan started is new since it. */
+export function isNewSince(firstObservedAt: string | null | undefined, run: ReconRun | null): boolean {
+  if (!firstObservedAt || !run) return false;
+  return parseTimestamp(firstObservedAt).getTime() >= parseTimestamp(run.startedAt).getTime();
 }
 
 /** The section's page head, the same on every list page of it. */

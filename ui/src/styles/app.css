@@ -1366,6 +1366,56 @@ button.link {
   cursor: pointer;
 }
 
+.switch-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.55rem 0.8rem;
+  background: var(--win-face);
+  box-shadow: var(--shadow) var(--shadow) 0 var(--win-black);
+  font-weight: 800;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.surface-section + .surface-section {
+  margin-top: 0.8rem;
+}
+
+.surface-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: #fff;
+  border: 2px solid var(--win-mid);
+}
+
+.surface-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.4rem 0.7rem;
+  font-size: 0.78rem;
+}
+
+.surface-list li + li {
+  border-top: 1px solid var(--win-face);
+}
+
+.surface-list .badge.new {
+  margin-left: auto;
+}
+
+.badge.new {
+  color: var(--win-black);
+  background: var(--cyan);
+}
+
+.removed {
+  text-decoration: line-through;
+}
+
 .window-heading {
   margin: 0 0 0.6rem;
   font-size: 0.95rem;
