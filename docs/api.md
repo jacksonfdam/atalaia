@@ -67,6 +67,8 @@ curl -X PATCH -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
 | `POST` | `/api/v1/owners/:id/assignments` | Assign an ecosystem / dependency / repository. |
 | `DELETE` | `/api/v1/owners/:id/assignments/:assignmentId` | Remove an assignment. |
 | `GET` `POST` | `/api/v1/scan` | Monitoring cycle status / queue one (`202`, or `409` while one runs). |
+| `GET` | `/api/v1/search` | One search across the monitors: `?q=` (2–200 characters), optional `assetId` to scope it and `limit` per section (1–50, default 10). Looks in monitored assets (value, label), breach and dark-web incidents (title, monitored value, masked hint, source), recon findings (URL, title, domain, masked hint) and investigations (query). Encrypted evidence is never searched. `searched` lists the sections that were looked at: one whose monitor is off is left out, and so are investigations in a scoped search, since they are not tied to an asset. |
+| `GET` | `/api/v1/search/assets` | The live monitored assets the console's scope selector offers; empty while both the Breach and Recon monitors are off. |
 | `GET` | `/api/v1/darkweb/catalog` | The dark-web catalog read from deepdarkCTI: `?category=&status=`. `GET /catalog/state` for each list's last refresh; `GET` `POST` `/catalog/refresh` to follow / queue one. Hidden (`404`) while the Breach Monitor is off. |
 | `GET` `POST` | `/api/v1/darkweb/investigations` | List investigations / start one: `{"query", "preset", "customInstructions"?}` answers `202` with its `id`. `400` on an empty query (or one over 500 characters) or an unknown preset. |
 | `GET` `DELETE` | `/api/v1/darkweb/investigations/:id` | One investigation: status, engines, results, report and pivots / delete it (soft, `204`). |

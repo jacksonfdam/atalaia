@@ -1,4 +1,5 @@
 import { query, queryAll, queryOne } from '../db/pool.js';
+import { likePattern } from '../db/likePattern.js';
 import MonitoredAsset from '../../domain/entities/MonitoredAsset.js';
 import { AssetKind, AssetOwnership, isValidOwnership, normalizeAssetKind, RECON_TERM_KINDS } from '../../domain/enums/AssetKind.js';
 
@@ -59,6 +60,24 @@ export async function listAssets({ includeDeleted = false, enabledOnly = false }
     const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
     const rows = await queryAll(
         `SELECT * FROM monitored_assets ${where} ORDER BY created_at DESC`
+    );
+    return rows.map(toEntity);
+}
+
+/**
+ * Live assets whose value or label contains the term.
+ * @param {string} term
+ * @param {{ limit?: number }} [options]
+ * @returns {Promise<MonitoredAsset[]>}
+ */
+export async function searchAssets(term, { limit = 10 } = {}) {
+    const rows = await queryAll(
+        `SELECT * FROM monitored_assets
+          WHERE deleted_at IS NULL
+            AND (value ILIKE @pattern ESCAPE '\\' OR label ILIKE @pattern ESCAPE '\\')
+          ORDER BY value
+          LIMIT @limit`,
+        { pattern: likePattern(term), limit }
     );
     return rows.map(toEntity);
 }
