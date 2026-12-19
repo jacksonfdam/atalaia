@@ -34,6 +34,24 @@ const REGISTRY = [
         note: 'Searches the public Certificate Transparency logs for certificates issued to your domains. Sends each owned domain name to crt.sh. No key.',
         load: () => import('./surface/crtsh.js'),
     },
+    {
+        name: 'internetdb',
+        label: 'Shodan InternetDB',
+        kinds: ['port', 'service'],
+        requiresKey: false,
+        defaultEnabled: false,
+        note: 'Open ports, CPEs and known CVEs from Shodan\'s own scans, refreshed weekly. Asks InternetDB about each public address behind your domains; never connects to them. No key. Free for non-commercial use only: a commercial deployment needs a Shodan licence, or the keyed Shodan source.',
+        load: () => import('./surface/internetDb.js'),
+    },
+    {
+        name: 'shodan',
+        label: 'Shodan (API key)',
+        kinds: ['port', 'service'],
+        requiresKey: true,
+        defaultEnabled: false,
+        note: 'Open ports with product and version from Shodan\'s host API, under your own Shodan plan. Asks Shodan about each public address behind your domains; never connects to them.',
+        load: () => import('./surface/shodan.js'),
+    },
 ];
 
 export const SURFACE_KINDS = Object.freeze(['subdomain', 'certificate', 'port', 'service']);

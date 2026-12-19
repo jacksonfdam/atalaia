@@ -26,7 +26,7 @@ process.env.TOKEN_ENCRYPTION_KEY = 'test-encryption-key';
 const cache = await import('#app/infrastructure/cache/postgresCache.js');
 const { createApp } = await import('#app/interface/http/createApp.js');
 const { invalidateSettings } = await import('#app/infrastructure/settings.js');
-const { query } = await import('#app/infrastructure/db/pool.js');
+const { query, queryOne } = await import('#app/infrastructure/db/pool.js');
 const runs = await import('#app/infrastructure/recon/reconRunStore.js');
 const surface = await import('#app/infrastructure/recon/surfaceStore.js');
 
@@ -136,6 +136,19 @@ describe('surface API', () => {
         expect(off.body).toMatchObject({ name: 'crtsh', enabled: false });
         expect((await request(app).put(`${BASE}/surface/sources/crtsh`).set(KEY).send({ apiKey: 'x' })).status).toBe(400);
         expect((await request(app).put(`${BASE}/surface/sources/nope`).set(KEY).send({ enabled: true })).status).toBe(404);
+    });
+
+    test('the passive port sources are off by default; Shodan stores its key encrypted and never returns it', async () => {
+        const list = await request(app).get(`${BASE}/surface/sources`).set(KEY);
+        const byName = Object.fromEntries(list.body.sources.map(s => [s.name, s]));
+        expect(byName.internetdb).toMatchObject({ enabled: false, requiresKey: false });
+        expect(byName.shodan).toMatchObject({ enabled: false, requiresKey: true });
+
+        const saved = await request(app).put(`${BASE}/surface/sources/shodan`).set(KEY).send({ apiKey: 'shodan-secret-1234', enabled: true });
+        expect(saved.status).toBe(200);
+        expect(JSON.stringify(saved.body)).not.toContain('shodan-secret');
+        const row = await queryOne(`SELECT api_key_cipher FROM search_provider_config WHERE name = 'shodan'`);
+        expect(row.api_key_cipher).not.toContain('shodan-secret');
     });
 
     test('is behind the recon flag', async () => {
