@@ -16,7 +16,7 @@ import { describeProvider, resolveProviderKey } from './searchProviderConfig.js'
  * @typedef {object} SurfaceSourceDescriptor
  * @property {string} name
  * @property {string} label
- * @property {string[]} kinds        what it reports: subdomain, certificate, port, service
+ * @property {string[]} kinds        what it reports (see SURFACE_KINDS)
  * @property {boolean} requiresKey  the source cannot run without a key
  * @property {boolean} [keyOptional] a key is accepted and lifts a limit, but the source runs without one
  * @property {boolean} defaultEnabled
@@ -62,6 +62,15 @@ const REGISTRY = [
         defaultEnabled: false,
         note: 'Open ports with product and version from Shodan\'s host API, under your own Shodan plan. Asks Shodan about each public address behind your domains; never connects to them.',
         load: () => import('./surface/shodan.js'),
+    },
+    {
+        name: 'rdap',
+        label: 'RDAP (domain registration)',
+        kinds: ['registrar', 'nameserver', 'status', 'expiry'],
+        requiresKey: false,
+        defaultEnabled: false,
+        note: 'The registry\'s own record of each owned domain: registrar, nameservers, status flags and expiry date, and alerts when the nameservers change or the expiry is near. Asks the domain\'s registry (found through IANA\'s bootstrap file) about the domain name. Reads no contact data and stores none. The asset must be the registered domain: a subdomain has no registration record. No key.',
+        load: () => import('./surface/rdap.js'),
     },
 ];
 

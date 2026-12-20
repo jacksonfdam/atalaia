@@ -15,10 +15,10 @@ jest.unstable_mockModule('#app/infrastructure/recon/searchProviderConfig.js', ()
 const registry = await import('#app/infrastructure/recon/surfaceSourceRegistry.js');
 
 describe('surface source registry', () => {
-    test('every source reports only kinds the surface knows, and Cert Spotter is listed and off by default', async () => {
+    test('every source reports only kinds the surface knows, and both new sources are listed and off by default', async () => {
         const sources = await registry.listSurfaceSources();
         for (const source of sources) for (const kind of source.kinds) expect(registry.SURFACE_KINDS).toContain(kind);
-        for (const name of ['certspotter']) {
+        for (const name of ['certspotter', 'rdap']) {
             const source = sources.find(s => s.name === name);
             expect(source).toBeDefined();
             expect(source.defaultEnabled).toBe(false);
@@ -33,6 +33,7 @@ describe('surface source registry', () => {
     });
 
     test('a keyless source takes no key, a required-key source does, and no description carries key material', async () => {
+        expect(registry.surfaceSourceTakesKey('rdap')).toBe(false);
         expect(registry.surfaceSourceTakesKey('crtsh')).toBe(false);
         expect(registry.surfaceSourceTakesKey('shodan')).toBe(true);
         keys.certspotter = 'super-secret-key-1234';
