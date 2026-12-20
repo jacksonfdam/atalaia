@@ -29,6 +29,7 @@ const { invalidateSettings } = await import('#app/infrastructure/settings.js');
 const { query, queryOne } = await import('#app/infrastructure/db/pool.js');
 const runs = await import('#app/infrastructure/recon/reconRunStore.js');
 const surface = await import('#app/infrastructure/recon/surfaceStore.js');
+const registry = await import('#app/infrastructure/recon/surfaceSourceRegistry.js');
 
 const KEY = { 'X-API-Key': 'test-api-key' };
 const BASE = '/api/v1/recon-monitor';
@@ -157,3 +158,103 @@ describe('surface API', () => {
         expect((await request(app).get(`${BASE}/surface`).set(KEY)).status).toBe(403);
     });
 });
+
+describe('registration facts and the alerts they owe', () => {
+    const item = (kind, value, source = 'rdap') => ({ kind, value, source, details: {} });
+    const ns = value => item('nameserver', value);
+    const reg = ['registrar', 'nameserver', 'status', 'expiry'];
+
+    async function runKinds(assetId, items, kinds = reg) {
+        const run = await runs.startRun('surface');
+        const outcome = await surface.reconcileSurface({ assetId, runId: run.id, kinds, items });
+        await runs.finishRun(run.id, { status: 'ok' });
+        return { run, outcome };
+    }
+    const owed = (warnDays = 30, now = new Date('2026-12-20T00:00:00Z')) => surface.owedSurfaceAlerts({ warnDays, now });
+
+    test('every new kind is accepted, and an old item survives', async () => {
+        const assetId = await asset();
+        await runWith(assetId, [sub('a.acme.com')]);
+        await runKinds(assetId, [item('registrar', 'MarkMonitor'), ns('ns1.acme.com'), item('status', 'client transfer prohibited'), item('expiry', '2030-01-01')]);
+        const kinds = (await surface.listSurface({ assetId })).map(i => i.kind).sort();
+        expect(kinds).toEqual(['expiry', 'nameserver', 'registrar', 'status', 'subdomain']);
+        expect(surfaceKinds()).toEqual(expect.arrayContaining(['registrar', 'nameserver', 'status', 'expiry']));
+    });
+
+    test('the first nameserver observation owes nothing', async () => {
+        const assetId = await asset();
+        await runKinds(assetId, [ns('ns1.acme.com'), ns('ns2.acme.com')]);
+        expect((await owed()).nameservers).toEqual([]);
+    });
+
+    test('a later change owes one alert listing both sides, and clearing it empties the queue', async () => {
+        const assetId = await asset();
+        await runKinds(assetId, [ns('ns1.acme.com'), ns('ns2.acme.com')]);
+        const second = await runKinds(assetId, [ns('ns1.acme.com'), ns('evil.example.net')]);
+
+        const before = await owed();
+        expect(before.nameservers).toHaveLength(1);
+        expect(before.nameservers[0]).toMatchObject({ assetId, assetValue: 'acme.com', runId: second.run.id, added: ['evil.example.net'], removed: ['ns2.acme.com'] });
+        // Not cleared yet: asking again (a restart between mark and send) returns the same alert.
+        expect((await owed()).nameservers).toHaveLength(1);
+
+        await surface.clearSurfaceAlerts({ changeIds: before.nameservers[0].changeIds });
+        expect((await owed()).nameservers).toEqual([]);
+    });
+
+    test('an unchanged nameserver set owes nothing on the next run', async () => {
+        const assetId = await asset();
+        await runKinds(assetId, [ns('ns1.acme.com')]);
+        await runKinds(assetId, [ns('ns1.acme.com')]);
+        expect((await owed()).nameservers).toEqual([]);
+    });
+
+    test('an expiry inside the window is owed once, outside it is not, and a past one is owed', async () => {
+        const assetId = await asset();
+        await runKinds(assetId, [item('expiry', '2027-01-05')]);
+        const soon = (await owed(30)).expiries;
+        expect(soon).toHaveLength(1);
+        expect(soon[0]).toMatchObject({ assetId, assetValue: 'acme.com', date: '2027-01-05', daysLeft: 16 });
+        expect((await owed(10)).expiries).toEqual([]);
+
+        await surface.clearSurfaceAlerts({ itemIds: [soon[0].itemId] });
+        expect((await owed(30)).expiries).toEqual([]);
+
+        await runKinds(assetId, [item('expiry', '2026-12-01')]);
+        const past = (await owed(30)).expiries.find(e => e.date === '2026-12-01');
+        expect(past.daysLeft).toBeLessThan(0);
+    });
+
+    test('a renewal is a new value and is owed again; a removed expiry never is', async () => {
+        const assetId = await asset();
+        await runKinds(assetId, [item('expiry', '2027-01-05')]);
+        const first = (await owed(30)).expiries[0];
+        await surface.clearSurfaceAlerts({ itemIds: [first.itemId] });
+
+        await runKinds(assetId, [item('expiry', '2027-01-15')]);
+        const renewed = (await owed(30)).expiries;
+        expect(renewed.map(e => e.date)).toEqual(['2027-01-15']);
+
+        await runKinds(assetId, []);
+        expect((await owed(30)).expiries).toEqual([]);
+    });
+
+    test('a non-owned or disabled asset owes nothing', async () => {
+        const { rows: [row] } = await query(`INSERT INTO monitored_assets (kind, value, ownership) VALUES ('DOMAIN', 'partner.com', 'third_party') RETURNING id`);
+        const assetId = Number(row.id);
+        await runKinds(assetId, [item('expiry', '2027-01-05'), ns('ns1.partner.com')]);
+        await runKinds(assetId, [item('expiry', '2027-01-05'), ns('ns9.partner.com')]);
+        expect(await owed()).toEqual({ nameservers: [], expiries: [] });
+    });
+
+    test('a bad expiry value can never make the query throw', async () => {
+        const assetId = await asset();
+        await query(`INSERT INTO recon_surface_items (asset_id, kind, value, source) VALUES (@assetId, 'expiry', 'soon', 'rdap')`, { assetId });
+        await query(`INSERT INTO recon_surface_items (asset_id, kind, value, source) VALUES (@assetId, 'expiry', '2026-13-45', 'rdap')`, { assetId });
+        await expect(owed()).resolves.toEqual({ nameservers: [], expiries: [] });
+    });
+});
+
+function surfaceKinds() {
+    return registry.SURFACE_KINDS;
+}

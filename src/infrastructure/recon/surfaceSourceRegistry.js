@@ -54,7 +54,11 @@ const REGISTRY = [
     },
 ];
 
-export const SURFACE_KINDS = Object.freeze(['subdomain', 'certificate', 'port', 'service']);
+export const SURFACE_KINDS = Object.freeze([
+    'subdomain', 'certificate', 'port', 'service',
+    // Registration facts (RDAP): one item per fact, so a changed nameserver set is a plain add/remove.
+    'registrar', 'nameserver', 'status', 'expiry',
+]);
 
 async function unconfiguredReason(source) {
     if (!source.requiresKey) return null;
