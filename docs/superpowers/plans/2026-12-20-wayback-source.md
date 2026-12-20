@@ -64,7 +64,7 @@ Each has a test in the task named in brackets.
 
 **Interfaces:**
 - Produces: `parseUrlTests(dork: string) → Array<{ ext: string[] } | { inurl: string[] }>` (pure). Space-separated terms are AND; a parenthesised group with `OR` is any-of (its values merge into one test); `ext:`/`filetype:` values become `ext` tests (lower-case, no dot), `inurl:` values become `inurl` tests (lower-case, quotes stripped); `-` negations, `intitle:`, `intext:`, `site:` and bare words are dropped.
-- Produces: `deriveRules(templates) → Rule[]` where `Rule = { ruleId: string, category: string, title: string, severityHint: string, tests: Array<{ ext: string[] } | { inurl: string[] }> }`. `ruleId` is the template's `externalId`. A template yields a rule only if it has at least one `ext` test or an `inurl` value of five or more characters (shorter `inurl` values are dropped from the test, and a template left with no tests yields none).
+- Produces: `deriveRules(templates) → Rule[]` where `Rule = { ruleId: string, category: string, title: string, severityHint: string, tests: Array<{ ext: string[] } | { inurl: string[] }> }`. `ruleId` is the template's `externalId`. A template yields a rule only if it has at least one `ext` test or an `inurl` value of four or more characters (shorter `inurl` values are dropped from the test, and a template left with no tests yields none).
 - Produces: `matchRule(rule, pathname: string) → boolean`: every test must hold; `ext` compares the extension of the last path segment (a leading-dot name such as `.env` has extension `env`); `inurl` is a case-insensitive substring of the pathname.
 - Produces: `loadRules() → Rule[]`: `deriveRules(loadSeed())` from `dorkCatalog.js` (domain templates only: `target === 'domain'`).
 
