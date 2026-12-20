@@ -97,18 +97,38 @@ Each is subject to the sourcing gate above; the builder drops any it cannot sour
 
 ### Parsing into fields
 
-Single-occurrence operators with a field map to it. Everything else — repeated operators, groups
-other than the `a OR b` list, `*`, `AROUND(n)`, `allin…:` — stays in `terms` **verbatim**, and the
-result lists what was kept as free text. Loading may reorder (the builder emits scope first); the
-UI says "reordered" when it did. `parse(buildQuery(f))` followed by `toFields` is the identity on
-the fields the builder can produce (tested as a property).
+Single-occurrence operators with a field map to it. Everything else stays in `terms` **verbatim**,
+and the result lists what was kept as free text: repeated operators, groups other than a
+two-or-more-item `a OR b` list, `*`, `AROUND(n)`, `allin…:`, `-site:x` and other minus-operators
+(the `exclude` field takes plain words only), a lone parenthesis-less alternative, and any value
+that does not fit its field (`after:2020/1/1`). A `filetype:` outside the field's list goes to the
+free-text `ext` field. *(Settled with the reviewer's questions — my calls.)*
+
+**Loading normalises nothing.** A value goes into a field exactly as written or into `terms`
+verbatim; the only edits to a query are the operator's own clicks on *Apply fix*. Loading may
+reorder (the builder emits scope first) and the UI says so.
+
+**Findings describe what was loaded.** Linting runs on the original text, and its findings are kept
+as a "found in what you loaded" list with spans into that original string, separate from the live
+findings on the builder's rebuilt output. So a dork that was repaired by loading it still shows what
+was wrong with it, and loading never hides a problem.
+
+**Round-trip.** `toFields(parse(buildQuery(f)))` equals `f` on the *canonical domain*: `terms`
+holds plain words (no operators, quotes, `OR` or parentheses), `exclude` holds plain words, and
+`anyOf` has zero or at least two items. Outside it the builder's emission is unchanged and the
+parser keeps the query's meaning (a single `anyOf` item comes back in `terms`). The property test
+generates states in that domain, and the domain is written down in the test.
 
 ### UI (`ReconBuilder.tsx`)
 
 - A **Paste a query** panel: textarea, live findings with the span highlighted, an *Apply fix* on
-  the mechanical ones, and **Load into builder** (fills the fields, reports leftovers/reordering).
-- The same findings under the built query preview, and after a library **Load** (which now parses
-  instead of dumping into `terms`).
+  the mechanical ones (a text replacement in the textarea), and **Load into builder** (fills the
+  fields, reports leftovers and reordering).
+- Under the built query preview, the live findings on the rebuilt output. **Read-only**: the output
+  is derived from the fields, so there is nothing for a fix to write into; the fix is to change the
+  field, or to paste the query into the panel.
+- A library **Load** (which now parses instead of dumping into `terms`) shows the "found in what you
+  loaded" list, also read-only.
 - A line under the findings: "No known problem found — that does not mean the search returns
   results." Google syntax only, rules reviewed on a date shown in the panel.
 
@@ -118,7 +138,11 @@ the fields the builder can produce (tested as a property).
 - Round-trip property over generated builder states.
 - Robustness: `parseQuery` never throws and every span is in bounds, over random and adversarial strings.
 - The console has no unit-test runner today. Adding **vitest** as a console dev dependency (same
-  toolchain as the Vite build) is the proposal; it is a dev-only dependency and is the one new package.
+  toolchain as the Vite build) is the proposal; it is a dev-only dependency and is the one new package,
+  **pending the operator's approval**. The fallback is `node:test` through `tsx` (already a root dev
+  tool). Either way the generators for the round-trip and never-throws tests are hand-rolled: no
+  property-testing library. Tests run with `pnpm --filter atalaia-console test`; wiring it into CI is
+  decided in the plan once the existing CI is read.
 
 ### Docs
 
