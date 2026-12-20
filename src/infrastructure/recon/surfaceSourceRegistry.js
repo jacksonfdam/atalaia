@@ -19,6 +19,7 @@ import { describeProvider, resolveProviderKey } from './searchProviderConfig.js'
  * @property {string[]} kinds        what it reports (see SURFACE_KINDS)
  * @property {boolean} requiresKey  the source cannot run without a key
  * @property {boolean} [keyOptional] a key is accepted and lifts a limit, but the source runs without one
+ * @property {boolean} [accumulates] its kinds have no "gone" (an archive does not forget): items are upserted, never reconciled for removal
  * @property {boolean} defaultEnabled
  * @property {string} note           what it sends where, and any licence term the operator must know
  * @property {() => Promise<{ collect: Function }>} load
@@ -80,6 +81,8 @@ export const SURFACE_KINDS = Object.freeze([
     'subdomain', 'certificate', 'port', 'service',
     // Registration facts (RDAP): one item per fact, so a changed nameserver set is a plain add/remove.
     'registrar', 'nameserver', 'status', 'expiry',
+    // What the Internet Archive remembers: once public, liveness unknown. Never reconciled for removal.
+    'archived_host', 'archived_url',
 ]);
 
 async function unconfiguredReason(source) {

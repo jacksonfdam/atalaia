@@ -150,3 +150,54 @@ describe('runSurfaceScan: redundant sources, unavailable data, rate limits', () 
         expect(d.sendSurfaceAlerts).toHaveBeenCalledTimes(1);
     });
 });
+
+describe('runSurfaceScan: accumulating sources', () => {
+    const host = (value) => ({ kind: 'archived_host', value, details: { firstCaptured: '2019-01-01' } });
+    const archive = (collect) => ({ name: 'wayback', kinds: ['archived_host', 'archived_url'], accumulates: true, collect: jest.fn(collect) });
+    const live = { name: 'crtsh', kinds: ['subdomain'], collect: jest.fn(async () => [{ kind: 'subdomain', value: 'a.acme.com', details: {} }]) };
+
+    test('its items are upserted and its kinds are never reconciled for removal', async () => {
+        const d = deps({ collectableSurfaceSources: jest.fn(async () => [live, archive(async () => [host('old.acme.com')])]) });
+        await runSurfaceScan({}, d);
+        const call = d.reconcileSurface.mock.calls[0][0];
+        expect(call.items.map(i => i.value)).toEqual(['a.acme.com', 'old.acme.com']);
+        expect(call.kinds).toEqual(['subdomain']);
+    });
+
+    test('even when it answered with nothing, or failed, sibling kinds still reconcile normally', async () => {
+        for (const collect of [async () => [], async () => { throw new Error('down'); }]) {
+            const d = deps({ collectableSurfaceSources: jest.fn(async () => [live, archive(collect)]) });
+            await runSurfaceScan({}, d);
+            expect(d.reconcileSurface.mock.calls[0][0].kinds).toEqual(['subdomain']);
+        }
+    });
+
+    test('archived additions are counted apart from live ones', async () => {
+        const d = deps({
+            collectableSurfaceSources: jest.fn(async () => [live, archive(async () => [host('old.acme.com')])]),
+            reconcileSurface: jest.fn(async ({ items }) => ({ added: items, removed: [], seen: items.length })),
+        });
+        await runSurfaceScan({}, d);
+        const summary = d.finishRun.mock.calls[0][1].summary;
+        expect(summary).toMatchObject({ added: 1, archivedAdded: 1 });
+    });
+
+    test('truncation is listed on the run with domain, source and what was cut', async () => {
+        const d = deps({ collectableSurfaceSources: jest.fn(async () => [archive(async () => ({ items: [host('old.acme.com')], truncated: ['captures', 'urls'] }))]) });
+        await runSurfaceScan({}, d);
+        expect(d.finishRun.mock.calls[0][1].summary.truncated).toEqual([
+            { domain: 'acme.com', source: 'wayback', what: 'captures' },
+            { domain: 'acme.com', source: 'wayback', what: 'urls' },
+        ]);
+        expect(d.finishRun.mock.calls[0][1].status).toBe('ok');
+    });
+
+    test('a rate-limited accumulating source is not asked again for later domains', async () => {
+        const second = { id: 4, kind: 'DOMAIN', value: 'acme.org', ownership: 'owned' };
+        const limited = archive(async () => { throw new SourceRateLimited('slow', { retryAfterSeconds: 5 }); });
+        const d = deps({ enabledAssets: jest.fn(async () => [owned, second]), collectableSurfaceSources: jest.fn(async () => [live, limited]) });
+        const result = await runSurfaceScan({}, d);
+        expect(limited.collect).toHaveBeenCalledTimes(1);
+        expect(result.status).toBe('partial');
+    });
+});

@@ -346,3 +346,18 @@ describe('registration on the surface API', () => {
         expect(res.body.runs[0].summary.unavailable).toEqual(unavailable);
     });
 });
+
+describe('archived kinds', () => {
+    test('are accepted by the check constraint, an old item survives, and neither kind is ever removed by a reconcile that leaves them out', async () => {
+        const assetId = await asset();
+        await runWith(assetId, [sub('a.acme.com')]);
+        await runWith(assetId, [
+            { kind: 'archived_host', value: 'old.acme.com', source: 'wayback', details: { firstCaptured: '2019-01-01' } },
+            { kind: 'archived_url', value: 'https://acme.com/.env', source: 'wayback', details: {} },
+        ], ['subdomain']);
+        await runWith(assetId, [sub('a.acme.com')], ['subdomain']);
+        const kinds = (await surface.listSurface({ assetId })).map(i => i.kind).sort();
+        expect(kinds).toEqual(['archived_host', 'archived_url', 'subdomain']);
+        expect(registry.SURFACE_KINDS).toEqual(expect.arrayContaining(['archived_host', 'archived_url']));
+    });
+});

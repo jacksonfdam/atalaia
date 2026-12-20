@@ -25,8 +25,11 @@ import logger from '../infrastructure/logger.js';
  * registry that redacts nameservers), leaves that kind's existing items alone,
  * so an outage or a gap never reads as the surface shrinking.
  *
- * A source may return `Item[]` or `{ items, unavailable }`, `unavailable`
- * mapping a kind to the reason it has no data. That is not an error: the run
+ * A source may return `Item[]` or `{ items, unavailable, truncated }`, `unavailable`
+ * mapping a kind to the reason it has no data and `truncated` listing what a cap cut
+ * (`captures`, `urls`; recorded on the run, not an error). A source flagged
+ * `accumulates` (an archive: it does not forget) has its items upserted but its kinds
+ * are never reconciled for removal, whatever the outcome. That is not an error: the run
  * stays `ok` and lists it in `summary.unavailable`. A `SourceRateLimited`
  * stops that source for the rest of the run.
  *
@@ -58,7 +61,10 @@ export async function runSurfaceScan({ onProgress } = {}, deps = {}) {
     const run = await d.startRun('surface');
     const progress = { runId: run.id, domains: domains.length, done: 0, added: 0, removed: 0, errors: [] };
     const unavailable = [];
+    const truncated = [];
     const stopped = new Set();
+    const accumulating = new Set(sources.filter(s => s.accumulates).flatMap(s => s.kinds));
+    let archivedAdded = 0;
     let answered = 0;
 
     try {
@@ -83,6 +89,9 @@ export async function runSurfaceScan({ onProgress } = {}, deps = {}) {
                         withheld.add(kind);
                         unavailable.push({ domain: asset.value, source: source.name, kind, reason });
                     }
+                    for (const what of Array.isArray(result) ? [] : (result?.truncated ?? [])) {
+                        truncated.push({ domain: asset.value, source: source.name, what });
+                    }
                     answered += 1;
                 } catch (err) {
                     for (const kind of source.kinds) withheld.add(kind);
@@ -92,11 +101,13 @@ export async function runSurfaceScan({ onProgress } = {}, deps = {}) {
                 }
             }
 
-            const kinds = [...new Set(sources.flatMap(s => s.kinds))].filter(k => !withheld.has(k));
+            const kinds = [...new Set(sources.flatMap(s => s.kinds))].filter(k => !withheld.has(k) && !accumulating.has(k));
             const items = [...found.values()];
             if (kinds.length > 0 || items.length > 0) {
                 const outcome = await d.reconcileSurface({ assetId: asset.id, runId: run.id, kinds, items });
-                progress.added += outcome.added.length;
+                const archived = outcome.added.filter(item => accumulating.has(item.kind)).length;
+                archivedAdded += archived;
+                progress.added += outcome.added.length - archived;
                 progress.removed += outcome.removed.length;
             }
             progress.done += 1;
@@ -110,7 +121,7 @@ export async function runSurfaceScan({ onProgress } = {}, deps = {}) {
     const status = progress.errors.length === 0 ? 'ok' : answered > 0 ? 'partial' : 'failed';
     await d.finishRun(run.id, {
         status,
-        summary: { domains: domains.length, added: progress.added, removed: progress.removed, errors: progress.errors.length, unavailable },
+        summary: { domains: domains.length, added: progress.added, removed: progress.removed, errors: progress.errors.length, unavailable, truncated, archivedAdded },
         error: progress.errors.length ? progress.errors.slice(0, 5).join('; ') : null,
     });
     try {
