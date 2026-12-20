@@ -17,7 +17,8 @@ import { describeProvider, resolveProviderKey } from './searchProviderConfig.js'
  * @property {string} name
  * @property {string} label
  * @property {string[]} kinds        what it reports: subdomain, certificate, port, service
- * @property {boolean} requiresKey
+ * @property {boolean} requiresKey  the source cannot run without a key
+ * @property {boolean} [keyOptional] a key is accepted and lifts a limit, but the source runs without one
  * @property {boolean} defaultEnabled
  * @property {string} note           what it sends where, and any licence term the operator must know
  * @property {() => Promise<{ collect: Function }>} load
@@ -33,6 +34,16 @@ const REGISTRY = [
         defaultEnabled: true,
         note: 'Searches the public Certificate Transparency logs for certificates issued to your domains. Sends each owned domain name to crt.sh. No key.',
         load: () => import('./surface/crtsh.js'),
+    },
+    {
+        name: 'certspotter',
+        label: 'Cert Spotter (SSLMate Certificate Transparency)',
+        kinds: ['subdomain'],
+        requiresKey: false,
+        keyOptional: true,
+        defaultEnabled: false,
+        note: 'A second Certificate Transparency search, so a crt.sh outage does not blind the subdomain list. Sends each owned domain name (and the key, if you set one) to api.certspotter.com. Subdomains only. A key is optional: without one, queries are rate limited by SSLMate. Their terms of use have not been reviewed: check them before enabling this in a commercial deployment.',
+        load: () => import('./surface/certspotter.js'),
     },
     {
         name: 'internetdb',
@@ -93,7 +104,7 @@ export async function describeSurfaceSources() {
     const sources = await listSurfaceSources();
     return Promise.all(
         sources.map(async source => {
-            const cfg = source.requiresKey ? await describeProvider(source.name) : null;
+            const cfg = source.requiresKey || source.keyOptional ? await describeProvider(source.name) : null;
             return {
                 name: source.name,
                 label: source.label,
@@ -102,6 +113,7 @@ export async function describeSurfaceSources() {
                 enabled: source.enabled,
                 defaultEnabled: source.defaultEnabled,
                 requiresKey: source.requiresKey,
+                keyOptional: source.keyOptional === true,
                 unconfiguredReason: await unconfiguredReason(source),
                 hasKey: cfg?.hasKey ?? false,
                 keyHint: cfg?.hint ?? null,
@@ -116,9 +128,10 @@ export function isSurfaceSource(name) {
     return REGISTRY.some(source => source.name === name);
 }
 
-/** @param {string} name */
-export function surfaceSourceRequiresKey(name) {
-    return REGISTRY.find(source => source.name === name)?.requiresKey === true;
+/** Whether a source accepts a key at all (required or optional). @param {string} name */
+export function surfaceSourceTakesKey(name) {
+    const source = REGISTRY.find(entry => entry.name === name);
+    return source?.requiresKey === true || source?.keyOptional === true;
 }
 
 /** Turn a source on or off. Persisted. */
