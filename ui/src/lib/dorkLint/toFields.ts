@@ -91,6 +91,7 @@ export function toFields(parsed: Parsed): LoadResult {
     else if (t.kind === 'or') standalone('OR outside a parenthesised list');
     else if (t.kind === 'and') standalone('AND is read as a plain word');
     else if (t.kind === 'danglingMinus') standalone('a minus followed by a space');
+    else if ((t.kind === 'phrase' || t.kind === 'operator') && t.unclosed) standalone('a quote that never closes');
     else if (nearOr(i) && t.kind !== 'word') standalone('part of an OR, so it stays where it is');
     else if (t.kind === 'phrase') {
       if (!t.negated && !t.unclosed && fields.phrase === '' && fits('phrase', t.text, text(t))) fields.phrase = t.text;

@@ -82,6 +82,11 @@ describe('toFields: what stays as free text, verbatim, with a reason', () => {
     expect(r.fields.terms).toBe('filetype:pdf OR filetype:doc confidential');
   });
 
+  test('an unclosed quote is reported as one even next to an OR', () => {
+    const r = load('a or "admin');
+    expect(r.leftover.find(l => l.text === '"admin')?.reason).toMatch(/quote/);
+  });
+
   test('+term, *, AROUND(n) and 2020..2024 stay in terms as written', () => {
     expect(load('+secret * AROUND(3) 2020..2024').fields.terms).toBe('+secret * AROUND(3) 2020..2024');
   });
