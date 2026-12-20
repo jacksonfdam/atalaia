@@ -25,7 +25,7 @@ pnpm start | pnpm run start:worker
 TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54622/postgres pnpm test
 pnpm run build:cli               # tsc -p tsconfig.cli.json (also runs on install)
 pnpm run dev:cli                 # CLI from source via tsx
-pnpm --filter atalaia-console run build|dev:client|typecheck
+pnpm --filter atalaia-console run build|dev:client|typecheck|test   # test = vitest (the dork linter's rules)
 ```
 
 **pnpm only.** A `preinstall` hook refuses npm and yarn — the lockfile carries security overrides npm drops. Node 24+, pnpm 11+.
@@ -53,7 +53,7 @@ Clean Architecture with strict layer boundaries — **`src/domain/` has zero ext
   - `registries/` — latest-version lookups per ecosystem; `crypto.js` — AES-256-GCM for secrets at rest; `config.js`, `settings.js` (read-through cache, 30s TTL), `logger.js` (Pino)
 - **`src/interface/`** — `index.js` is the API's composition root (dotenv, `await initializeDatabase()`, `createApp(cache)`, listen, dev-only ngrok/Slack bootstrap). `worker.js` is the worker's: migrate, register workers, register schedules. Routes split per resource under `http/`; `slack/slackActions.js` handles signature-verified button callbacks; `mcp/` is the agent-facing Model Context Protocol server (`tools.js` is the one list, `server.js` builds it), mounted stateless at `/mcp` behind the same API key
 - **`src/cli/`** — commander commands plus an Ink dashboard, over HTTP (`lib/api.ts`); `--api <url>` or `ATALAIA_API_URL`
-- **`ui/`** — separate service, **no imports from `src/`**. `server/` is a BFF (session cookie auth, injects `X-API-Key` server-side); `src/` is the React client
+- **`ui/`** — separate service, **no imports from `src/`**. `server/` is a BFF (session cookie auth, injects `X-API-Key` server-side); `src/` is the React client; `src/lib/dorkLint/` is the pure, vitest-tested Google-query linter the Dork Builder uses
 
 ## Key Conventions
 
