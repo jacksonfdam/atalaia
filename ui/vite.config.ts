@@ -15,6 +15,9 @@ export default defineConfig({
       '/auth': { target: BFF, changeOrigin: true },
     },
   },
+  test: {
+    include: ['src/**/*.test.ts'],
+  },
   build: {
     outDir: 'dist',
     sourcemap: false,

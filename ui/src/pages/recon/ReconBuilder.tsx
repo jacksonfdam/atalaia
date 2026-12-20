@@ -3,6 +3,7 @@ import { useApi } from '../../hooks/useApi';
 import { Window, Body, Loading, Notice, Empty, identifierProps } from '../../components/ui';
 import { ReconHead, ReconTabs } from './ReconTabs';
 import type { CatalogPayload } from './types';
+import { OPERATORS, type OperatorStatus as Status } from '../../lib/dorkLint/operators';
 
 /**
  * The Advanced Dork Builder. It assembles a Google search query from labelled
@@ -15,41 +16,6 @@ import type { CatalogPayload } from './types';
  * operators are DOCUMENTED; the rest work but are UNDOCUMENTED and removable
  * without notice. We surface that so the operator knows what they are relying on.
  */
-
-type Status = 'DOCUMENTED' | 'UNDOCUMENTED' | 'UNRELIABLE' | 'DEGRADED' | 'RETIRED';
-
-/**
- * Every operator and where Google stands on it, as tracked by
- * google-dorks.com/commands (22 operators, reviewed 2026-10). DOCUMENTED is
- * Google's own help page; UNDOCUMENTED works but may go without notice;
- * UNRELIABLE returns unverified results; DEGRADED is stripped or announced for
- * removal; RETIRED no longer works. The builder only offers fields for operators
- * that still work, and this table says why the others are absent.
- */
-const OPERATORS: Array<{ op: string; status: Status; meaning: string }> = [
-  { op: '"phrase"', status: 'DOCUMENTED', meaning: 'Exact phrase.' },
-  { op: 'site:', status: 'DOCUMENTED', meaning: 'Limit to a domain or path. site:*.example.com is an undocumented subdomain wildcard.' },
-  { op: '-term', status: 'DOCUMENTED', meaning: 'Exclude a term.' },
-  { op: 'filetype:', status: 'DOCUMENTED', meaning: 'Limit to a file extension.' },
-  { op: 'before:', status: 'DOCUMENTED', meaning: 'Results updated before a date.' },
-  { op: 'after:', status: 'DOCUMENTED', meaning: 'Results updated after a date.' },
-  { op: 'intitle:', status: 'UNDOCUMENTED', meaning: 'Term in the page title.' },
-  { op: 'allintitle:', status: 'UNDOCUMENTED', meaning: 'Every following term in the title.' },
-  { op: 'inurl:', status: 'UNDOCUMENTED', meaning: 'Term in the URL.' },
-  { op: 'allinurl:', status: 'UNDOCUMENTED', meaning: 'Every following term in the URL.' },
-  { op: 'intext:', status: 'UNDOCUMENTED', meaning: 'Term in the body.' },
-  { op: 'allintext:', status: 'UNDOCUMENTED', meaning: 'Every following term in the body.' },
-  { op: 'ext:', status: 'UNDOCUMENTED', meaning: 'Alias of filetype:.' },
-  { op: 'OR  |', status: 'UNDOCUMENTED', meaning: 'Either term. OR must be capitalised; group with parentheses.' },
-  { op: '*', status: 'UNDOCUMENTED', meaning: 'Wildcard for one word inside a quoted phrase.' },
-  { op: '..', status: 'UNDOCUMENTED', meaning: 'Inclusive numeric range, e.g. 2020..2024.' },
-  { op: 'AROUND(n)', status: 'UNRELIABLE', meaning: 'Proximity search; results are unverified.' },
-  { op: 'info:', status: 'DEGRADED', meaning: 'Stripped in 2017.' },
-  { op: 'related:', status: 'DEGRADED', meaning: 'Announced for removal in July 2023.' },
-  { op: 'cache:', status: 'RETIRED', meaning: 'Documentation removed September 2024.' },
-  { op: 'link:', status: 'RETIRED', meaning: 'Removed; confirmed in 2017.' },
-  { op: '+term', status: 'RETIRED', meaning: 'Removed in 2011; use quotes instead.' },
-];
 
 /** A value that carries spaces needs quoting, or the operator binds the first word only. */
 function quoteIfNeeded(value: string): string {
