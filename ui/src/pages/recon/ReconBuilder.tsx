@@ -4,7 +4,11 @@ import { Window, Body, Loading, Notice, Empty, identifierProps } from '../../com
 import { ReconHead, ReconTabs } from './ReconTabs';
 import type { CatalogPayload } from './types';
 import { OPERATORS, type OperatorStatus as Status } from '../../lib/dorkLint/operators';
-import { buildQuery, EMPTY, FILETYPES, type FieldState } from '../../lib/dorkLint/fields';
+import {
+  applyFix, buildQuery, EMPTY, FILETYPES, lint, parseQuery, toFields,
+  type FieldState, type Finding, type LoadResult,
+} from '../../lib/dorkLint';
+import { Highlighted, LintFindings } from './LintFindings';
 
 /**
  * The Advanced Dork Builder. It assembles a Google search query from labelled
@@ -46,6 +50,20 @@ export function ReconBuilder({ onAuthLost }: { onAuthLost: () => void }) {
   const [copied, setCopied] = useState(false);
 
   const query = useMemo(() => buildQuery(f), [f]);
+  const queryFindings = useMemo(() => lint(query).findings, [query]);
+
+  // A pasted query is linted live; "Load into builder" is the only way one enters the fields.
+  const [pasted, setPasted] = useState('');
+  const pastedFindings = useMemo(() => lint(pasted).findings, [pasted]);
+  // What the last load made of its text: the findings are about that text, not the rebuilt query.
+  const [loaded, setLoaded] = useState<{ source: string; findings: Finding[]; result: LoadResult } | null>(null);
+
+  function loadText(text: string) {
+    const result = toFields(parseQuery(text));
+    setF(result.fields);
+    setLoaded({ source: text, findings: lint(text).findings, result });
+    setCopied(false);
+  }
 
   function set<K extends keyof FieldState>(key: K, value: FieldState[K]) {
     setF(prev => ({ ...prev, [key]: value }));
@@ -114,10 +132,9 @@ export function ReconBuilder({ onAuthLost }: { onAuthLost: () => void }) {
     }
   }
 
-  /** Drop a catalog dork into the free-text field as an editable starting point. */
+  /** Load a catalog dork into the builder's fields as an editable starting point. */
   function load(dork: string) {
-    setF({ ...EMPTY, terms: dork });
-    setCopied(false);
+    loadText(dork);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
@@ -132,6 +149,22 @@ export function ReconBuilder({ onAuthLost }: { onAuthLost: () => void }) {
     <>
       <ReconHead onAuthLost={onAuthLost} />
       <ReconTabs />
+
+      <Window title="Paste a query" note="lint a dork, then load it" accent="var(--green)">
+        <Body>
+          <textarea className="dork-paste" rows={3} placeholder='site: example.com intitle:index of "admin'
+            value={pasted} onChange={e => setPasted(e.target.value)} aria-label="Query to lint" {...identifierProps} />
+          {pasted.trim() ? <Highlighted source={pasted} findings={pastedFindings} /> : null}
+          <LintFindings source={pasted} findings={pastedFindings}
+            onApplyFix={fix => setPasted(applyFix(pasted, fix))} />
+          <div className="dork-actions">
+            <button className="primary" onClick={() => loadText(pasted)} disabled={!pasted.trim()}>
+              Load into builder
+            </button>
+            <button onClick={() => setPasted('')} disabled={!pasted}>Clear</button>
+          </div>
+        </Body>
+      </Window>
 
       <Window
         title="Advanced Dork Builder"
@@ -207,17 +240,41 @@ export function ReconBuilder({ onAuthLost }: { onAuthLost: () => void }) {
             {query || <span className="muted">Your query will appear here</span>}
           </div>
 
+          <LintFindings source={query} findings={queryFindings} />
+
           <div className="dork-actions">
             <button className="primary" onClick={copy} disabled={!query}>
               {copied ? 'Copied' : 'Copy query'}
             </button>
             <button onClick={run} disabled={!query}>Run on Google ↗</button>
-            <button onClick={() => { setF(EMPTY); setCopied(false); }} disabled={query === ''}>
+            <button onClick={() => { setF(EMPTY); setCopied(false); setLoaded(null); }} disabled={query === '' && !loaded}>
               Reset
             </button>
           </div>
         </Body>
       </Window>
+
+      {loaded ? (
+        <Window title="Found in what you loaded" note="about the text as loaded, not the rebuilt query" accent="var(--orange)">
+          <Body>
+            <Highlighted source={loaded.source} findings={loaded.findings} />
+            <LintFindings source={loaded.source} findings={loaded.findings} />
+            {loaded.result.leftover.length > 0 ? (
+              <Notice kind="warn">
+                Kept as free text, exactly as written:
+                <ul className="plain-list">
+                  {loaded.result.leftover.map((l, k) => (
+                    <li key={k}><code>{l.text}</code> <span className="muted">— {l.reason}</span></li>
+                  ))}
+                </ul>
+              </Notice>
+            ) : null}
+            {loaded.result.reordered ? (
+              <Notice kind="warn">The builder's query is not word-for-word what you loaded: it writes the fields in its own order, and file types it has no list entry for as <code>ext:</code>.</Notice>
+            ) : null}
+          </Body>
+        </Window>
+      ) : null}
 
       <Window title="Operator reference" note="where Google stands on each operator" accent="var(--blue)">
         <Body>

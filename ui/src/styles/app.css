@@ -1748,3 +1748,78 @@ details.disclosure > .disclosure-body.flush {
 .kv.compact {
   grid-template-columns: minmax(5.5rem, auto) 1fr;
 }
+
+/* Dork linter: findings under a query, and the pasted-query panel. */
+.dork-paste {
+    width: 100%;
+    font-family: var(--font-mono);
+    font-size: 0.82rem;
+    line-height: 1.5;
+}
+
+.lint {
+    margin-top: 0.6rem;
+}
+
+.lint-marked {
+    display: block;
+    margin-top: 0.4rem;
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    word-break: break-all;
+}
+
+.lint-marked mark {
+    background: var(--paper-warn);
+    border-bottom: 2px solid var(--orange);
+    color: inherit;
+}
+
+.lint-list {
+    display: grid;
+    gap: 0.4rem;
+}
+
+.lint-item {
+    font-size: 0.74rem;
+    line-height: 1.5;
+}
+
+.lint-item[data-severity='error'] {
+    border-left: 4px solid var(--severity-critical);
+    padding-left: 0.5rem;
+}
+
+.lint-item[data-severity='warn'],
+.lint-item[data-severity='info'] {
+    border-left: 4px solid var(--orange);
+    padding-left: 0.5rem;
+}
+
+.lint-badge {
+    font-family: var(--font-mono);
+    font-size: 0.54rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    padding: 0.08rem 0.3rem;
+    color: #fff;
+    background: var(--ink-behind);
+}
+
+.lint-badge[data-certainty='certain'] {
+    background: var(--severity-critical);
+}
+
+.lint-message {
+    margin-left: 0.4rem;
+}
+
+.lint-fix {
+    margin-left: 0.5rem;
+}
+
+.lint-note {
+    margin: 0.5rem 0 0;
+    font-size: 0.68rem;
+}
