@@ -10,6 +10,9 @@ describe('isPublicAddress', () => {
         ['10.0.0.5', false], ['127.0.0.1', false], ['169.254.169.254', false], ['192.168.1.1', false],
         ['172.16.0.1', false], ['100.64.0.1', false], ['0.0.0.0', false], ['224.0.0.1', false],
         ['::1', false], ['::', false], ['fe80::1', false], ['fd12:3456::1', false], ['::ffff:10.0.0.1', false],
+        ['64:ff9b::a9fe:a9fe', false], ['64:ff9b::10.0.0.1', false], ['2002:a00:1::1', false], ['::127.0.0.1', false],
+        ['fec0::1', false], ['::ffff:7f00:1', false], ['0::ffff:10.0.0.1', false], ['0:0:0:0:0:0:0:1', false],
+        ['2001:db8::1', false], ['2001:0:4136:e378:8000:63bf:3fff:fdd2', false], ['198.18.0.1', false], ['192.0.0.8', false],
         ['93.184.216.34', true], ['2606:2800:220:1:248:1893:25c8:1946', true],
     ])('%s -> %s', (ip, expected) => expect(isPublicAddress(ip)).toBe(expected));
 });
@@ -40,11 +43,11 @@ describe('createProbe', () => {
         });
     });
 
-    test('does not follow a 301: one request, the redirect status is the answer', async () => {
+    test('does not follow a 301: each scheme is asked once, the redirect status is the answer', async () => {
         const request = jest.fn(async () => ({ status: 301, body: '' }));
         const probe = createProbe({ lookup: lookupOf('93.184.216.34'), request });
         expect(await probe('docs.acme.com', provider)).toEqual({ matched: false, status: 301 });
-        expect(request).toHaveBeenCalledTimes(1);
+        expect(request).toHaveBeenCalledTimes(2);
     });
 
     test('a signature past the 100 KB cap is not seen', async () => {
@@ -65,6 +68,15 @@ describe('createProbe', () => {
         expect(await dead('docs.acme.com', provider)).toBeNull();
     });
 
+    test('https answering without the signature still lets http be tried, and a match on either wins', async () => {
+        const request = jest.fn(async ({ scheme }) =>
+            scheme === 'https' ? { status: 200, body: 'generic page' } : { status: 404, body: 'Repository not found' }
+        );
+        const probe = createProbe({ lookup: lookupOf('93.184.216.34'), request });
+        expect(await probe('docs.acme.com', provider)).toEqual({ matched: true, status: 404 });
+        expect(request.mock.calls.map(c => c[0].scheme)).toEqual(['https', 'http']);
+    });
+
     test('a host that does not resolve is null', async () => {
         const probe = createProbe({ lookup: async () => { throw new Error('ENOTFOUND'); }, request: jest.fn() });
         expect(await probe('docs.acme.com', provider)).toBeNull();
@@ -82,6 +94,12 @@ describe('defaultRequest (against a local server)', () => {
             if (req.url === '/redirect') { res.writeHead(301, { Location: '/elsewhere' }); return res.end(); }
             if (req.url === '/big') { res.writeHead(200); return res.end('y'.repeat(300 * 1024)); }
             if (req.url === '/slow') return; // never answers
+            if (req.url === '/drip') {
+                res.writeHead(200);
+                const t = setInterval(() => res.write('x'), 40);
+                res.on('close', () => clearInterval(t));
+                return;
+            }
             res.writeHead(404); res.end('Repository not found');
         });
         await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -113,6 +131,12 @@ describe('defaultRequest (against a local server)', () => {
         const res = await call({ path: '/big' });
         expect(res.status).toBe(200);
         expect(res.body.length).toBe(100 * 1024);
+    });
+
+    test('a server that drips bytes forever is cut off by the total deadline, not just the idle one', async () => {
+        const started = Date.now();
+        await expect(call({ path: '/drip', timeoutMs: 300 })).rejects.toThrow();
+        expect(Date.now() - started).toBeLessThan(1500);
     });
 
     test('times out on a server that never answers', async () => {

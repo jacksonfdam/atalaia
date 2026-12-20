@@ -82,6 +82,12 @@ describe('takeover checks', () => {
         expect(r['takeover.dangling_provider'].state).toBe('pass');
     });
 
+    test.each([403, 429, 500, 503])('a probe answered %i without the signature is unknown, never a pass that clears a finding', async status => {
+        const data = { 'cname:docs.acme.com': ok(['acme.bitbucket.io']), 'a:acme.bitbucket.io': ok(['1.2.3.4']) };
+        const r = by(await run(data, ['docs.acme.com'], { probe: async () => ({ matched: false, status }) }));
+        expect(r['takeover.provider_error_page'].state).toBe('unknown');
+    });
+
     test('a probe that finds a normal page passes; one that could not run is unknown', async () => {
         const data = { 'cname:docs.acme.com': ok(['acme.bitbucket.io']), 'a:acme.bitbucket.io': ok(['1.2.3.4']) };
         const pass = by(await run(data, ['docs.acme.com'], { probe: async () => ({ matched: false, status: 200 }) }));

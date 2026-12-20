@@ -1,7 +1,7 @@
 import http from 'node:http';
 import https from 'node:https';
 import { promises as dns } from 'node:dns';
-import { isIP } from 'node:net';
+import { BlockList, isIP } from 'node:net';
 import { isPublicIPv4 } from '../surface/hosts.js';
 
 /**
@@ -23,17 +23,48 @@ const TIMEOUT_MS = 8_000;
 const MAX_BYTES = 100 * 1024;
 const USER_AGENT = 'Atalaia-ReconChecks/1 (owned-domain check)';
 
+/**
+ * What may be probed is an allow-list, not a deny-list: IPv6 only inside global unicast
+ * (2000::/3) minus the ranges that embed or tunnel another address (6to4, Teredo) or are
+ * reserved for documentation; IPv4 only when public. Anything else, including NAT64
+ * (64:ff9b::/96, which can spell 169.254.169.254) and every spelling of loopback, is refused.
+ */
+const IPV6_ALLOWED = new BlockList();
+IPV6_ALLOWED.addSubnet('2000::', 3, 'ipv6');
+const IPV6_REFUSED = new BlockList();
+IPV6_REFUSED.addSubnet('2002::', 16, 'ipv6'); // 6to4
+IPV6_REFUSED.addSubnet('2001::', 32, 'ipv6'); // Teredo
+IPV6_REFUSED.addSubnet('2001:db8::', 32, 'ipv6'); // documentation
+const IPV4_EXTRA_REFUSED = new BlockList();
+IPV4_EXTRA_REFUSED.addSubnet('198.18.0.0', 15, 'ipv4'); // benchmarking
+IPV4_EXTRA_REFUSED.addSubnet('192.0.0.0', 24, 'ipv4'); // IETF protocol assignments
+
 /** @param {string} ip */
 export function isPublicAddress(ip) {
     const family = isIP(ip);
-    if (family === 4) return isPublicIPv4(ip) && Number(ip.split('.')[0]) < 224;
+    if (family === 4) return isPublicIPv4(ip) && Number(ip.split('.')[0]) < 224 && !IPV4_EXTRA_REFUSED.check(ip, 'ipv4');
     if (family !== 6) return false;
-    const lower = ip.toLowerCase();
-    const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(lower);
-    if (mapped) return isPublicAddress(mapped[1]);
-    if (lower === '::' || lower === '::1') return false;
-    if (/^f[cd]/.test(lower) || /^fe[89ab]/.test(lower) || /^ff/.test(lower)) return false;
-    return true;
+    // An IPv4-mapped address is judged as the IPv4 address it carries, in any spelling.
+    const bytes = ipv6Bytes(ip);
+    if (bytes && bytes.slice(0, 10).every(b => b === 0) && bytes[10] === 0xff && bytes[11] === 0xff) {
+        return isPublicAddress(bytes.slice(12).join('.'));
+    }
+    return IPV6_ALLOWED.check(ip, 'ipv6') && !IPV6_REFUSED.check(ip, 'ipv6');
+}
+
+/** The 16 bytes of an IPv6 address in any textual form, or null. */
+function ipv6Bytes(ip) {
+    try {
+        const host = new URL(`http://[${ip}]/`).hostname.slice(1, -1); // canonical, hex groups only
+        const [head, tail = ''] = host.split('::');
+        const groups = s => (s ? s.split(':').map(g => parseInt(g, 16)) : []);
+        const h = groups(head);
+        const t = groups(tail);
+        const full = host.includes('::') ? [...h, ...Array(8 - h.length - t.length).fill(0), ...t] : h;
+        return full.flatMap(g => [g >> 8, g & 255]);
+    } catch {
+        return null;
+    }
 }
 
 /**
@@ -47,8 +78,10 @@ export function defaultRequest({ scheme, host, address, family, port, path = '/'
         const finish = (fn, value) => {
             if (settled) return;
             settled = true;
+            clearTimeout(deadline);
             fn(value);
         };
+        const deadline = setTimeout(() => req.destroy(Object.assign(new Error('request exceeded its total deadline'), { code: 'ETIMEOUT' })), timeoutMs);
         const req = client.request(
             {
                 hostname: host,
@@ -101,6 +134,9 @@ export function createProbe({ lookup = host => dns.lookup(host, { all: true }), 
         if (!addresses?.length || !addresses.every(a => isPublicAddress(a.address))) return null;
         const { address, family } = addresses[0];
 
+        // A match on either scheme wins; otherwise the first answer stands, so an
+        // https front page that hides the provider's page does not read as "fine".
+        let answered = null;
         for (const scheme of ['https', 'http']) {
             try {
                 const { status, body } = await request({
@@ -113,11 +149,13 @@ export function createProbe({ lookup = host => dns.lookup(host, { all: true }), 
                     timeoutMs: TIMEOUT_MS,
                     maxBytes: MAX_BYTES,
                 });
-                return { matched: String(body ?? '').slice(0, MAX_BYTES).includes(provider.signature), status };
+                const matched = String(body ?? '').slice(0, MAX_BYTES).includes(provider.signature);
+                if (matched) return { matched, status };
+                answered ??= { matched, status };
             } catch {
                 // try the next scheme
             }
         }
-        return null;
+        return answered;
     };
 }

@@ -103,6 +103,11 @@ async function evaluateHost(host, { resolver, probe }) {
     if (!probe) return pageUnknown(NEEDS_PROBE);
     const probed = await probe(host, provider);
     if (!probed) return pageUnknown('the HTTP probe could not run');
+    // "Not the provider's page" is only proof of a fix when the host answered normally:
+    // a 403, 429 or 503 says nothing, and must not clear a confirmed finding.
+    if (!probed.matched && !(probed.status >= 200 && probed.status < 400)) {
+        return pageUnknown(`the probe was answered with HTTP ${probed.status}`);
+    }
     return probed.matched
         ? only('takeover.provider_error_page', {
               evidence: { chain: [host, ...chain], target, service: provider.service, status: probed.status, signature: provider.signature },
