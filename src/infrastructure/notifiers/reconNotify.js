@@ -41,6 +41,32 @@ export function summarize(finding) {
     return { title, text: lines.join('\n') };
 }
 
+const EVIDENCE_MAX = 300;
+
+/** One line of a check's evidence: arrays read as a path (a → b), the rest as key=value. */
+function evidenceLine(evidence) {
+    const text = Object.entries(evidence ?? {})
+        .map(([key, value]) => (key === 'chain' && Array.isArray(value) ? value.join(' → ') : `${key}=${Array.isArray(value) ? value.join(' → ') : value}`))
+        .join(', ');
+    return text.length > EVIDENCE_MAX ? `${text.slice(0, EVIDENCE_MAX)}…` : text;
+}
+
+/** The alert for one recon check (takeover or mail): public DNS evidence only, so nothing is masked. */
+export function summarizeCheck(check) {
+    const mark = SEVERITY_MARK[check.severity] ?? '⚪️';
+    const title = `Recon check — ${check.assetValue}`;
+    const lines = [
+        `${mark} ${title}`,
+        `Severity: ${check.severity}`,
+        `Check: ${check.title}`,
+        `Subject: ${check.subject}`,
+        Object.keys(check.evidence ?? {}).length ? `Evidence: ${evidenceLine(check.evidence)}` : null,
+        check.remediation ? `Fix: ${check.remediation}` : null,
+        check.verdict === 'unverified' && check.reason ? `Note: ${check.reason}` : null,
+    ].filter(Boolean);
+    return { title, text: lines.join('\n') };
+}
+
 async function toSlack(finding, text) {
     const config = await resolveSlackConfig();
     if (!config.ready) return;
@@ -130,5 +156,21 @@ export async function notifyReconFinding(finding) {
         teams: toTeams(finding, summary, summary.text),
         discord: toDiscord(finding, summary.text),
         telegram: toTelegram(finding, summary.text),
+    });
+}
+
+/**
+ * Alert every configured channel about one recon check. The senders only read
+ * `id` (for the log line), so a check goes through the same ones a finding does.
+ * @param {object} check a stored check (see reconCheckStore)
+ * @returns {Promise<Array<{ channel: string, ok: boolean }>>}
+ */
+export async function notifyReconCheck(check) {
+    const summary = summarizeCheck(check);
+    return deliver({
+        slack: toSlack(check, summary.text),
+        teams: toTeams(check, summary, summary.text),
+        discord: toDiscord(check, summary.text),
+        telegram: toTelegram(check, summary.text),
     });
 }
