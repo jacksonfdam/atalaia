@@ -361,3 +361,31 @@ describe('archived kinds', () => {
         expect(registry.SURFACE_KINDS).toEqual(expect.arrayContaining(['archived_host', 'archived_url']));
     });
 });
+
+describe('wayback on the surface API', () => {
+    test('the archived kinds are accepted as a filter', async () => {
+        const assetId = await asset();
+        await runWith(assetId, [
+            { kind: 'archived_host', value: 'old.acme.com', source: 'wayback', details: { firstCaptured: '2019-01-01' } },
+            sub('a.acme.com'),
+        ], ['subdomain']);
+        const res = await request(app).get(`${BASE}/surface?assetId=${assetId}&kind=archived_host`).set(KEY);
+        expect(res.status).toBe(200);
+        expect(res.body.items.map(i => `${i.kind}:${i.value}`)).toEqual(['archived_host:old.acme.com']);
+    });
+
+    test('the sources list carries wayback: off, no key, accumulating kinds', async () => {
+        const list = await request(app).get(`${BASE}/surface/sources`).set(KEY);
+        const wayback = list.body.sources.find(s => s.name === 'wayback');
+        expect(wayback).toMatchObject({ enabled: false, requiresKey: false, keyOptional: false, kinds: ['archived_host', 'archived_url'] });
+        expect((await request(app).put(`${BASE}/surface/sources/wayback`).set(KEY).send({ apiKey: 'x' })).status).toBe(400);
+    });
+
+    test('a run keeps the archived count and what was truncated', async () => {
+        const run = await runs.startRun('surface');
+        const truncated = [{ domain: 'acme.com', source: 'wayback', what: 'urls' }];
+        await runs.finishRun(run.id, { status: 'ok', summary: { archivedAdded: 12, truncated } });
+        const res = await request(app).get(`${BASE}/runs?kind=surface`).set(KEY);
+        expect(res.body.runs[0].summary).toMatchObject({ archivedAdded: 12, truncated });
+    });
+});

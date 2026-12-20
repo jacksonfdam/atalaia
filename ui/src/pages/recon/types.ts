@@ -94,7 +94,7 @@ export interface DorkFindingView {
   notifiedChannels?: { channel: string; ok: boolean }[] | null;
 }
 
-export type SurfaceKind = 'subdomain' | 'certificate' | 'port' | 'service' | 'registrar' | 'nameserver' | 'status' | 'expiry';
+export type SurfaceKind = 'subdomain' | 'certificate' | 'port' | 'service' | 'registrar' | 'nameserver' | 'status' | 'expiry' | 'archived_host' | 'archived_url';
 
 /** A source that answered for a domain but has no data for one kind (a redacted or unregistered name). Not an error. */
 export interface SurfaceUnavailable {
