@@ -66,9 +66,9 @@ Cap: at most `MAX_PAGES` pages of `PAGE_ROWS` rows per domain (the builder sets 
 
 ### The items
 
-`archived_host`: one per distinct in-scope hostname (lower-cased, hostname-validated by the same rule as `ctCommon.js`, the apex excluded, port stripped). `details`: `{ firstCaptured, lastCaptured, captures }` where the dates are `YYYY-MM-DD` and `captures` counts the rows seen for that host in this run.
+`archived_host`: one per distinct in-scope hostname (lower-cased, hostname-validated by the same rule as `ctCommon.js`, the apex excluded, port stripped). `details`: `{ firstCaptured }`, the earliest capture date (`YYYY-MM-DD`) among the host's rows in this run. There is no "last captured" and no capture count: `collapse=urlkey` keeps each URL's earliest capture, so only the first is known without a second query, and a count of rows would count distinct URLs.
 
-`archived_url`: one per distinct archived URL that matches a rule. `value` is `scheme://host/path` with the host lower-cased, default ports removed, **and the query string and fragment dropped**. `details`: `{ category, title, severityHint, ruleId, lastCaptured, timestamp }`, where `timestamp` is the capture's 14-digit stamp, kept so the console can build a link to the archived copy. At most `MAX_URLS` (500) per domain, highest `severityHint` first, then most recently captured.
+`archived_url`: one per distinct archived URL that matches a rule. `value` is `scheme://host/path` with the host lower-cased, default ports removed, **and the query string and fragment dropped**. `details`: `{ category, title, severityHint, ruleId, firstCaptured, timestamp }`, where `timestamp` is that earliest capture's 14-digit stamp, kept so the console can link to the first archived copy (the copy most likely to show what was public when it first was). At most `MAX_URLS` (500) per domain, highest `severityHint` first, then most recently captured.
 
 ### The URL rules, from the dork catalog
 
@@ -88,8 +88,8 @@ One migration widening the `recon_surface_items.kind` CHECK to include `archived
 
 The Surface tab gets an **In the archive** section per domain, collapsed by default and never counted in the "N new" header badge of live changes (it has its own count):
 
-- **Hosts only in the archive**: archived hosts that are *not* a current `subdomain` item, each with first and last captured dates. These are the takeover candidates. A host that is also a current subdomain is not repeated.
-- **Archived URLs worth checking**: grouped by category, each with severity hint, last captured date and a link to the archived copy (`https://web.archive.org/web/<timestamp>/<url>`, opened by the operator's own browser, never fetched by Atalaia).
+- **Hosts only in the archive**: archived hosts that are *not* a current `subdomain` item, each with its first captured date. These are the takeover candidates. A host that is also a current subdomain is not repeated.
+- **Archived URLs worth checking**: grouped by category, each with severity hint, first captured date and a link to the archived copy (`https://web.archive.org/web/<timestamp>/<url>`, opened by the operator's own browser, never fetched by Atalaia).
 - A fixed line: "Archived items say a host or file was once public. They do not say it is still there." A truncated domain says so.
 
 ### Follow-up, not in this change
@@ -107,6 +107,16 @@ Once PR 149 (takeover checks) and this branch are both merged, `runReconChecks` 
 ## Testing
 
 Table tests from fixtures captured from real CDX responses (the builder captures them from an environment that can reach the Archive): a normal page, an empty result, a page with a resume key, a row with a port and a query string, a host outside the domain. Rule derivation tests over the real seed catalog (every derived rule has an extension or path test, an `intext`-only template yields none, a known template like the `.env` one yields the expected rule). `parseCaptures` tests: query and fragment never survive (assert on the whole item JSON), apex and out-of-scope hosts dropped, caps and ordering. Runner tests: an `accumulates` kind is upserted and never reconciled for removal, with the source answering and failing; first reporter wins is unaffected. `collect` tests with a fake fetch: paging by resume key, cap is truncation not failure, 429 → `SourceRateLimited`, bad shape fails. Integration: migration on a database holding old items; API accepts the kinds. Console typecheck, build and vitest, and a harness render with the stated limits.
+
+## Settled after the builder check
+
+- **Which capture.** `collapse=urlkey` returns each URL's earliest capture, so the source records `firstCaptured` and the link goes to the first archived copy; "last captured" and capture counts are dropped (YAGNI, and they would be wrong).
+- **Rule derivation grammar.** In a template, space-separated terms are AND; a parenthesised `OR` group is any-of; `ext:`/`filetype:` test the extension of the last path segment, where a dotfile such as `/.env` has extension `env`; `inurl:` is a case-insensitive path substring; `-` negations, `intitle:` and `intext:` are dropped. A template yields a rule only if it has at least one `ext`/`filetype` test or an `inurl` token of five or more characters. Generic rules (a bare `inurl:admin`) are accepted: the cap keeps the highest `severityHint` first, so they cannot crowd out a `.env`.
+- **Truncation.** Recorded in the run summary only, as `truncated: [{ domain, source, what }]`, where `what` is `captures` (page cap) or `urls` (the 500 cut). The console shows it when the latest run carries it, as for `unavailable`; a later run without the source clears the note, which is accepted.
+- **`details` across runs.** Overwritten each run (the store is unchanged). `firstCaptured` is per URL its own earliest capture, so it does not move; a host's date is the minimum over the URLs seen this run and may rise slightly under a capped run. Accepted, and described as "as of the latest run".
+- **Live-change feeds.** Archived kinds stay in `/surface` and `/surface/changes` (labelled), but the live-change counts exclude them: the runner counts them in `summary.archivedAdded`, not `summary.added`, and the console's header badge ignores them. The first enabled run will insert many `archived_*` rows; they are New like any item and counted apart.
+- **Host parsing.** `new URL(original)`; an item with userinfo (`user@host`) is dropped whole, as is anything that fails to parse or fails `HOSTNAME`; the port is dropped by construction; the path is re-built from the parsed URL, never from the raw string.
+- **503.** A plain source failure for that domain. Only `429`, or any non-2xx carrying `Retry-After`, stops the source for the run.
 
 ## Settled calls (the author's, to check)
 
