@@ -29,7 +29,7 @@ The attack-surface collection (Recon Monitor, `RECON_SURFACE_ENABLED`) reads pas
 - Storing or returning registrant, admin or technical contact data. RDAP responses carry it; the source reads past it and keeps none.
 - A second CT source making the surface *less* reliable (see the reconcile change below).
 - A source outage reading as the surface shrinking, or an unscanned domain reading as clean.
-- Alert noise: the first RDAP observation of a domain is a baseline, never an alert, and one event alerts once.
+- Alert noise: the first observation of a domain's nameserver set is a baseline, never an alert (an expiry already inside the warning window is a real, current condition and does alert), and one event alerts once.
 - Changing behaviour for an operator who enables neither new source.
 
 ## Constraints
@@ -97,7 +97,7 @@ Two events, both for **owned** domains only, both through the existing channels 
 1. **Nameserver set changed.** After a reconcile, if the domain already had at least one `nameserver` item in any earlier run (so this is not the baseline) and this run added or removed any, one alert lists what was removed and added. The alert is owed from the moment the changes are written: `alert_owed` is set on those change rows inside the reconcile transaction, and the runner then sends from the database (not from memory) and clears the flag only after the send succeeds, so a restart between the two neither loses the alert nor repeats it. This is self-contained and does not depend on PR 149's equivalent machinery; if both land, the two are independent.
 2. **Expiry within the warning window.** After a reconcile, an active `expiry` item with `alerted_at IS NULL` whose date is within `reconMonitor.expiryWarnDays` (default 30) of now alerts once and sets `alerted_at`. A renewal changes the value, so it is a new item and can alert again next time. An expiry already in the past alerts the same way once.
 
-Both are gated by `reconMonitor.registrationAlertsEnabled` (default **on**; only effective when the collection is on). The first RDAP observation of a domain sets nothing owed. A failed or "no RDAP data" run alerts nothing and clears nothing. Severity wording: nameserver change reads as urgent, expiry as a warning.
+Both are gated by `reconMonitor.registrationAlertsEnabled` (default **on**; only effective when the collection is on). The first observation of a domain's nameservers sets nothing owed (the baseline); an expiry already inside the window is owed on first sight. A failed or "no RDAP data" run alerts nothing and clears nothing. Severity wording: nameserver change reads as urgent, expiry as a warning.
 
 New settings (registered in `settings.js`, env-pinnable like the rest): `reconMonitor.registrationAlertsEnabled`, `reconMonitor.expiryWarnDays`. The Cert Spotter key sits under the existing provider-key settings.
 
