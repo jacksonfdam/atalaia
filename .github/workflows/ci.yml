@@ -58,6 +58,9 @@ jobs:
       - name: Console typecheck
         run: pnpm --filter atalaia-console run typecheck
 
+      - name: Console tests
+        run: pnpm --filter atalaia-console run test
+
       - name: Console build
         run: pnpm --filter atalaia-console run build
 
