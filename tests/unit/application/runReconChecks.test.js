@@ -7,7 +7,7 @@ const ASSET = { id: 1, kind: 'DOMAIN', value: 'acme.com', ownership: 'owned' };
 const emptyOutcome = { opened: [], reopened: [], upgraded: [], refreshed: 0, resolved: 0, unknown: 0 };
 const check = (over = {}) => ({ id: 10, checkId: 'takeover.dangling_provider', subject: 'old.acme.com', severity: 'HIGH', verdict: 'confirmed', notifiedAt: null, ...over });
 
-function setup({ settings = {}, assets = [ASSET], inventory = [], openSubjects = [], families, outcome = emptyOutcome } = {}) {
+function setup({ settings = {}, assets = [ASSET], inventory = [], openSubjects = [], families, outcome = emptyOutcome, owed = [] } = {}) {
     const values = { 'reconMonitor.checksEnabled': true, 'reconMonitor.takeoverHttpProbe': false, 'reconMonitor.notifyMinSeverity': 'HIGH', ...settings };
     const takeover = jest.fn(async () => []);
     const mail = jest.fn(async () => []);
@@ -21,6 +21,7 @@ function setup({ settings = {}, assets = [ASSET], inventory = [], openSubjects =
         applyResults: jest.fn(async () => outcome),
         resolverFromSettings: jest.fn(async () => ({ resolver: true })),
         createProbe: jest.fn(() => async () => null),
+        owedAlerts: jest.fn(async () => owed),
         notifyReconCheck: jest.fn(async () => [{ channel: 'slack', ok: true }]),
         markNotified: jest.fn(async () => {}),
         loadFamilies: jest.fn(async () => families ?? [{ family: 'takeover', evaluate: takeover }, { family: 'mail', evaluate: mail }]),
@@ -66,47 +67,53 @@ describe('runReconChecks', () => {
         const out = await runReconChecks({}, deps);
         expect(out.status).toBe('partial');
         expect(out.errors[0]).toMatch(/takeover for acme.com: resolver exploded/);
-        expect(deps.applyResults).toHaveBeenCalledWith({ assetId: 1, results: mailResults });
+        expect(deps.applyResults).toHaveBeenCalledWith({ assetId: 1, results: mailResults, alertThreshold: 3 });
         expect(deps.finishRun.mock.calls[0][1].summary.domains['acme.com']).toMatchObject({ takeover: 'error', mail: 'ok' });
     });
 
-    test('alerts only confirmed findings at or above the threshold', async () => {
-        const outcome = {
-            ...emptyOutcome,
-            opened: [
-                check({ id: 1 }),
-                check({ id: 2, severity: 'MEDIUM' }),
-                check({ id: 3, verdict: 'unverified' }),
-                check({ id: 4, notifiedAt: new Date() }),
-            ],
-            reopened: [check({ id: 5 })],
-        };
-        const { deps } = setup({ outcome });
-        const out = await runReconChecks({}, deps);
+    test('the threshold is handed to the store, which decides what is owed', async () => {
+        const { deps } = setup();
+        await runReconChecks({}, deps);
+        expect(deps.applyResults).toHaveBeenCalledWith(expect.objectContaining({ assetId: 1, alertThreshold: 3 }));
+        const lowered = setup({ settings: { 'reconMonitor.notifyMinSeverity': 'MEDIUM' } });
+        await runReconChecks({}, lowered.deps);
+        expect(lowered.deps.applyResults).toHaveBeenCalledWith(expect.objectContaining({ alertThreshold: 2 }));
+    });
+
+    test('every owed alert is sent once and marked notified', async () => {
+        const { deps } = setup({ owed: [check({ id: 1 }), check({ id: 5 })] });
+        await runReconChecks({}, deps);
         expect(deps.notifyReconCheck.mock.calls.map(c => c[0].id)).toEqual([1, 5]);
+        expect(deps.markNotified).toHaveBeenCalledWith(1, [{ channel: 'slack', ok: true }]);
         expect(deps.markNotified.mock.calls.map(c => c[0])).toEqual([1, 5]);
-        expect(out).toMatchObject({ opened: 4, reopened: 1 });
     });
 
-    test('a lowered threshold alerts newly found MEDIUM findings', async () => {
-        const { deps } = setup({ settings: { 'reconMonitor.notifyMinSeverity': 'MEDIUM' }, outcome: { ...emptyOutcome, opened: [check({ id: 2, severity: 'MEDIUM' })] } });
-        await runReconChecks({}, deps);
-        expect(deps.notifyReconCheck).toHaveBeenCalledTimes(1);
-    });
-
-    test('an upgraded row alerts once, and is marked notified', async () => {
-        const { deps } = setup({ outcome: { ...emptyOutcome, upgraded: [check({ id: 8 })] } });
-        await runReconChecks({}, deps);
-        expect(deps.notifyReconCheck).toHaveBeenCalledTimes(1);
-        expect(deps.markNotified).toHaveBeenCalledWith(8, [{ channel: 'slack', ok: true }]);
-    });
-
-    test('a notifier that throws still marks the finding notified and the run carries on', async () => {
-        const { deps } = setup({ outcome: { ...emptyOutcome, opened: [check({ id: 1 }), check({ id: 2 })] } });
-        deps.notifyReconCheck.mockRejectedValueOnce(new Error('all channels down'));
+    test('alerts owed from an earlier, interrupted run are still drained when nothing new was found', async () => {
+        const { deps } = setup({ owed: [check({ id: 9 })] });
         const out = await runReconChecks({}, deps);
-        expect(deps.markNotified.mock.calls.map(c => c[0])).toEqual([1, 2]);
+        expect(deps.notifyReconCheck).toHaveBeenCalledTimes(1);
         expect(out.status).toBe('ok');
+    });
+
+    test('a notifier that throws still marks the finding notified, and one failing finding does not stop the rest', async () => {
+        const { deps } = setup({ owed: [check({ id: 1 }), check({ id: 2 }), check({ id: 3 })] });
+        deps.notifyReconCheck.mockRejectedValueOnce(new Error('all channels down'));
+        deps.markNotified.mockRejectedValueOnce(new Error('db blip')).mockResolvedValue();
+        const out = await runReconChecks({}, deps);
+        expect(deps.notifyReconCheck).toHaveBeenCalledTimes(3);
+        expect(deps.markNotified.mock.calls.map(c => c[0])).toEqual([1, 2, 3]);
+        expect(out.status).toBe('partial');
+    });
+
+    test('a resolver setting that cannot be used records a failed run with the reason instead of dying before it starts', async () => {
+        const { deps } = setup();
+        deps.resolverFromSettings.mockRejectedValue(new Error('Invalid IP address: dns.google'));
+        const out = await runReconChecks({}, deps);
+        expect(out).toMatchObject({ status: 'failed' });
+        expect(out.errors[0]).toMatch(/dns\.google/);
+        expect(deps.startRun).toHaveBeenCalled();
+        expect(deps.finishRun.mock.calls[0][1]).toMatchObject({ status: 'failed', error: expect.stringMatching(/dns\.google/) });
+        expect(deps.applyResults).not.toHaveBeenCalled();
     });
 
     test('a domain with no inventory and no open findings says so rather than reading clean', async () => {

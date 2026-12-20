@@ -1,6 +1,7 @@
 import { query, queryAll, queryOne, withTransaction } from '../db/pool.js';
 import { Status } from '../../domain/enums/Status.js';
 import { checkInfo } from './checks/checkCatalog.js';
+import { SEVERITY_RANK } from './checks/checkRegistry.js';
 
 /**
  * Persistence and lifecycle for recon check findings.
@@ -55,9 +56,9 @@ async function fetchOne(id, client) {
 }
 
 /**
- * @param {{ assetId: number, results: Array<import('./checks/checkResult.js').CheckResult> }} input
+ * @param {{ assetId: number, results: Array<import('./checks/checkResult.js').CheckResult>, alertThreshold?: number }} input
  */
-export async function applyResults({ assetId, results }) {
+export async function applyResults({ assetId, results, alertThreshold = Infinity }) {
     return withTransaction(async client => {
         const outcome = { opened: [], reopened: [], upgraded: [], refreshed: 0, resolved: 0, unknown: 0 };
 
@@ -125,13 +126,29 @@ export async function applyResults({ assetId, results }) {
                     client
                 );
                 outcome.refreshed += 1;
-                if (existing.verdict === 'unverified' && r.verdict === 'confirmed' && !existing.notified_at) {
+                const lifted =
+                    existing.verdict === 'unverified' ||
+                    (SEVERITY_RANK[r.severity] ?? 0) > (SEVERITY_RANK[existing.severity] ?? 0);
+                if (r.verdict === 'confirmed' && lifted && !existing.notified_at) {
                     outcome.upgraded.push(await fetchOne(existing.id, client));
                 }
             }
         }
+
+        const owe = [...outcome.opened, ...outcome.reopened, ...outcome.upgraded]
+            .filter(c => c.verdict === 'confirmed' && (SEVERITY_RANK[c.severity] ?? 0) >= alertThreshold && !c.notifiedAt)
+            .map(c => c.id);
+        if (owe.length > 0) await query('UPDATE recon_checks SET alert_owed = true WHERE id = ANY(@ids::bigint[])', { ids: owe }, client);
         return outcome;
     });
+}
+
+/** Findings whose alert has not been attempted yet, oldest first. A resolved finding is not worth an alert any more. */
+export async function owedAlerts() {
+    const rows = await queryAll(
+        `${WITH_ASSET} WHERE c.alert_owed AND c.status <> 'RESOLVED' AND ${VISIBLE} ORDER BY c.id`
+    );
+    return rows.map(toCheck);
 }
 
 /** Subjects that still have an OPEN or ACKNOWLEDGED finding of a family (they must be re-checked even if they left the inventory). */
@@ -188,7 +205,7 @@ export async function setStatus(id, status, { resolvedBy = 'operator' } = {}) {
  * @param {Array<{ channel: string, ok: boolean }>|null} [channels]
  */
 export async function markNotified(id, channels = null) {
-    await query('UPDATE recon_checks SET notified_at = now(), notified_channels = @channels::jsonb WHERE id = @id', {
+    await query('UPDATE recon_checks SET notified_at = now(), notified_channels = @channels::jsonb, alert_owed = false WHERE id = @id', {
         id,
         channels: channels === null ? null : JSON.stringify(channels),
     });

@@ -137,6 +137,58 @@ describe('recon checks lifecycle', () => {
     });
 });
 
+describe('alerts owed', () => {
+    const HIGH = 3;
+    const spf = (severity, over = {}) => result({ checkId: 'mail.spf_missing', subject: 'acme.com', state: 'fail', severity, ...over });
+    const owed = async () => (await store.owedAlerts()).map(c => c.id);
+
+    test('a new confirmed finding at or above the threshold is owed; below it, unverified or without a threshold is not', async () => {
+        const assetId = await asset();
+        const out = await store.applyResults({
+            assetId,
+            alertThreshold: HIGH,
+            results: [
+                take('fail'),
+                take('fail', { subject: 'low.acme.com', severity: 'MEDIUM' }),
+                take('fail', { subject: 'unv.acme.com', verdict: 'unverified', reason: 'x' }),
+            ],
+        });
+        expect(await owed()).toEqual([out.opened.find(c => c.subject === 'old.acme.com').id]);
+        const other = await asset('other.org');
+        await store.applyResults({ assetId: other, results: [take('fail')] });
+        expect(await owed()).toHaveLength(1);
+    });
+
+    test('owed survives until markNotified, which clears it', async () => {
+        const assetId = await asset();
+        const { opened } = await store.applyResults({ assetId, alertThreshold: HIGH, results: [take('fail')] });
+        await store.applyResults({ assetId, alertThreshold: HIGH, results: [take('fail')] }); // a retry after a crash: refreshed, still owed
+        expect(await owed()).toEqual([opened[0].id]);
+        await store.markNotified(opened[0].id, []);
+        expect(await owed()).toEqual([]);
+    });
+
+    test('a refresh that lifts a never-notified row to the threshold makes it owed', async () => {
+        const assetId = await asset();
+        await store.applyResults({ assetId, alertThreshold: 2, results: [spf('LOW')] });
+        expect(await owed()).toEqual([]);
+        const out = await store.applyResults({ assetId, alertThreshold: 2, results: [spf('MEDIUM')] });
+        expect(out.upgraded).toHaveLength(1);
+        expect(await owed()).toEqual([out.upgraded[0].id]);
+    });
+
+    test('a reopened finding is owed again, and a resolved one is not drained', async () => {
+        const assetId = await asset();
+        const { opened } = await store.applyResults({ assetId, alertThreshold: HIGH, results: [take('fail')] });
+        await store.markNotified(opened[0].id, []);
+        await store.applyResults({ assetId, alertThreshold: HIGH, results: [take('pass')] });
+        await store.applyResults({ assetId, alertThreshold: HIGH, results: [take('fail')] });
+        expect(await owed()).toEqual([opened[0].id]);
+        await store.setStatus(opened[0].id, Status.RESOLVED, {});
+        expect(await owed()).toEqual([]);
+    });
+});
+
 describe('recon checks reads', () => {
     test('listChecks filters by asset, status, severity and check id', async () => {
         const a = await asset('acme.com');

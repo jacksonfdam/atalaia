@@ -31,7 +31,11 @@ CREATE TABLE IF NOT EXISTS recon_checks (
     resolved_at        timestamptz,
     notified_at        timestamptz,
     notified_channels  jsonb,
+    -- Set in the same transaction that finds the problem, cleared once an alert was attempted:
+    -- a worker that dies in between leaves the alert owed, not lost.
+    alert_owed         boolean     NOT NULL DEFAULT false,
     UNIQUE (asset_id, check_id, subject)
 );
 CREATE INDEX IF NOT EXISTS idx_recon_checks_status_severity ON recon_checks (status, severity);
+CREATE INDEX IF NOT EXISTS idx_recon_checks_owed ON recon_checks (id) WHERE alert_owed;
 CREATE INDEX IF NOT EXISTS idx_recon_checks_asset ON recon_checks (asset_id, observed_at DESC);

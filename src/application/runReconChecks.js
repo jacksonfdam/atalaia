@@ -2,7 +2,7 @@ import { getSetting } from '../infrastructure/settings.js';
 import { enabledAssets } from '../infrastructure/breach/monitoredAssetStore.js';
 import { startRun, finishRun } from '../infrastructure/recon/reconRunStore.js';
 import { listSurface } from '../infrastructure/recon/surfaceStore.js';
-import { applyResults, openSubjects, markNotified } from '../infrastructure/recon/reconCheckStore.js';
+import { applyResults, openSubjects, markNotified, owedAlerts } from '../infrastructure/recon/reconCheckStore.js';
 import { CHECK_FAMILIES, SEVERITY_RANK } from '../infrastructure/recon/checks/checkRegistry.js';
 import { resolverFromSettings } from '../infrastructure/recon/checks/dnsResolver.js';
 import { createProbe } from '../infrastructure/recon/checks/httpProbe.js';
@@ -45,6 +45,7 @@ export async function runReconChecks({ onProgress } = {}, deps = {}) {
         applyResults,
         resolverFromSettings,
         createProbe,
+        owedAlerts,
         notifyReconCheck,
         markNotified,
         loadFamilies,
@@ -60,19 +61,31 @@ export async function runReconChecks({ onProgress } = {}, deps = {}) {
         return { skipped: 'nothing to do', domains: 0 };
     }
 
-    const [resolver, families, probeOn, minSeverity] = await Promise.all([
-        d.resolverFromSettings(),
-        d.loadFamilies(),
-        d.getSetting('reconMonitor.takeoverHttpProbe'),
-        d.getSetting('reconMonitor.notifyMinSeverity'),
-    ]);
-    const probe = probeOn ? d.createProbe() : undefined;
-    const threshold = SEVERITY_RANK[String(minSeverity).toUpperCase()] ?? SEVERITY_RANK.HIGH;
-
     const run = await d.startRun('checks');
     const progress = { runId: run.id, domains: domains.length, done: 0, opened: 0, reopened: 0, resolved: 0, errors: [] };
     const perDomain = {};
     let answered = 0;
+
+    // Built after the run is recorded: a setting that cannot be used (a mistyped resolver)
+    // must leave a failed run with its reason, not a job that dies with no trace.
+    let resolver, families, probe, threshold;
+    try {
+        const [builtResolver, loadedFamilies, probeOn, minSeverity] = await Promise.all([
+            d.resolverFromSettings(),
+            d.loadFamilies(),
+            d.getSetting('reconMonitor.takeoverHttpProbe'),
+            d.getSetting('reconMonitor.notifyMinSeverity'),
+        ]);
+        resolver = builtResolver;
+        families = loadedFamilies;
+        probe = probeOn ? d.createProbe() : undefined;
+        threshold = SEVERITY_RANK[String(minSeverity).toUpperCase()] ?? SEVERITY_RANK.HIGH;
+    } catch (err) {
+        const message = `could not set up the checks: ${err.message}`;
+        await d.finishRun(run.id, { status: 'failed', summary: { domains: {} }, error: message });
+        logger.error({ err: err.message }, 'Recon checks could not start');
+        return { runId: run.id, status: 'failed', domains: domains.length, opened: 0, reopened: 0, resolved: 0, errors: [message] };
+    }
 
     try {
         for (const asset of domains) {
@@ -115,7 +128,7 @@ export async function runReconChecks({ onProgress } = {}, deps = {}) {
 
             if (failed.size < families.length) {
                 try {
-                    const outcome = await d.applyResults({ assetId: asset.id, results });
+                    const outcome = await d.applyResults({ assetId: asset.id, results, alertThreshold: threshold });
                     entry.unknown = outcome.unknown;
                     entry.opened = outcome.opened.length;
                     entry.reopened = outcome.reopened.length;
@@ -124,17 +137,6 @@ export async function runReconChecks({ onProgress } = {}, deps = {}) {
                     progress.reopened += outcome.reopened.length;
                     progress.resolved += outcome.resolved;
 
-                    for (const found of [...outcome.opened, ...outcome.reopened, ...outcome.upgraded]) {
-                        const worthAlert = found.verdict === 'confirmed' && (SEVERITY_RANK[found.severity] ?? 0) >= threshold && !found.notifiedAt;
-                        if (!worthAlert) continue;
-                        let channels = [];
-                        try {
-                            channels = await d.notifyReconCheck(found);
-                        } catch (err) {
-                            logger.error({ err: err.message, check: found.id }, 'Recon check alert failed');
-                        }
-                        await d.markNotified(found.id, channels);
-                    }
                 } catch (err) {
                     progress.errors.push(`store for ${asset.value}: ${err.message}`);
                     logger.error({ err: err.message, assetId: asset.id }, 'Could not record recon check results');
@@ -148,6 +150,29 @@ export async function runReconChecks({ onProgress } = {}, deps = {}) {
     } catch (err) {
         await d.finishRun(run.id, { status: 'failed', summary: { domains: perDomain }, error: err.message });
         throw err;
+    }
+
+    // Alerts are drained from the database, not from this run's results: the ones this run
+    // found, and any a run that died after its commit left owed. One finding failing never
+    // stops the rest, and a send that was attempted is not retried (notified_at is the guard).
+    try {
+        for (const found of await d.owedAlerts()) {
+            let channels = [];
+            try {
+                channels = await d.notifyReconCheck(found);
+            } catch (err) {
+                logger.error({ err: err.message, check: found.id }, 'Recon check alert failed');
+            }
+            try {
+                await d.markNotified(found.id, channels);
+            } catch (err) {
+                progress.errors.push(`alert bookkeeping for check ${found.id}: ${err.message}`);
+                logger.error({ err: err.message, check: found.id }, 'Could not record a recon check alert');
+            }
+        }
+    } catch (err) {
+        progress.errors.push(`alerts: ${err.message}`);
+        logger.error({ err: err.message }, 'Could not read the owed recon check alerts');
     }
 
     const status = progress.errors.length === 0 ? 'ok' : answered > 0 ? 'partial' : 'failed';
