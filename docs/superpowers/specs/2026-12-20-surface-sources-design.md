@@ -67,24 +67,24 @@ Descriptor: `name: 'certspotter'`, `kinds: ['subdomain', 'certificate']`, `defau
 
 Both CT sources must produce the **same value for the same certificate**, or a certificate seen by both would be two items. `crtsh` keys certificates by lower-case serial. Cert Spotter must be keyed by the same, from `expand=serial_number`, normalised to crt.sh's form. If the two forms cannot be made identical from real responses, Cert Spotter reports subdomains only and says so in its note (my call; the builder decides from fixtures).
 
-Paging stops at a bounded number of pages (so a huge domain cannot loop), and any non-2xx, network error or malformed page fails the source for that domain. A key is stored and resolved through `resolveProviderKey`, like Shodan, but is optional: the source runs without one, and the console says "no key: rate limited".
+Paging stops at a fixed page cap (a constant, not an operator setting), and any non-2xx, network error or malformed page fails the source for that domain. A rate-limit style failure (HTTP 429, or any non-2xx that carries `Retry-After`) also stops the source for the **rest of the run**, so an unauthenticated run cannot hammer the API once per remaining domain; the run is `partial` with that reason. A key is stored and resolved through `resolveProviderKey`, like Shodan, but is optional: the descriptor gains a `keyOptional` flag next to `requiresKey`, `unconfiguredReason` ignores a missing key when it is set, and the sources endpoint and Providers page show it as "key optional: without one, rate limited".
 
 ### RDAP source (`surface/rdap.js`)
 
-Descriptor: `name: 'rdap'`, `kinds: ['registrar', 'nameserver', 'status', 'expiry']`, no key, `defaultEnabled: true` (the whole collection is already opt-in; the query goes to the domain's own registry, which already holds the record, and the bootstrap download carries no domain name — my call). The domain's registrable name is looked up, not each subdomain.
+Descriptor: `name: 'rdap'`, `kinds: ['registrar', 'nameserver', 'status', 'expiry']`, no key, `defaultEnabled: false`. It ships off so that an operator who already has the surface collection on sees no change, and no domain name reaches a registry and no alert fires, until they switch it on (this honours the anti-goal; `registrationAlertsEnabled` only matters once the source is on). The asset's value is looked up **as written**: no public-suffix list and no mapping of a subdomain to its parent, because that could query a domain the operator never listed as owned. An owned asset that is a subdomain simply gets `no RDAP data` (the registry answers 404 for it); the docs tell the operator to add the registered domain to watch its registration.
 
 Steps: load and cache the IANA bootstrap (24 h, in memory, with the fetch bounded), pick the base URL by the domain's TLD (prefer `https`, accept the first working one), `GET /domain/{name}`, then map:
 - `registrar` → the name of the entity with role `registrar` (item value is the name).
 - `nameserver` → each `ldhName`, lower-cased, one item each.
 - `status` → each status string, one item each.
 - `expiry` → the `expiration` event date as an ISO date (`YYYY-MM-DD`), one item.
-Nothing else is read or stored; contact entities are ignored. A TLD with no RDAP server, or a registry that answers 404 for a domain, returns no items and a distinguishable reason; it is reported on the run as "no RDAP data" and is **not** reconciled (so it never reads as "all nameservers removed"). The caller needs a way for a source to say "answered, but nothing to report for this domain" vs "failed"; the builder picks the smallest shape (a returned `{ unavailable: reason }` is one option).
+Nothing else is read or stored; contact entities are ignored. A TLD with no RDAP server, or a registry that answers 404 for a domain, is **unavailable**, not failed and not empty: no kind is reconciled for that domain, so it never reads as "all nameservers removed". It is **not an error**: the run stays `ok`, and the run summary lists the domains with no registration data and the reason, so a permanent no-RDAP TLD never makes every scan `partial`. The same rule applies per kind inside a successful answer: if a response lacks the data for a kind (no `nameservers` array or an empty one, no `expiration` event, no `status`), that kind is unavailable for that domain this run and is neither reconciled nor alerted on. A registry that begins redacting nameservers therefore cannot raise a hijack alert. The console shows, per domain, "no registration data" with the reason, so an unwatched domain never reads as clean. The collect contract grows a small way to say this (a returned `unavailable` map of kind → reason, beside the items); the builder picks the exact shape.
 
 ### Reconcile change (`runSurfaceScan.js`, `surfaceStore.js`)
 
 `reconcileSurface` gains `removeMissing` per kind. For each domain, the runner upserts everything found, and passes `removeMissing` only for kinds where every source reporting that kind answered. A failed source no longer excludes its kinds from the upsert. For a single-source kind (everything today) behaviour is identical. The run is still `partial` with the reason when any source failed.
 
-When two sources report the same `(kind, value)`, one row exists; its `source` is the last to report it. (Recording both is deliberately not done.)
+When two sources report the same `(kind, value)`, one row exists and it belongs to the **first** reporter in registry order: the runner keeps the first item for a key instead of overwriting it, so `source` and `details` never flip between runs and are never merged. If the first source failed or did not list the item, the next one to report it owns it that run. (Recording both is deliberately not done.)
 
 ### Storage
 
@@ -94,7 +94,7 @@ One migration: widen the `recon_surface_items.kind` CHECK to the new kinds, and 
 
 Two events, both for **owned** domains only, both through the existing channels via a new function in `reconNotify.js`:
 
-1. **Nameserver set changed.** After a reconcile, if the domain already had at least one `nameserver` item in any earlier run (so this is not the baseline) and this run added or removed any, one alert lists what was removed and added. Recorded the same way as the checks' `alert_owed`: marked on the change rows in the reconcile transaction, drained and cleared after sending, so a restart neither loses nor repeats it.
+1. **Nameserver set changed.** After a reconcile, if the domain already had at least one `nameserver` item in any earlier run (so this is not the baseline) and this run added or removed any, one alert lists what was removed and added. The alert is owed from the moment the changes are written: `alert_owed` is set on those change rows inside the reconcile transaction, and the runner then sends from the database (not from memory) and clears the flag only after the send succeeds, so a restart between the two neither loses the alert nor repeats it. This is self-contained and does not depend on PR 149's equivalent machinery; if both land, the two are independent.
 2. **Expiry within the warning window.** After a reconcile, an active `expiry` item with `alerted_at IS NULL` whose date is within `reconMonitor.expiryWarnDays` (default 30) of now alerts once and sets `alerted_at`. A renewal changes the value, so it is a new item and can alert again next time. An expiry already in the past alerts the same way once.
 
 Both are gated by `reconMonitor.registrationAlertsEnabled` (default **on**; only effective when the collection is on). The first RDAP observation of a domain sets nothing owed. A failed or "no RDAP data" run alerts nothing and clears nothing. Severity wording: nameserver change reads as urgent, expiry as a warning.
@@ -120,6 +120,18 @@ New settings (registered in `settings.js`, env-pinnable like the rest): `reconMo
 - Integration (with `TEST_DATABASE_URL`): migration applies on a database holding old items.
 - Console: typecheck and build; the Registration section rendered through the same harness approach as before, with the limits of that check stated.
 
+## Settled after the builder check
+
+Calls made by the author on the builder-check questions, each open to reversal:
+- **Independent of PR 149.** This branch is cut from `main`; the owed-alert mechanism is built here, self-contained. Only the migration number depends on merge order (027 is 149's; take the next free one at merge).
+- **RDAP ships off** (see above), which keeps the "no behaviour change unless enabled" anti-goal testable.
+- **No parent-domain mapping and no public-suffix list**; the asset is looked up as written.
+- **"No RDAP data" is not an error**; it is a per-domain, per-kind `unavailable` with a reason on the run and in the console.
+- **Missing or empty nameservers are unavailable, never "removed".**
+- **First reporter owns a shared item**; `details` are never merged.
+- **Cert Spotter fails fast** and stops for the rest of the run on a rate-limit style failure.
+- **Optional keys** are a `keyOptional` descriptor flag, not a separate mechanism.
+
 ## Left to the builder
 
-Fixture capture and the exact certificate-serial normalisation; the shape of "answered, nothing to report"; page and time caps; the notifier message layout; where the Registration section sits in the existing windows; the `source` field's behaviour when two sources agree beyond "last wins".
+Fixture capture and the exact certificate-serial normalisation; the exact shape of the `unavailable` return; the page cap and request timeouts; the notifier message layout; where the Registration section sits in the existing windows; the `source` field's behaviour when two sources agree beyond "last wins".
