@@ -160,7 +160,129 @@ const allOperatorMixed: Rule = {
   },
 };
 
-export const RULES: Rule[] = [retiredOperator, degradedOperator, unknownOperator, allOperatorMixed];
+const spaceAfterColon: Rule = {
+  id: 'space-after-colon',
+  severity: 'warn',
+  certainty: 'likely',
+  source: 'Google Search Help (support.google.com/websearch/answer/2466433): no spaces between the operator and the search term; "site: nytimes.com" does not work.',
+  check(p) {
+    const out: Finding[] = [];
+    p.tokens.forEach((t, i) => {
+      const next = p.tokens[i + 1];
+      if (t.kind !== 'operator' || !t.spaceAfterColon || !operatorByName(t.name) || !next) return;
+      if (next.kind !== 'word' && next.kind !== 'phrase') return;
+      const joinable = !next.negated;
+      out.push(
+        finding(
+          this,
+          { start: t.span.start, end: next.span.end },
+          `\`${t.name}:\` followed by a space is read as the word "${t.name}" plus a separate term. Remove the space.`,
+          joinable ? { label: 'Remove the space', span: { start: t.nameSpan.end, end: next.span.start }, text: ':' } : undefined,
+        ),
+      );
+    });
+    return out;
+  },
+};
+
+const lowercaseOr: Rule = {
+  id: 'lowercase-or',
+  severity: 'warn',
+  certainty: 'likely',
+  source: 'Operator tracker (google-dorks.com/commands): OR must be capitalised; a lowercase "or" is an ordinary word. Not stated on Google\'s own pages.',
+  check(p) {
+    const out: Finding[] = [];
+    for (const t of p.tokens) {
+      if (t.kind === 'or' && t.text !== 'OR' && t.text !== '|') {
+        out.push(finding(this, t.span, `Lowercase \`${t.text}\` is searched as a word, not as "either". Use \`OR\`.`, { label: 'Use OR', span: t.span, text: 'OR' }));
+      }
+    }
+    return out;
+  },
+};
+
+/** Words that, right after an unquoted value, almost always belong to a phrase (`intitle:index of`). */
+const FUNCTION_WORDS = new Set(['of', 'the', 'in', 'for', 'to', 'and', 'a', 'an', 'on', 'at', 'by', 'with']);
+const SINGLE_TERM_OPERATORS = new Set(['intitle', 'inurl', 'intext']);
+
+const unquotedMultiword: Rule = {
+  id: 'unquoted-multiword-value',
+  severity: 'warn',
+  certainty: 'likely',
+  source: 'Operator tracker: "Unquoted multi-word values" — `intitle:index of` applies the operator to "index" only. Flagged only before a function word, since `inurl:admin password` is a normal query.',
+  check(p) {
+    const out: Finding[] = [];
+    p.tokens.forEach((t, i) => {
+      const next = p.tokens[i + 1];
+      if (t.kind !== 'operator' || !SINGLE_TERM_OPERATORS.has(t.name) || t.quoted || t.value === '') return;
+      if (!next || next.kind !== 'word' || next.negated || !FUNCTION_WORDS.has(next.text.toLowerCase())) return;
+      out.push(
+        finding(
+          this,
+          { start: t.span.start, end: next.span.end },
+          `\`${t.name}:\` covers only "${t.value}"; "${next.text}" is searched anywhere. To match the phrase, write \`${t.name}:"${t.value} ${next.text}"\`.`,
+        ),
+      );
+    });
+    return out;
+  },
+};
+
+const DATE_OK = /^\d{4}(?:[-/]\d{2}[-/]\d{2})?$/;
+const DATE_LOOSE = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/;
+
+const badDate: Rule = {
+  id: 'bad-date',
+  severity: 'warn',
+  certainty: 'likely',
+  source: 'Google Search Help examples: a year, YYYY-MM-DD and YYYY/MM/DD. Other shapes (YYYY-MM, unpadded or dotted dates) are not documented.',
+  check(p) {
+    const out: Finding[] = [];
+    for (const t of p.tokens) {
+      if (t.kind !== 'operator' || (t.name !== 'after' && t.name !== 'before') || t.quoted || t.value === '') continue;
+      if (DATE_OK.test(t.value)) continue;
+      const m = DATE_LOOSE.exec(t.value);
+      const valueSpan = { start: t.span.end - t.value.length, end: t.span.end };
+      const fixText = m ? `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}` : undefined;
+      out.push(
+        finding(
+          this,
+          t.span,
+          `\`${t.name}:${t.value}\` is not a documented date shape. Google documents a year, YYYY-MM-DD and YYYY/MM/DD.`,
+          fixText ? { label: `Use ${fixText}`, span: valueSpan, text: fixText } : undefined,
+        ),
+      );
+    }
+    return out;
+  },
+};
+
+const unclosedQuote: Rule = {
+  id: 'unclosed-quote',
+  severity: 'warn',
+  certainty: 'likely',
+  source: 'Google Search Help: quotes mark an exact phrase; a quote that never closes cannot form one.',
+  check(p) {
+    const out: Finding[] = [];
+    for (const t of p.tokens) {
+      if ((t.kind === 'phrase' || t.kind === 'operator') && t.unclosed) {
+        out.push(
+          finding(this, t.span, 'This quote never closes, so it cannot match an exact phrase.', {
+            label: 'Close the quote',
+            span: { start: p.source.length, end: p.source.length },
+            text: '"',
+          }),
+        );
+      }
+    }
+    return out;
+  },
+};
+
+export const RULES: Rule[] = [
+  retiredOperator, degradedOperator, unknownOperator, allOperatorMixed,
+  spaceAfterColon, lowercaseOr, unquotedMultiword, badDate, unclosedQuote,
+];
 
 export function runRules(parsed: Parsed): Finding[] {
   return RULES.flatMap(rule => rule.check(parsed)).sort(

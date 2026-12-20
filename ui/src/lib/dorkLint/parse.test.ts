@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { CORPUS } from './corpus';
 import { parseQuery, type Token } from './parse';
 
 const kinds = (q: string) => parseQuery(q).tokens.map(t => t.kind);
@@ -8,30 +9,6 @@ const only = (q: string): Token => {
   return tokens[0];
 };
 const slice = (q: string, t: Token) => q.slice(t.span.start, t.span.end);
-
-/** Real-looking dorks, used for the bounds check and (in later tasks) the zero-findings corpus. */
-export const CORPUS = [
-  'site:example.com filetype:pdf "internal use only"',
-  'intitle:"index of" site:example.com -inurl:html',
-  'site:*.example.com inurl:admin',
-  '(site:a.com OR site:b.com) password',
-  'filetype:pdf OR filetype:doc confidential',
-  'site:example.com ext:env OR ext:bak',
-  'intext:"api_key" -example -sample',
-  'site:example.com after:2024-01-01 before:2026-09-01',
-  'a | b c',
-  'allintitle:index of',
-  '"BEGIN RSA PRIVATE KEY" filetype:key',
-  'inurl:wp-config.php intext:DB_PASSWORD',
-  'site:example.com "Powered by" -forum',
-  'e-mail well-known 2020..2024',
-  'site:example.com intitle:login -intitle:logout',
-  'filetype:xlsx site:example.com intext:password',
-  'site:github.com example.com password',
-  'intitle:index.of "parent directory" site:example.com',
-  'inurl:"/phpmyadmin/" site:example.com',
-  'site:s3.amazonaws.com example',
-];
 
 describe('parseQuery', () => {
   test('splits words, phrases and operators with exact spans', () => {
