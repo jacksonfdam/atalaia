@@ -282,3 +282,40 @@ describe('registration facts and the alerts they owe', () => {
 function surfaceKinds() {
     return registry.SURFACE_KINDS;
 }
+
+describe('registration on the surface API', () => {
+    test('the new kinds are accepted as a filter and an unknown one is still refused', async () => {
+        const assetId = await asset();
+        await runWith(assetId, [{ kind: 'expiry', value: '2030-01-01', source: 'rdap', details: {} }, sub('a.acme.com')], ['expiry', 'subdomain']);
+        const res = await request(app).get(`${BASE}/surface?assetId=${assetId}&kind=expiry`).set(KEY);
+        expect(res.status).toBe(200);
+        expect(res.body.items.map(i => `${i.kind}:${i.value}`)).toEqual(['expiry:2030-01-01']);
+        expect((await request(app).get(`${BASE}/surface?kind=bogus`).set(KEY)).status).toBe(400);
+    });
+
+    test('the sources list carries Cert Spotter (key optional) and RDAP (no key), both off, with no key material', async () => {
+        const list = await request(app).get(`${BASE}/surface/sources`).set(KEY);
+        const byName = Object.fromEntries(list.body.sources.map(s => [s.name, s]));
+        expect(byName.certspotter).toMatchObject({ keyOptional: true, requiresKey: false, enabled: false, unconfiguredReason: null });
+        expect(byName.rdap).toMatchObject({ keyOptional: false, requiresKey: false, enabled: false });
+        expect(byName.crtsh.keyOptional).toBe(false);
+    });
+
+    test('Cert Spotter accepts an optional key and never returns it; RDAP refuses one', async () => {
+        const saved = await request(app).put(`${BASE}/surface/sources/certspotter`).set(KEY).send({ apiKey: 'cs-secret-key-7788' });
+        expect(saved.status).toBe(200);
+        expect(saved.body).toMatchObject({ hasKey: true, keyHint: expect.stringContaining('7788') });
+        expect(JSON.stringify(saved.body)).not.toContain('cs-secret-key');
+        const refused = await request(app).put(`${BASE}/surface/sources/rdap`).set(KEY).send({ apiKey: 'x' });
+        expect(refused.status).toBe(400);
+        expect(refused.body.error).toMatch(/takes no key/);
+    });
+
+    test('a run keeps the domains a source had no data for', async () => {
+        const run = await runs.startRun('surface');
+        const unavailable = [{ domain: 'www.acme.com', source: 'rdap', kind: 'expiry', reason: 'no record' }];
+        await runs.finishRun(run.id, { status: 'ok', summary: { domains: 1, unavailable } });
+        const res = await request(app).get(`${BASE}/runs?kind=surface`).set(KEY);
+        expect(res.body.runs[0].summary.unavailable).toEqual(unavailable);
+    });
+});
