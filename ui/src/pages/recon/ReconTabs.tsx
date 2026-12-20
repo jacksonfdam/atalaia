@@ -16,6 +16,7 @@ import type { ReconRun } from './types';
  */
 const TABS = [
   { to: '/recon/surface', label: 'Surface' },
+  { to: '/recon/checks', label: 'Checks' },
   { to: '/recon', label: 'Findings', end: true },
   { to: '/recon/builder', label: 'Builder' },
   { to: '/recon/catalog', label: 'Catalog' },

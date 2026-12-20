@@ -53,6 +53,7 @@ const ReconCatalog = page<AuthProps>(() => import('./pages/recon/ReconCatalog'),
 const ReconProviders = page<AuthProps>(() => import('./pages/recon/ReconProviders'), 'ReconProviders');
 const ReconFindings = page<AuthProps>(() => import('./pages/recon/ReconFindings'), 'ReconFindings');
 const ReconSurface = page<AuthProps>(() => import('./pages/recon/ReconSurface'), 'ReconSurface');
+const ReconChecks = page<AuthProps>(() => import('./pages/recon/ReconChecks'), 'ReconChecks');
 const ReconAsset = page<AuthProps>(() => import('./pages/recon/ReconAsset'), 'ReconAsset');
 
 type NavItem = {
@@ -318,6 +319,7 @@ function Shell({ onAuthLost, session }: { onAuthLost: () => void; session: Sessi
               <>
                 <Route path="/recon" element={<ReconFindings onAuthLost={onAuthLost} />} />
                 <Route path="/recon/surface" element={<ReconSurface onAuthLost={onAuthLost} />} />
+                <Route path="/recon/checks" element={<ReconChecks onAuthLost={onAuthLost} />} />
                 <Route path="/recon/assets/:assetId" element={<ReconAsset onAuthLost={onAuthLost} />} />
                 <Route path="/recon/builder" element={<ReconBuilder onAuthLost={onAuthLost} />} />
                 <Route path="/recon/catalog" element={<ReconCatalog onAuthLost={onAuthLost} />} />

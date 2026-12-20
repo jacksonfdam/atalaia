@@ -126,7 +126,7 @@ export interface SurfaceChange {
 /** One recorded recon run: the active dork scan, or a surface collection. */
 export interface ReconRun {
   id: number;
-  kind: 'dork' | 'surface';
+  kind: 'dork' | 'surface' | 'checks';
   status: 'running' | 'ok' | 'partial' | 'failed';
   startedAt: string;
   finishedAt: string | null;
@@ -160,4 +160,46 @@ export interface ScanState {
   jobId?: string | null;
   startedAt?: string | null;
   progress?: Record<string, unknown> | null;
+}
+
+/** One takeover or mail-security finding on an owned domain. */
+export interface ReconCheckView {
+  id: number;
+  assetId: number;
+  assetValue: string;
+  checkId: string;
+  family: 'takeover' | 'mail';
+  title: string;
+  remediation: string | null;
+  /** The name the check is about: a subdomain, or the domain itself for mail. */
+  subject: string;
+  severity: string;
+  verdict: 'confirmed' | 'unverified';
+  /** Why an unverified finding is not proven. */
+  reason: string | null;
+  evidence: Record<string, unknown>;
+  status: string;
+  resolvedBy: 'auto' | 'operator' | null;
+  firstObservedAt: string | null;
+  observedAt: string | null;
+  notifiedAt: string | null;
+}
+
+/** What the last checks run could look at, per domain. */
+export interface ChecksCoverage {
+  hosts: number;
+  takeover: 'checked' | 'no subdomain inventory' | 'error';
+  mail: 'ok' | 'error';
+  needsProbe: number;
+  unknown: number;
+  opened: number;
+  reopened: number;
+  resolved: number;
+}
+
+export interface ChecksPayload {
+  enabled: boolean;
+  lastRun: (Omit<ReconRun, 'kind'> & { kind: 'checks' }) | null;
+  coverage: Record<string, ChecksCoverage>;
+  checks: ReconCheckView[];
 }
