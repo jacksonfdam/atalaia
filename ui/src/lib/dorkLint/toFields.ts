@@ -53,9 +53,33 @@ export function toFields(parsed: Parsed): LoadResult {
   };
   const nearOr = (i: number) => tokens[i - 1]?.kind === 'or' || tokens[i + 1]?.kind === 'or';
 
+  // An unclosed quote runs to the end of the query, so anything the builder writes after it would
+  // be swallowed into the phrase. Keep the whole query as written instead.
+  if (tokens.some(x => (x.kind === 'phrase' || x.kind === 'operator') && x.unclosed)) {
+    const whole = source.trim();
+    fields.terms = whole;
+    return {
+      fields,
+      leftover: [{ text: whole, reason: 'an unclosed quote runs to the end of the query, so the whole query is kept as written' }],
+      reordered: false,
+    };
+  }
+
   let i = 0;
   while (i < tokens.length) {
     const t = tokens[i];
+
+    // `-(…)` negates a group; as separate pieces the minus would attach to something else.
+    // A `-` followed by a space does the same to whatever comes next. Keep each pair whole.
+    const next = tokens[i + 1];
+    if ((t.kind === 'word' && t.text === '-' && next?.kind === 'open' && t.span.end === next.span.start) || (t.kind === 'danglingMinus' && next)) {
+      const last = next.kind === 'open' ? closeOf(tokens, i + 1) : i + 1;
+      if (last !== -1) {
+        keep(source.slice(t.span.start, tokens[last].span.end), t.kind === 'danglingMinus' ? 'a minus followed by a space' : 'a negated group');
+        i = last + 1;
+        continue;
+      }
+    }
 
     if (t.kind === 'open') {
       const end = closeOf(tokens, i);
@@ -76,7 +100,10 @@ export function toFields(parsed: Parsed): LoadResult {
         else alternating = false;
       });
       const whole = source.slice(t.span.start, tokens[end].span.end);
-      if (alternating && fields.anyOf === '' && fits('anyOf', items.join(', '), whole)) {
+      const besideOr = tokens[i - 1]?.kind === 'or' || tokens[end + 1]?.kind === 'or';
+      if (besideOr) {
+        keep(whole, 'part of an OR, so it stays where it is');
+      } else if (alternating && fields.anyOf === '' && fits('anyOf', items.join(', '), whole)) {
         fields.anyOf = items.join(', ');
       } else {
         keep(whole, 'a group the builder cannot express (only a list of plain alternatives fits)');

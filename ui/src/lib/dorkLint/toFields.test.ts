@@ -82,9 +82,34 @@ describe('toFields: what stays as free text, verbatim, with a reason', () => {
     expect(r.fields.terms).toBe('filetype:pdf OR filetype:doc confidential');
   });
 
-  test('an unclosed quote is reported as one even next to an OR', () => {
-    const r = load('a or "admin');
-    expect(r.leftover.find(l => l.text === '"admin')?.reason).toMatch(/quote/);
+  test('an unclosed quote keeps the whole query as written, so it cannot swallow what the builder writes after it', () => {
+    for (const q of ['a or "admin', '-draft "admin', 'intext:secret "admin', '"p q" x "unclosed']) {
+      const r = load(q);
+      expect(r.leftover[0].reason).toMatch(/quote/);
+      expect(r.fields).toEqual({ ...EMPTY, terms: q });
+      expect(buildQuery(r.fields)).toBe(q);
+    }
+  });
+
+  test('a negated group stays whole: -(a OR b) is never turned into "- (a OR b)"', () => {
+    const q = 'site:example.com -(inurl:blog OR inurl:news) password';
+    const r = load(q);
+    expect(buildQuery(r.fields)).toContain('-(inurl:blog OR inurl:news)');
+    expect(r.leftover.map(l => l.text)).toContain('-(inurl:blog OR inurl:news)');
+    const r2 = load('-(a OR b) x');
+    expect(r2.fields.anyOf).toBe('');
+    expect(buildQuery(r2.fields)).toBe('-(a OR b) x');
+  });
+
+  test('a group beside an OR is not pulled into anyOf', () => {
+    expect(load('(a OR b) OR c').fields.anyOf).toBe('');
+    expect(buildQuery(load('(a OR b) OR c').fields)).toBe('(a OR b) OR c');
+    expect(buildQuery(load('a OR (b OR c) "p q" intext:z').fields)).toContain('a OR (b OR c)');
+    expect(load('a OR (b OR c) "p q"').fields.anyOf).toBe('');
+  });
+
+  test('a minus followed by a space keeps the token after it, so the minus does not attach to something else', () => {
+    expect(buildQuery(load('x - "a b" y').fields)).toBe('x - "a b" y');
   });
 
   test('+term, *, AROUND(n) and 2020..2024 stay in terms as written', () => {
