@@ -87,6 +87,9 @@ const REGISTRY = [
     },
 ];
 
+/** Kinds an archive reports: kept out of the live change feeds and counts. */
+export const ARCHIVE_KINDS = ['archived_host', 'archived_url'];
+
 export const SURFACE_KINDS = Object.freeze([
     'subdomain', 'certificate', 'port', 'service',
     // Registration facts (RDAP): one item per fact, so a changed nameserver set is a plain add/remove.

@@ -23,6 +23,10 @@ describe('onlyInArchive', () => {
     const live = [item({ id: 3, kind: 'subdomain', value: 'www.acme.com' })];
     expect(onlyInArchive(hosts, live).map(h => h.value)).toEqual(['old.acme.com']);
   });
+  test('trusts the server flag when the subdomain list was filtered to changes only', () => {
+    const hosts = [item({ kind: 'archived_host', value: 'www.acme.com', alsoLive: true }), item({ id: 2, kind: 'archived_host', value: 'old.acme.com', alsoLive: false })];
+    expect(onlyInArchive(hosts, []).map(h => h.value)).toEqual(['old.acme.com']);
+  });
 });
 
 describe('groupByCategory', () => {

@@ -117,6 +117,8 @@ export interface SurfaceItem {
   firstSeenAt: string;
   lastSeenAt: string;
   removedAt: string | null;
+  /** Archived hosts only: also a current subdomain, decided by the server against all of them. */
+  alsoLive?: boolean;
   /** First seen in the latest finished run. */
   isNew: boolean;
 }

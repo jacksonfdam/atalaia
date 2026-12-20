@@ -389,3 +389,40 @@ describe('wayback on the surface API', () => {
         expect(res.body.runs[0].summary).toMatchObject({ archivedAdded: 12, truncated });
     });
 });
+
+describe('the archive and the live surface (final review)', () => {
+    const archivedHost = value => ({ kind: 'archived_host', value, source: 'wayback', details: { firstCaptured: '2019-01-01' } });
+
+    test('with changed=true, an archived host that is a current subdomain says so, whatever the filter hid', async () => {
+        const assetId = await asset();
+        await runWith(assetId, [sub('www.acme.com')]);
+        await runWith(assetId, [archivedHost('www.acme.com'), archivedHost('old.acme.com')], []);
+        const res = await request(app).get(`${BASE}/surface?assetId=${assetId}&changed=true`).set(KEY);
+        const hosts = Object.fromEntries(res.body.items.filter(i => i.kind === 'archived_host').map(i => [i.value, i.alsoLive]));
+        expect(hosts).toEqual({ 'www.acme.com': true, 'old.acme.com': false });
+        expect(res.body.items.some(i => i.kind === 'subdomain')).toBe(false);
+    });
+
+    test('a large archived batch on one domain does not hide another domain\'s removed rows', async () => {
+        const a = await asset();
+        await runWith(a, [sub('gone.acme.com')]);
+        const { rows: [other] } = await query(`INSERT INTO monitored_assets (kind, value) VALUES ('DOMAIN', 'other.com') RETURNING id`);
+        const b = Number(other.id);
+        const run = await runs.startRun('surface');
+        await surface.reconcileSurface({ assetId: a, runId: run.id, kinds: ['subdomain'], items: [] });
+        const many = Array.from({ length: 1100 }, (_, i) => archivedHost(`h${i}.other.com`));
+        await surface.reconcileSurface({ assetId: b, runId: run.id, kinds: [], items: many });
+        await runs.finishRun(run.id, { status: 'ok' });
+        const res = await request(app).get(`${BASE}/surface`).set(KEY);
+        expect(res.body.removed.map(r => r.value)).toContain('gone.acme.com');
+    });
+
+    test('the change history leaves archived kinds out by default and returns them on request', async () => {
+        const assetId = await asset();
+        await runWith(assetId, [sub('a.acme.com'), archivedHost('old.acme.com')], ['subdomain']);
+        const plain = await request(app).get(`${BASE}/surface/changes?assetId=${assetId}`).set(KEY);
+        expect(plain.body.changes.map(c => c.kind)).toEqual(['subdomain']);
+        const all = await request(app).get(`${BASE}/surface/changes?assetId=${assetId}&archived=true`).set(KEY);
+        expect(all.body.changes.map(c => c.kind).sort()).toEqual(['archived_host', 'subdomain']);
+    });
+});

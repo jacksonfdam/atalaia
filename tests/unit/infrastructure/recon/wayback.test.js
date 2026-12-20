@@ -168,3 +168,27 @@ describe('collect', () => {
         await expect(collect(asset, { fetchPage, rules, sleep })).rejects.toThrow(/500/);
     });
 });
+
+describe('parseCaptures: what a path can still carry (final review)', () => {
+    test('path parameters and an encoded query never survive, and do not hide the extension', () => {
+        const { items } = parseCaptures('acme.com', [
+            row('https://acme.com/admin/login.do;jsessionid=5F2ASECRET'),
+            row('https://acme.com/admin/config.php%3Ftoken=ENCODEDSECRET'),
+            row('https://acme.com/admin/x%23fragsecret'),
+            row('https://acme.com/backup.sql;jsessionid=SESSIONX'),
+        ], { rules });
+        const json = JSON.stringify(items);
+        for (const leaked of ['5F2ASECRET', 'ENCODEDSECRET', 'fragsecret', 'SESSIONX', 'jsessionid', ';']) expect(json).not.toContain(leaked);
+        const values = byKind(items, 'archived_url').map(i => i.value).sort();
+        expect(values).toContain('https://acme.com/backup.sql');
+        expect(values).toContain('https://acme.com/admin/login.do');
+    });
+
+    test('an over-long URL is dropped rather than stored (it would break the unique index and fail the run)', () => {
+        const { items } = parseCaptures('acme.com', [
+            row(`https://acme.com/admin/${'A'.repeat(3000)}`),
+            row('https://acme.com/admin/ok'),
+        ], { rules });
+        expect(byKind(items, 'archived_url').map(i => i.value)).toEqual(['https://acme.com/admin/ok']);
+    });
+});

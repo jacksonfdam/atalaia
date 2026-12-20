@@ -13,7 +13,8 @@ export function archiveLink(item: SurfaceItem): string | null {
 /** Archived hosts that are not a current subdomain: the ones nothing else still lists. */
 export function onlyInArchive(hosts: SurfaceItem[], subdomains: SurfaceItem[]): SurfaceItem[] {
   const live = new Set(subdomains.map(item => item.value));
-  return hosts.filter(host => !live.has(host.value));
+  // `alsoLive` is the server's answer against every subdomain; the list here may be changed-only.
+  return hosts.filter(host => host.alsoLive !== true && !live.has(host.value));
 }
 
 /** Archived URLs grouped by their rule's category, worst first. */

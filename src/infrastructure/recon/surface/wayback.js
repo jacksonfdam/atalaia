@@ -28,6 +28,9 @@ export const PAGE_ROWS = 10_000;
 export const MAX_PAGES = 5;
 export const PAGE_DELAY_MS = 1_000;
 export const MAX_URLS = 500;
+// A stored URL is a btree key (unique per asset, kind, value; Postgres caps an index row near 2.7 KB),
+// so an over-long one would fail the whole domain's reconcile on every run. Drop it instead.
+export const MAX_URL_LENGTH = 1024;
 const MAX_HOSTS = 1000;
 
 export const kinds = ['archived_host', 'archived_url'];
@@ -35,6 +38,18 @@ export const kinds = ['archived_host', 'archived_url'];
 const SEVERITY_RANK = { CRITICAL: 4, HIGH: 3, MEDIUM: 2, LOW: 1 };
 const rank = severity => SEVERITY_RANK[severity] ?? 0;
 const dateOf = timestamp => `${timestamp.slice(0, 4)}-${timestamp.slice(4, 6)}-${timestamp.slice(6, 8)}`;
+
+/**
+ * A path with what is not a path taken out: parameters (`;jsessionid=...`) on every
+ * segment, and anything after an encoded `?` or `#` (`%3F`, `%23`), where an archived
+ * URL kept its query. A token that is a plain path segment cannot be told apart and is
+ * stored as archived.
+ */
+function cleanPath(pathname) {
+    const encoded = pathname.search(/%3f|%23/i);
+    const path = encoded === -1 ? pathname : pathname.slice(0, encoded);
+    return path.split('/').map(segment => segment.split(';')[0]).join('/');
+}
 
 /** The highest-severity rule that matches a path, or null. */
 function bestRule(rules, pathname) {
@@ -71,9 +86,11 @@ export function parseCaptures(domain, rows, { rules = loadRules() } = {}) {
 
         if (host !== apex && (!hosts.has(host) || timestamp < hosts.get(host))) hosts.set(host, timestamp);
 
-        const rule = bestRule(rules, url.pathname);
+        const path = cleanPath(url.pathname);
+        const rule = bestRule(rules, path);
         if (!rule) continue;
-        const value = `${url.protocol}//${host}${url.pathname}`;
+        const value = `${url.protocol}//${host}${path}`;
+        if (value.length > MAX_URL_LENGTH) continue;
         const seen = urls.get(value);
         if (!seen || timestamp < seen.timestamp) urls.set(value, { value, timestamp, rule });
     }

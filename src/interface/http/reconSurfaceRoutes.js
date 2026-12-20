@@ -8,6 +8,7 @@ import {
     setSurfaceSourceEnabled,
     surfaceSourceTakesKey,
     SURFACE_KINDS,
+    ARCHIVE_KINDS,
 } from '../../infrastructure/recon/surfaceSourceRegistry.js';
 import { saveProviderConfig, isEnvLocked } from '../../infrastructure/recon/searchProviderConfig.js';
 import { enqueue, queueState } from '../../infrastructure/queue/boss.js';
@@ -51,10 +52,21 @@ export function createReconSurfaceRoutes() {
             latestRun('surface'),
             listSurface({ assetId, kind }),
         ]);
-        const presented = items.map(item => ({ ...item, isNew: Boolean(lastRun && item.firstSeenRunId === lastRun.id) }));
+        // Whether an archived host is also a current subdomain is decided against every
+        // subdomain, not the (possibly changed-only) list returned below.
+        const live = items.some(item => item.kind === 'archived_host')
+            ? new Set((await listSurface({ assetId, kind: 'subdomain' })).map(item => `${item.assetId}\u0000${item.value}`))
+            : new Set();
+        const presented = items.map(item => ({
+            ...item,
+            isNew: Boolean(lastRun && item.firstSeenRunId === lastRun.id),
+            ...(item.kind === 'archived_host' ? { alsoLive: live.has(`${item.assetId}\u0000${item.value}`) } : {}),
+        }));
+        // Asked of the database, not filtered from a window of the newest changes: a big
+        // batch of additions on one domain must not push another domain's removals out.
         const removed = lastRun
-            ? (await listChanges({ assetId, runId: lastRun.id, limit: 1000 })).filter(
-                  c => c.change === 'removed' && (kind === null || c.kind === kind)
+            ? await listChanges({ assetId, runId: lastRun.id, change: 'removed', limit: 1000 }).then(rows =>
+                  rows.filter(c => kind === null || c.kind === kind)
               )
             : [];
         res.json({
@@ -70,7 +82,10 @@ export function createReconSurfaceRoutes() {
         if (assetId !== null && !Number.isInteger(assetId)) return res.status(400).json({ error: 'assetId must be an integer' });
         const limit = optionalInt(req.query.limit) ?? 200;
         if (!Number.isInteger(limit) || limit < 1 || limit > 1000) return res.status(400).json({ error: 'limit must be between 1 and 1000' });
-        res.json({ changes: await listChanges({ assetId, limit }) });
+        // An archive's additions (hundreds on a first run) would push the live changes out of the
+        // window, so they come only on request.
+        const excludeKinds = req.query.archived === 'true' ? [] : ARCHIVE_KINDS;
+        res.json({ changes: await listChanges({ assetId, excludeKinds, limit }) });
     });
 
     router.get('/surface/sources', async (_req, res) => {
