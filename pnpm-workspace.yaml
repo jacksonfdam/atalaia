@@ -13,6 +13,16 @@ packages:
 # drop an entry once the direct dependent ships a fixed range on its own.
 overrides:
   '@babel/core@7': ^7.29.7
+  # CVE-2026-137197/137198/137199: fixed in 7.1.1; 7.1.2 is the newest 7.x. Remove once
+  # @modelcontextprotocol/sdk, execa and foreground-child ask for >=7.1.1 themselves.
+  'cross-spawn@7': ^7.1.2
+  # CVE-2026-141399/141400/141401: fixed in 8.1.0. cheerio-select@2 asks for ^6.1.0;
+  # remove once cheerio ships a css-select that depends on css-what 8.
+  'css-what@6': ^8.1.0
+  # CVE-2026-137201: fixed in 6.3.2.
+  'semver@6': ^6.3.2
+  # CVE-2026-137201: fixed in 7.8.6.
+  'semver@7': ^7.8.6
   'brace-expansion@1': ^1.1.18
   'brace-expansion@2': ^2.1.4
   'brace-expansion@>=3': ^5.0.9
@@ -21,9 +31,11 @@ overrides:
   'qs@6': ^6.15.3
   # CVE-2026-109869 (GHSA-xjj6-f33q-929c): fixed in 7.30.1. cheerio@1.2.0 only asks for
   # ^7.19.0; remove once cheerio's own range excludes < 7.30.1.
-  'undici@7': ^7.30.2
+  # Also CVE-2026-138000 / CVE-2026-139849 (no stated range): 7.30.5 is the newest 7.x.
+  'undici@7': ^7.30.5
   'uuid@11': ^11.1.1
-  'ws@8': ^8.21.3
+  # CVE-2026-140009: fixed in 8.23.0; 8.23.4 is the newest 8.x.
+  'ws@8': ^8.23.4
   # 8.9.2 is newer than the minimumReleaseAge cutoff; unpin once it ages in.
   'node-addon-api@8': 8.9.1
 
