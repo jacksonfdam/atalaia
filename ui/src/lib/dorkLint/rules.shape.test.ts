@@ -68,24 +68,14 @@ describe('bad-date', () => {
   });
 });
 
-describe('unclosed-quote', () => {
-  test('flags a phrase or operator value with no closing quote and closes it on fix', () => {
-    expect(ids('a "index of')).toContain('unclosed-quote');
-    expect(fixed('a "index of', 'unclosed-quote')).toBe('a "index of"');
-    expect(fixed('intitle:"index of', 'unclosed-quote')).toBe('intitle:"index of"');
-  });
-  test.each(['"index of"', 'intitle:"index of"', 'a b'])('%s does not trigger', q => {
-    expect(ids(q)).not.toContain('unclosed-quote');
-  });
-});
-
 describe('claims Google does not support are not made', () => {
   test.each([
     'site:https://example.com', 'site:https://example.com/docs/', 'filetype:.pdf', 'site:a.com site:b.com',
-    'site:a.com -site:a.com', 'a AND b', 'a - b', '(a OR b',
+    'site:a.com -site:a.com', 'a AND b', 'a - b', '(a OR b', 'a "index of', 'intitle:"',
   ])('%s produces no finding that it returns nothing', q => {
     for (const f of lintText(q)) expect(f.certainty === 'certain' && /nothing/i.test(f.message)).toBe(false);
     expect(ids(q)).not.toEqual(expect.arrayContaining(['contradiction']));
+    expect(ids(q)).not.toContain('unclosed-quote');
   });
   test('site: with a scheme is documented as working, so nothing is said about it', () => {
     expect(lintText('site:https://example.com/docs/')).toEqual([]);

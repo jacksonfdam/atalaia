@@ -65,11 +65,19 @@ function editDistance(a: string, b: string): number {
   return prev[b.length];
 }
 
-/** The closest working operator within edit distance 2, when exactly one is closest. */
+/**
+ * The one working operator a typo is plausibly meant to be: same first letter,
+ * within edit distance 1 for names of four letters or fewer and 2 otherwise,
+ * and only when exactly one is closest. Degraded and retired operators are
+ * never suggested, so a fix cannot land on something the linter flags next.
+ */
 function nearestOperator(name: string): string | null {
-  const candidates = OPERATORS.filter(o => o.name && o.status !== 'RETIRED').map(o => o.name as string);
+  const limit = name.length <= 4 ? 1 : 2;
+  const candidates = OPERATORS
+    .filter(o => o.name && o.status !== 'RETIRED' && o.status !== 'DEGRADED' && o.name[0] === name[0])
+    .map(o => o.name as string);
   let best: string | null = null;
-  let bestDistance = 3;
+  let bestDistance = limit + 1;
   let tie = false;
   for (const c of candidates) {
     const d = editDistance(name, c);
@@ -126,20 +134,19 @@ const unknownOperator: Rule = {
   id: 'unknown-operator',
   severity: 'warn',
   certainty: 'likely',
-  source: 'Operator table: any keyword: that is not in it is searched as ordinary text.',
+  source: 'Operator table: the 22 tracked operators. Only a near miss of one of them is reported; a keyword that is merely absent from the table may still be an operator (Google Images has imagesize:, src:), so nothing is claimed about it.',
   check(p) {
     const out: Finding[] = [];
     for (const t of operators(p)) {
-      if (operatorByName(t.name)) continue;
+      if (operatorByName(t.name) || t.spaceAfterColon) continue;
       const near = nearestOperator(t.name);
+      if (!near) continue;
       out.push(
         finding(
           this,
           t.span,
-          near
-            ? `\`${t.name}:\` is not an operator, so it is searched as text. Did you mean \`${near}:\`?`
-            : `\`${t.name}:\` is not an operator, so it is searched as text.`,
-          near ? { label: `Use ${near}:`, span: t.nameSpan, text: near } : undefined,
+          `\`${t.name}:\` is not one of the tracked operators. Did you mean \`${near}:\`?`,
+          { label: `Use ${near}:`, span: t.nameSpan, text: near },
         ),
       );
     }
@@ -257,31 +264,9 @@ const badDate: Rule = {
   },
 };
 
-const unclosedQuote: Rule = {
-  id: 'unclosed-quote',
-  severity: 'warn',
-  certainty: 'likely',
-  source: 'Google Search Help: quotes mark an exact phrase; a quote that never closes cannot form one.',
-  check(p) {
-    const out: Finding[] = [];
-    for (const t of p.tokens) {
-      if ((t.kind === 'phrase' || t.kind === 'operator') && t.unclosed) {
-        out.push(
-          finding(this, t.span, 'This quote never closes, so it cannot match an exact phrase.', {
-            label: 'Close the quote',
-            span: { start: p.source.length, end: p.source.length },
-            text: '"',
-          }),
-        );
-      }
-    }
-    return out;
-  },
-};
-
 export const RULES: Rule[] = [
   retiredOperator, degradedOperator, unknownOperator, allOperatorMixed,
-  spaceAfterColon, lowercaseOr, unquotedMultiword, badDate, unclosedQuote,
+  spaceAfterColon, lowercaseOr, unquotedMultiword, badDate,
 ];
 
 export function runRules(parsed: Parsed): Finding[] {

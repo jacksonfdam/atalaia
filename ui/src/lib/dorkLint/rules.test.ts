@@ -71,10 +71,20 @@ describe('unknown-operator', () => {
     expect(f.fix && applyFix(q, f.fix)).toBe('intitle:admin site:a.com');
   });
 
-  test('with nothing close, flags it as text and offers no fix', () => {
-    const f = lintText('zzzzzz:x').find(x => x.ruleId === 'unknown-operator')!;
-    expect(f.fix).toBeUndefined();
-    expect(f.message).toMatch(/text/i);
+  test.each([
+    'zzzzzz:x', 'file:pdf', 'date:2020', 'text:password', 'note: this', 'imagesize:500x400', 'src:example.com',
+    'define:word', 'inf:example.com', 'relate:x', 'in:x', 'location:berlin', 'source:news',
+  ])('%s is not called an unknown operator: nothing states it is searched as text, and no near miss exists', q => {
+    expect(ids(q)).not.toContain('unknown-operator');
+  });
+
+  test('a near miss never suggests a degraded or retired operator', () => {
+    expect(lintText('inf:x').some(f => f.fix?.text === 'info')).toBe(false);
+  });
+
+  test('the copy does not claim what Google does with the keyword', () => {
+    const f = lintText('intite:admin').find(x => x.ruleId === 'unknown-operator')!;
+    expect(f.message).not.toMatch(/searched as text/i);
   });
 
   test.each(['inurl:admin', 'site:*.example.com', 'allintitle:index', 'EXT:bak', '"foo:bar"', 'https://example.com', '12:30'])(
