@@ -52,4 +52,14 @@ describe('surface source registry', () => {
         const names = (await registry.listSurfaceSources()).map(s => s.name);
         expect(names.indexOf('shodan')).toBeLessThan(names.indexOf('internetdb'));
     });
+
+    test('wayback is listed last, off by default, accumulating, with archived kinds the surface knows', async () => {
+        const sources = await registry.listSurfaceSources();
+        const wayback = sources.find(s => s.name === 'wayback');
+        expect(wayback).toMatchObject({ enabled: false, defaultEnabled: false, accumulates: true, requiresKey: false });
+        for (const kind of wayback.kinds) expect(registry.SURFACE_KINDS).toContain(kind);
+        expect(sources[sources.length - 1].name).toBe('wayback');
+        expect(wayback.note).toMatch(/not been reviewed/i);
+        expect(wayback.note).toMatch(/historical|archive/i);
+    });
 });

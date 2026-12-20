@@ -75,6 +75,16 @@ const REGISTRY = [
         note: 'The registry\'s own record of each owned domain: registrar, nameservers, status flags and expiry date, and alerts when the nameservers change or the expiry is near. Asks the domain\'s registry (found through IANA\'s bootstrap file) about the domain name. Reads no contact data and stores none. The asset must be the registered domain: a subdomain has no registration record. No key.',
         load: () => import('./surface/rdap.js'),
     },
+    {
+        name: 'wayback',
+        label: 'Wayback Machine (Internet Archive)',
+        kinds: ['archived_host', 'archived_url'],
+        requiresKey: false,
+        defaultEnabled: false,
+        accumulates: true,
+        note: 'What the Internet Archive remembers about your owned domains: hostnames it captured and archived URLs that look sensitive (.env, backups, dumps, repositories, admin panels). Sends each owned domain name to web.archive.org and nothing to your hosts; archived copies are never fetched. Results are historical: an archived item says a host or file was once public, never that it is still there, and an archive does not forget, so nothing is ever marked gone. Query strings are never stored. The Archive\'s terms for API clients have not been reviewed: check them before enabling this in a commercial deployment. No key.',
+        load: () => import('./surface/wayback.js'),
+    },
 ];
 
 export const SURFACE_KINDS = Object.freeze([
