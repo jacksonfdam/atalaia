@@ -45,15 +45,8 @@ const REGISTRY = [
         note: 'A second Certificate Transparency search, so a crt.sh outage does not blind the subdomain list. Sends each owned domain name (and the key, if you set one) to api.certspotter.com. Subdomains only. A key is optional: without one, queries are rate limited by SSLMate. Their terms of use have not been reviewed: check them before enabling this in a commercial deployment.',
         load: () => import('./surface/certspotter.js'),
     },
-    {
-        name: 'internetdb',
-        label: 'Shodan InternetDB',
-        kinds: ['port', 'service'],
-        requiresKey: false,
-        defaultEnabled: false,
-        note: 'Open ports, CPEs and known CVEs from Shodan\'s own scans, refreshed weekly. Asks InternetDB about each public address behind your domains; never connects to them. No key. Free for non-commercial use only: a commercial deployment needs a Shodan licence, or the keyed Shodan source.',
-        load: () => import('./surface/internetDb.js'),
-    },
+    // Order matters: the first source to report an item owns it. The keyed Shodan source
+    // is richer than InternetDB (transport, product, version), so it comes first.
     {
         name: 'shodan',
         label: 'Shodan (API key)',
@@ -62,6 +55,15 @@ const REGISTRY = [
         defaultEnabled: false,
         note: 'Open ports with product and version from Shodan\'s host API, under your own Shodan plan. Asks Shodan about each public address behind your domains; never connects to them.',
         load: () => import('./surface/shodan.js'),
+    },
+    {
+        name: 'internetdb',
+        label: 'Shodan InternetDB',
+        kinds: ['port', 'service'],
+        requiresKey: false,
+        defaultEnabled: false,
+        note: 'Open ports, CPEs and known CVEs from Shodan\'s own scans, refreshed weekly. Asks InternetDB about each public address behind your domains; never connects to them. No key. Free for non-commercial use only: a commercial deployment needs a Shodan licence, or the keyed Shodan source.',
+        load: () => import('./surface/internetDb.js'),
     },
     {
         name: 'rdap',

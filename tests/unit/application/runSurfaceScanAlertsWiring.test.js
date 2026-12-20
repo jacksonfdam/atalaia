@@ -18,4 +18,5 @@ test('the default alert sender is sendSurfaceAlerts', async () => {
         collectableSurfaceSources: async () => [source],
     });
     expect(sendSurfaceAlerts).toHaveBeenCalledTimes(1);
+    expect(sendSurfaceAlerts).toHaveBeenCalledWith({ runId: 1 });
 });

@@ -263,6 +263,33 @@ describe('registration facts and the alerts they owe', () => {
         }
     });
 
+    test('an expiry RDAP did not confirm in this run is not owed (RDAP off, failing or redacting)', async () => {
+        const assetId = await asset();
+        const first = await runKinds(assetId, [item('expiry', '2027-01-05')]);
+        // A later run in which RDAP said nothing: the item keeps its old last_seen_run_id.
+        const later = await runs.startRun('surface');
+        await runs.finishRun(later.id, { status: 'ok' });
+        expect((await surface.owedSurfaceAlerts({ warnDays: 30, now: new Date('2026-12-20T00:00:00Z'), seenInRunId: later.id })).expiries).toEqual([]);
+        expect((await surface.owedSurfaceAlerts({ warnDays: 30, now: new Date('2026-12-20T00:00:00Z'), seenInRunId: first.run.id })).expiries).toHaveLength(1);
+    });
+
+    test('with registration alerts off, owed nameserver changes are dropped, so they cannot fire later as if current', async () => {
+        const assetId = await asset();
+        await runKinds(assetId, [ns('ns1.acme.com')]);
+        await runKinds(assetId, [ns('ns1.acme.com'), ns('rogue.example.net')]);
+        process.env.RECON_REGISTRATION_ALERTS_ENABLED = 'false';
+        invalidateSettings();
+        try {
+            const notify = jest.fn(async () => [{ channel: 'slack', ok: true }]);
+            expect(await sendSurfaceAlerts({ notifySurfaceAlert: notify })).toEqual({ sent: 0, failed: 0 });
+            expect(notify).not.toHaveBeenCalled();
+        } finally {
+            delete process.env.RECON_REGISTRATION_ALERTS_ENABLED;
+            invalidateSettings();
+        }
+        expect((await owed()).nameservers).toEqual([]);
+    });
+
     test('a non-owned or disabled asset owes nothing', async () => {
         const { rows: [row] } = await query(`INSERT INTO monitored_assets (kind, value, ownership) VALUES ('DOMAIN', 'partner.com', 'third_party') RETURNING id`);
         const assetId = Number(row.id);

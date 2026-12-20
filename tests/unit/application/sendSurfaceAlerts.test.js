@@ -20,8 +20,9 @@ describe('sendSurfaceAlerts', () => {
     test('does nothing while registration alerts are off', async () => {
         const d = deps({ owed: { nameservers: [ns()], expiries: [] }, settings: { 'reconMonitor.registrationAlertsEnabled': false } });
         expect(await sendSurfaceAlerts(d)).toEqual({ sent: 0, failed: 0 });
-        expect(d.owedSurfaceAlerts).not.toHaveBeenCalled();
         expect(d.notifySurfaceAlert).not.toHaveBeenCalled();
+        // The silenced nameserver change is dropped, not kept to fire later; an expiry is current state and stays.
+        expect(d.clearSurfaceAlerts).toHaveBeenCalledWith({ changeIds: [10, 11] });
     });
 
     test('sends a nameserver change and clears exactly its changes', async () => {
@@ -38,16 +39,22 @@ describe('sendSurfaceAlerts', () => {
         expect(d.clearSurfaceAlerts).toHaveBeenCalledWith({ itemIds: [7] });
     });
 
+    test('only expiries confirmed in the given run are asked for', async () => {
+        const d = deps();
+        await sendSurfaceAlerts({ ...d, runId: 42 });
+        expect(d.owedSurfaceAlerts).toHaveBeenCalledWith({ warnDays: 30, seenInRunId: 42 });
+    });
+
     test('reads the warning window from the setting', async () => {
         const d = deps({ settings: { 'reconMonitor.expiryWarnDays': 45 } });
         await sendSurfaceAlerts(d);
-        expect(d.owedSurfaceAlerts).toHaveBeenCalledWith({ warnDays: 45 });
+        expect(d.owedSurfaceAlerts).toHaveBeenCalledWith({ warnDays: 45, seenInRunId: undefined });
     });
 
     test('an unusable window falls back to 30 days', async () => {
         const d = deps({ settings: { 'reconMonitor.expiryWarnDays': 'soon' } });
         await sendSurfaceAlerts(d);
-        expect(d.owedSurfaceAlerts).toHaveBeenCalledWith({ warnDays: 30 });
+        expect(d.owedSurfaceAlerts).toHaveBeenCalledWith({ warnDays: 30, seenInRunId: undefined });
     });
 
     test('every channel failing leaves the alert owed', async () => {

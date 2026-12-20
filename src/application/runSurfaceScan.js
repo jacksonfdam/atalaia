@@ -114,7 +114,7 @@ export async function runSurfaceScan({ onProgress } = {}, deps = {}) {
         error: progress.errors.length ? progress.errors.slice(0, 5).join('; ') : null,
     });
     try {
-        await d.sendSurfaceAlerts();
+        await d.sendSurfaceAlerts({ runId: run.id });
     } catch (err) {
         // The alerts stay owed in the database and go out with the next run.
         logger.error({ err: err.message }, 'Sending registration alerts failed');

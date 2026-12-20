@@ -164,9 +164,13 @@ function dayStart(text) {
  * Nameserver changes are grouped per domain and run. An expiry is owed once its
  * date is within `warnDays` (or past) and it has not been warned about.
  *
- * @param {{ warnDays: number, now?: Date }} options
+ * With `seenInRunId`, an expiry is owed only if that run confirmed it: when RDAP is
+ * off, failing or redacting, the date on file may be stale (the domain may have been
+ * renewed since) and must not alert.
+ *
+ * @param {{ warnDays: number, now?: Date, seenInRunId?: number }} options
  */
-export async function owedSurfaceAlerts({ warnDays, now = new Date() }) {
+export async function owedSurfaceAlerts({ warnDays, now = new Date(), seenInRunId }) {
     const changeRows = await queryAll(
         `SELECT c.id, c.asset_id, c.run_id, c.value, c.change, a.value AS asset_value
            FROM recon_surface_changes c
@@ -200,7 +204,9 @@ export async function owedSurfaceAlerts({ warnDays, now = new Date() }) {
           WHERE i.kind = 'expiry' AND i.removed_at IS NULL AND i.alerted_at IS NULL
             AND i.value ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
             AND a.ownership = 'owned' AND a.enabled AND a.deleted_at IS NULL
-          ORDER BY i.id`
+            AND (@seenInRunId::bigint IS NULL OR i.last_seen_run_id = @seenInRunId::bigint)
+          ORDER BY i.id`,
+        { seenInRunId: seenInRunId ?? null }
     );
     const today = Date.parse(`${now.toISOString().slice(0, 10)}T00:00:00Z`);
     const expiries = [];

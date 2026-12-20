@@ -47,4 +47,9 @@ describe('surface source registry', () => {
         const names = (await registry.listSurfaceSources()).map(s => s.name);
         expect(names.indexOf('crtsh')).toBeLessThan(names.indexOf('certspotter'));
     });
+
+    test('the keyed Shodan source is listed before InternetDB, so the richer source owns a port both report', async () => {
+        const names = (await registry.listSurfaceSources()).map(s => s.name);
+        expect(names.indexOf('shodan')).toBeLessThan(names.indexOf('internetdb'));
+    });
 });

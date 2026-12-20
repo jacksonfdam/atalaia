@@ -193,7 +193,9 @@ Two events alert, through the same Slack, Teams, Discord and Telegram channels a
 - **The nameserver set changed.** One alert per domain and run, listing what was added and removed. The first observation of a domain's nameservers is the baseline and never alerts, and an unchanged set never alerts. A changed set is the classic sign of a hijacked domain.
 - **The expiry is near.** Once an expiry date is within `RECON_EXPIRY_WARN_DAYS` days (default 30), or already past, it alerts once. A renewal is a new date and arms it again.
 
-What is owed is recorded in the database in the same transaction as the change and cleared only after the alert went out, so a restart between the two neither loses nor repeats it. An alert stays owed while every configured channel fails; with no channel configured it is cleared rather than queued for ever. `RECON_REGISTRATION_ALERTS_ENABLED` (default on) switches the alerts off; they only ever fire while the `rdap` source is on.
+What is owed is recorded in the database in the same transaction as the change and cleared only after the alert went out, so a restart between the two neither loses nor repeats it. An alert stays owed while every configured channel fails; with no channel configured it is cleared rather than queued for ever. `RECON_REGISTRATION_ALERTS_ENABLED` (default on) switches the alerts off. While off, a nameserver change is dropped rather than kept, so it cannot fire a month later as if it were current. An expiry warning is sent only when the run that just finished confirmed the date through RDAP, so a stale date (RDAP off, failing or redacting, the domain renewed meanwhile) never alerts. Delivery is at least once: a crash between a successful send and clearing the record repeats the alert.
+
+A source that always fails for a domain (Cert Spotter with more than 10 pages of issuances, or rate limited at the same domain every run) keeps that kind's removals withheld for the domain, and the run stays `partial`, until it recovers or the source is turned off.
 
 | Method | Path | What it does |
 |--------|------|--------------|
