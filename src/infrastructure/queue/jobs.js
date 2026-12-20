@@ -38,6 +38,8 @@ export const QUEUES = {
     RECON_SCAN: 'recon.scan',
     /** Read the owned domains' attack surface from the passive sources and record what changed. */
     RECON_SURFACE: 'recon.surface',
+    /** Run the takeover and mail-security checks on the owned domains and apply what they found. */
+    RECON_CHECKS: 'recon.checks',
     /** Write the model's assessment of one new breach incident or recon finding, then send its alert. */
     INTEL_ASSESS_AND_NOTIFY: 'intel.assessAndNotify',
     /** Re-read the deepdarkCTI category files into the dark-web catalog. */
@@ -171,6 +173,14 @@ export const QUEUE_DEFINITIONS = [
         why: 'One collection at a time: two runs would each reconcile the same domains and write each change twice. Retried once, late, because the usual failure is a slow or rate-limiting source (crt.sh). Long expiry: a large domain on crt.sh alone can take a minute.',
     },
     {
+        name: QUEUES.RECON_CHECKS,
+        policy: 'exclusive',
+        retryLimit: 1,
+        retryDelay: 600,
+        expireInSeconds: 1800,
+        why: 'One run at a time: two would each apply the same results and could alert twice. Retried once, late, because the usual failure is a resolver having a bad moment. Long expiry: a domain with many subdomains is checked host by host.',
+    },
+    {
         name: QUEUES.DARKWEB_CATALOG_REFRESH,
         policy: 'exclusive',
         retryLimit: 1,
@@ -219,6 +229,12 @@ export const SCHEDULES = [
         setting: 'reconMonitor.surfaceCron',
         fallback: '0 4 * * *',
         enabledSetting: 'reconMonitor.surfaceEnabled',
+    },
+    {
+        queue: QUEUES.RECON_CHECKS,
+        setting: 'reconMonitor.checksCron',
+        fallback: '30 4 * * *',
+        enabledSetting: 'reconMonitor.checksEnabled',
     },
     {
         queue: QUEUES.DARKWEB_CATALOG_REFRESH,

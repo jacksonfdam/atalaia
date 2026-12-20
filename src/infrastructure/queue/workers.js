@@ -19,6 +19,7 @@ import { sweepChallenges } from '../auth/challengeStore.js';
 import { sweepSessions } from '../auth/sessionStore.js';
 import { collectBreachData } from '../../application/collectBreachData.js';
 import { runSurfaceScan } from '../../application/runSurfaceScan.js';
+import { runReconChecks } from '../../application/runReconChecks.js';
 import { runReconScan } from '../../application/runReconScan.js';
 import { assessAndNotify } from '../../application/assessAndNotify.js';
 import { refreshDarkwebCatalog } from '../../application/refreshDarkwebCatalog.js';
@@ -296,6 +297,20 @@ export async function registerWorkers() {
                 onProgress: progress => writeProgress(job.id, QUEUES.RECON_SURFACE, progress),
             });
             logger.info({ jobId: job.id, ...result, errors: undefined }, 'Surface scan finished');
+            return result;
+        })
+    );
+
+    // Takeover and mail-security checks. Exclusive: two runs would apply the same results twice.
+    await boss.work(
+        QUEUES.RECON_CHECKS,
+        { batchSize: 1 },
+        one(async job => {
+            logger.info({ jobId: job.id }, 'Recon checks started');
+            const result = await runReconChecks({
+                onProgress: progress => writeProgress(job.id, QUEUES.RECON_CHECKS, progress),
+            });
+            logger.info({ jobId: job.id, ...result, errors: undefined }, 'Recon checks finished');
             return result;
         })
     );
