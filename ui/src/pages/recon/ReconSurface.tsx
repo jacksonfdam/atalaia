@@ -6,17 +6,26 @@ import { useAssetScope } from '../../hooks/assetScope';
 import { Body, Empty, Loading, Notice, SeverityBadge, StatusBadge, Window, relativeTime } from '../../components/ui';
 import { AiRiskBadge } from '../../components/AssessmentPanel';
 import { Disclosure } from '../../components/monitor';
-import type { BreachScanState, ScopeAsset } from '../../types';
+import type { BreachScanState, ScopeAsset, SettingsPayload } from '../../types';
 import { ReconHead, ReconTabs, isNewSince, useLastDorkRun } from './ReconTabs';
-import type { DorkFindingView, SurfaceChange, SurfaceItem, SurfaceKind, SurfacePayload } from './types';
+import { daysUntil, unavailableOf } from '../../lib/registration';
+import type { DorkFindingView, SurfaceChange, SurfaceItem, SurfaceKind, SurfacePayload, SurfaceUnavailable } from './types';
 
 const KIND_LABEL: Record<SurfaceKind, string> = {
   subdomain: 'Subdomains discovered',
   certificate: 'Certificates',
   port: 'Open ports',
   service: 'Services',
+  registrar: 'Registrar',
+  nameserver: 'Nameservers',
+  status: 'Status',
+  expiry: 'Expiry',
 };
 const KINDS: SurfaceKind[] = ['subdomain', 'certificate', 'port', 'service'];
+/** The registration facts (RDAP), shown together in their own section rather than as lists. */
+const REGISTRATION_KINDS: SurfaceKind[] = ['registrar', 'nameserver', 'status', 'expiry'];
+/** The server's default for `reconMonitor.expiryWarnDays`, used until the setting loads. */
+const DEFAULT_EXPIRY_WARN_DAYS = 30;
 /** A section longer than this is cut, with a count of the rest. */
 const PER_KIND = 100;
 
@@ -38,6 +47,9 @@ export function ReconSurface({ onAuthLost }: { onAuthLost: () => void }) {
   const assets = useApi<{ assets: ScopeAsset[] }>('/search/assets', onAuthLost);
   const findings = useApi<{ findings: DorkFindingView[] }>(`/recon-monitor/findings?status=OPEN${scope}`, onAuthLost);
   const lastDork = useLastDorkRun(onAuthLost);
+  const settings = useApi<SettingsPayload>('/settings', onAuthLost);
+  const configuredDays = settings.data?.settings.find(item => item.key === 'reconMonitor.expiryWarnDays')?.value;
+  const warnDays = typeof configuredDays === 'number' && configuredDays >= 0 ? configuredDays : DEFAULT_EXPIRY_WARN_DAYS;
   const [busy, setBusy] = useState<number | null>(null);
   const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
 
@@ -97,6 +109,8 @@ export function ReconSurface({ onAuthLost }: { onAuthLost: () => void }) {
               asset={asset}
               items={data.items.filter(item => item.assetId === asset.id)}
               removed={data.removed.filter(change => change.assetId === asset.id)}
+              unavailable={unavailableOf(data.lastRun?.summary).filter(entry => entry.domain === asset.value)}
+              warnDays={warnDays}
               findings={fresh.filter(finding => finding.assetId === asset.id)}
               changedOnly={changedOnly}
               busy={busy}
@@ -138,6 +152,8 @@ function AssetSurface({
   asset,
   items,
   removed,
+  unavailable,
+  warnDays,
   findings,
   changedOnly,
   busy,
@@ -146,6 +162,8 @@ function AssetSurface({
   asset: ScopeAsset;
   items: SurfaceItem[];
   removed: SurfaceChange[];
+  unavailable: SurfaceUnavailable[];
+  warnDays: number;
   findings: DorkFindingView[];
   changedOnly: boolean;
   busy: number | null;
@@ -195,6 +213,8 @@ function AssetSurface({
             );
           })}
 
+          <Registration items={items} unavailable={unavailable} warnDays={warnDays} />
+
           {removed.length > 0 ? (
             <section className="surface-section">
               <p className="label-small">Gone since the last scan</p>
@@ -242,7 +262,7 @@ function AssetSurface({
             </section>
           ) : null}
 
-          {items.length === 0 && removed.length === 0 && findings.length === 0 ? (
+          {items.length === 0 && removed.length === 0 && findings.length === 0 && unavailable.length === 0 ? (
             <p className="muted" style={{ margin: 0 }}>
               {changedOnly ? 'Nothing changed since the last scan.' : 'Nothing collected for this domain yet.'}
             </p>
@@ -250,6 +270,48 @@ function AssetSurface({
         </Disclosure>
       </Body>
     </Window>
+  );
+}
+
+/**
+ * A domain's registration, from RDAP: registrar, nameservers, status and expiry,
+ * with the expiry's days left highlighted when it is near or past. A domain RDAP
+ * had no data for says why instead of showing an empty section.
+ */
+function Registration({ items, unavailable, warnDays }: { items: SurfaceItem[]; unavailable: SurfaceUnavailable[]; warnDays: number }) {
+  const facts = items.filter(item => REGISTRATION_KINDS.includes(item.kind));
+  if (facts.length === 0 && unavailable.length === 0) return null;
+  const expiry = facts.find(item => item.kind === 'expiry');
+  const left = expiry ? daysUntil(expiry.value) : null;
+
+  return (
+    <section className="surface-section">
+      <p className="label-small">Registration</p>
+      <ul className="surface-list">
+        {REGISTRATION_KINDS.map(kind => {
+          const rows = facts.filter(item => item.kind === kind);
+          if (rows.length === 0) return null;
+          return (
+            <li key={kind}>
+              <span className="muted">{KIND_LABEL[kind]}</span>
+              <span className="mono">{rows.map(row => row.value).join(', ')}</span>
+              {kind === 'expiry' && left !== null ? (
+                <span className={left <= warnDays ? 'badge warn' : 'muted'}>
+                  {left < 0 ? `expired ${-left} day${left === -1 ? '' : 's'} ago` : left === 0 ? 'expires today' : `${left} day${left === 1 ? '' : 's'} left`}
+                </span>
+              ) : null}
+              {rows.some(row => row.isNew) ? <span className="badge new">New</span> : null}
+            </li>
+          );
+        })}
+        {unavailable.length > 0 ? (
+          <li>
+            <span className="muted">No registration data</span>
+            <span>{[...new Set(unavailable.map(entry => entry.reason))].join('; ')}</span>
+          </li>
+        ) : null}
+      </ul>
+    </section>
   );
 }
 
