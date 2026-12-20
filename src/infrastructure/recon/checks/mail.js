@@ -115,7 +115,8 @@ export function parseDmarc(txtRecords) {
 /**
  * The DMARC record in force for a domain: its own, else its parent's (receivers
  * fall back to the organisational domain). Without a public-suffix list the
- * walk stops at two labels, and a miss on a multi-part suffix is ambiguous.
+ * walk stops at two labels, and never queries a known multi-part suffix
+ * (co.uk, com.br) itself: a record published at a suffix is not the domain's.
  */
 async function findDmarc(domain, ownAnswer, resolver) {
     const own = parseDmarc(recordsOf(ownAnswer));
@@ -123,12 +124,13 @@ async function findDmarc(domain, ownAnswer, resolver) {
     const labels = domain.split('.');
     for (let i = 1; labels.length - i >= 2; i += 1) {
         const parent = labels.slice(i).join('.');
+        if (MULTI_PART_SUFFIX.test(parent)) break;
         const answer = await resolver.txt(`_dmarc.${parent}`);
         if (answer.status === 'error') return { error: true };
         const parsed = parseDmarc(recordsOf(answer));
         if (parsed.kind !== 'none') return { parsed, from: parent };
     }
-    return { parsed: own, from: null, ambiguous: MULTI_PART_SUFFIX.test(labels.slice(-2).join('.')) };
+    return { parsed: own, from: null };
 }
 
 // ── DKIM ───────────────────────────────────────────────────────────────────
@@ -209,15 +211,16 @@ export async function evaluate(asset, { resolver }) {
         const evidence = parsed.record ? { record: parsed.record, ...(dmarc.from !== domain ? { inheritedFrom: dmarc.from } : {}) } : {};
         const missing = parsed.kind === 'none';
         add('mail.dmarc_missing', missing ? 'fail' : 'pass', {
-            verdict: missing && dmarc.ambiguous ? 'unverified' : 'confirmed',
-            reason: missing && dmarc.ambiguous ? 'the organisational domain could not be determined without a public-suffix list' : null,
             evidence,
         });
         add('mail.dmarc_invalid', parsed.kind === 'multiple' || parsed.kind === 'invalid' ? 'fail' : 'pass', { evidence });
-        add('mail.dmarc_monitor_only', parsed.kind === 'ok' && parsed.policy === 'none' ? 'fail' : 'pass', { evidence });
+        // A name that inherits its parent's record is held to the parent's sp, not its p.
+        const inherited = dmarc.from !== domain;
+        const effective = inherited ? (parsed.subdomainPolicy ?? parsed.policy) : parsed.policy;
+        add('mail.dmarc_monitor_only', parsed.kind === 'ok' && effective === 'none' ? 'fail' : 'pass', { evidence });
         add(
             'mail.dmarc_subdomain_open',
-            parsed.kind === 'ok' && parsed.policy !== 'none' && parsed.subdomainPolicy === 'none' ? 'fail' : 'pass',
+            !inherited && parsed.kind === 'ok' && parsed.policy !== 'none' && parsed.subdomainPolicy === 'none' ? 'fail' : 'pass',
             { evidence }
         );
     }

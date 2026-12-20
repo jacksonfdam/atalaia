@@ -177,11 +177,32 @@ describe('mail checks: DMARC', () => {
         expect(r['mail.dmarc_missing']).toMatchObject({ state: 'pass', evidence: { inheritedFrom: 'acme.com' } });
     });
 
-    test('a record missing everywhere on a multi-part suffix is unverified, on a plain apex it is confirmed', async () => {
+    test('a miss on a multi-part suffix is confirmed: the walk checks the registrable domain and stops before the suffix', async () => {
         const co = by(await run({ 'txt:app.acme.co.uk': ok(['v=spf1 -all']), 'mx:app.acme.co.uk': ok(MX) }, 'app.acme.co.uk'));
-        expect(co['mail.dmarc_missing']).toMatchObject({ state: 'fail', verdict: 'unverified' });
+        expect(co['mail.dmarc_missing']).toMatchObject({ state: 'fail', verdict: 'confirmed' });
+        const br = by(await run({ 'txt:empresa.com.br': ok(['v=spf1 -all']), 'mx:empresa.com.br': ok(MX), 'txt:_dmarc.empresa.com.br': { status: 'nodata' } }, 'empresa.com.br'));
+        expect(br['mail.dmarc_missing']).toMatchObject({ state: 'fail', verdict: 'confirmed' });
         const apex = by(await run({ 'txt:_dmarc.acme.com': { status: 'nodata' } }));
         expect(apex['mail.dmarc_missing']).toMatchObject({ state: 'fail', verdict: 'confirmed' });
+    });
+
+    test('a record published at a public suffix is never inherited', async () => {
+        const r = by(await run({
+            'txt:empresa.com.br': ok(['v=spf1 -all']), 'mx:empresa.com.br': ok(MX),
+            'txt:_dmarc.empresa.com.br': { status: 'nodata' }, 'txt:_dmarc.com.br': ok(['v=DMARC1; p=reject']),
+        }, 'empresa.com.br'));
+        expect(r['mail.dmarc_missing'].state).toBe('fail');
+    });
+
+    test('an inherited record is judged on sp, the policy that applies to the subdomain', async () => {
+        const base = { 'txt:app.acme.com': ok(['v=spf1 -all']), 'mx:app.acme.com': ok(MX) };
+        const sp = by(await run({ ...base, 'txt:_dmarc.acme.com': ok(['v=DMARC1; p=none; sp=reject']) }, 'app.acme.com'));
+        expect(sp['mail.dmarc_monitor_only'].state).toBe('pass');
+        const open = by(await run({ ...base, 'txt:_dmarc.acme.com': ok(['v=DMARC1; p=reject; sp=none']) }, 'app.acme.com'));
+        expect(open['mail.dmarc_monitor_only']).toMatchObject({ state: 'fail', severity: 'LOW' });
+        expect(open['mail.dmarc_subdomain_open'].state).toBe('pass');
+        const own = by(await run({ 'txt:_dmarc.acme.com': ok(['v=DMARC1; p=none; sp=reject']) }));
+        expect(own['mail.dmarc_monitor_only'].state).toBe('fail');
     });
 });
 
