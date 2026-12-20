@@ -1,4 +1,5 @@
 import { requestJson } from '../providers/searchHttp.js';
+import { MAX_SUBDOMAINS, MAX_CERTIFICATES, NAMES_KEPT, normaliseName, isSubdomainOf } from './ctCommon.js';
 
 /**
  * crt.sh — a public search over Certificate Transparency logs.
@@ -12,10 +13,6 @@ import { requestJson } from '../providers/searchHttp.js';
 
 // crt.sh is slow on a large domain; a CT query is not interactive.
 const TIMEOUT_MS = 60_000;
-const MAX_SUBDOMAINS = 1000;
-const MAX_CERTIFICATES = 200;
-const NAMES_KEPT = 20;
-const HOSTNAME = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/;
 
 export const kinds = ['subdomain', 'certificate'];
 
@@ -23,7 +20,7 @@ export const kinds = ['subdomain', 'certificate'];
 function namesOf(row) {
     return String(`${row.name_value ?? ''}\n${row.common_name ?? ''}`)
         .split(/\s+/)
-        .map(name => name.trim().toLowerCase().replace(/^\*\./, ''))
+        .map(normaliseName)
         .filter(Boolean);
 }
 
@@ -36,7 +33,7 @@ function namesOf(row) {
  */
 export function parseCertificates(domain, rows, { now = new Date() } = {}) {
     const apex = domain.toLowerCase();
-    const inScope = name => name !== apex && name.endsWith(`.${apex}`) && HOSTNAME.test(name);
+    const inScope = name => isSubdomainOf(apex, name);
 
     const subdomains = new Set();
     const certificates = new Map();
