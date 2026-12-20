@@ -14,10 +14,12 @@
  */
 
 import * as mail from './mail.js';
+import * as takeover from './takeover.js';
 
 /** @type {CheckFamily[]} */
 export const CHECK_FAMILIES = [
     { family: mail.family, checks: mail.checks, load: async () => mail },
+    { family: takeover.family, checks: takeover.checks, load: async () => takeover },
 ];
 
 export const SEVERITY_RANK = Object.freeze({ UNKNOWN: 0, LOW: 1, MEDIUM: 2, HIGH: 3, CRITICAL: 4 });
