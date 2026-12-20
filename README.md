@@ -36,7 +36,7 @@ The rest of the difference is disposition. It is read-only by construction, it r
 - **Repository correlation** — which repository a CVE lands in, and through which manifest file
 - **Triage where you already are** — Slack Block Kit and Telegram, both with Acknowledge and Resolve buttons
 - **Breach Monitor** — watch your own domains, emails, usernames, keywords, password hashes and IP addresses against free/open sources (Pwned Passwords, local datasets, HIBP), manual imports and licensed vendor feeds, with an optional model-written risk assessment on every new incident; off by default ([docs](docs/breach-monitor.md))
-- **Recon Monitor** — Google-dork reconnaissance against your own domains: a passive, outbound-free checklist, an in-console Advanced Dork Builder, and an opt-in active scan through sanctioned search APIs that can also search your opted-in keywords, emails and usernames on known leak sites ([docs](docs/recon-monitor.md))
+- **Recon Monitor** — Google-dork reconnaissance against your own domains: a passive, outbound-free checklist, an in-console Advanced Dork Builder, and an opt-in active scan through sanctioned search APIs that can also search your opted-in keywords, emails and usernames on known leak sites, plus opt-in takeover and mail-security (SPF/DMARC) checks on your domains' DNS ([docs](docs/recon-monitor.md))
 - **Dark web**: ransomware leak-site and onion search monitoring for your domains as Breach Monitor sources, and on-demand investigations over Tor that end in a cited report. Off by default ([docs](docs/dark-web.md))
 - **Weekly digest** — severity-grouped, by email and to a chat
 - **Plain-English explanations** — optional, from a local model (Ollama, LM Studio) or a hosted one
