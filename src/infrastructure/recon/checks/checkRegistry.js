@@ -13,7 +13,11 @@
  * @property {() => Promise<{ evaluate: Function }>} load
  */
 
+import * as mail from './mail.js';
+
 /** @type {CheckFamily[]} */
-export const CHECK_FAMILIES = [];
+export const CHECK_FAMILIES = [
+    { family: mail.family, checks: mail.checks, load: async () => mail },
+];
 
 export const SEVERITY_RANK = Object.freeze({ UNKNOWN: 0, LOW: 1, MEDIUM: 2, HIGH: 3, CRITICAL: 4 });
