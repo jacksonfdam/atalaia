@@ -30,6 +30,7 @@ const { query, queryOne } = await import('#app/infrastructure/db/pool.js');
 const runs = await import('#app/infrastructure/recon/reconRunStore.js');
 const surface = await import('#app/infrastructure/recon/surfaceStore.js');
 const registry = await import('#app/infrastructure/recon/surfaceSourceRegistry.js');
+const { sendSurfaceAlerts } = await import('#app/application/sendSurfaceAlerts.js');
 
 const KEY = { 'X-API-Key': 'test-api-key' };
 const BASE = '/api/v1/recon-monitor';
@@ -237,6 +238,29 @@ describe('registration facts and the alerts they owe', () => {
 
         await runKinds(assetId, []);
         expect((await owed(30)).expiries).toEqual([]);
+    });
+
+    test('end to end: a nameserver change is sent once, kept owed if it could not be sent, and never repeated', async () => {
+        const assetId = await asset();
+        await runKinds(assetId, [ns('ns1.acme.com')]);
+        await runKinds(assetId, [ns('ns1.acme.com'), ns('rogue.example.net')]);
+        process.env.RECON_REGISTRATION_ALERTS_ENABLED = 'true';
+        invalidateSettings();
+        try {
+            const down = jest.fn(async () => [{ channel: 'slack', ok: false }]);
+            expect(await sendSurfaceAlerts({ notifySurfaceAlert: down })).toEqual({ sent: 0, failed: 1 });
+            expect((await owed()).nameservers).toHaveLength(1);
+
+            const up = jest.fn(async () => [{ channel: 'slack', ok: true }]);
+            expect(await sendSurfaceAlerts({ notifySurfaceAlert: up })).toEqual({ sent: 1, failed: 0 });
+            expect(up).toHaveBeenCalledWith(expect.objectContaining({ type: 'nameservers', added: ['rogue.example.net'], removed: [] }));
+
+            expect(await sendSurfaceAlerts({ notifySurfaceAlert: up })).toEqual({ sent: 0, failed: 0 });
+            expect(up).toHaveBeenCalledTimes(1);
+        } finally {
+            delete process.env.RECON_REGISTRATION_ALERTS_ENABLED;
+            invalidateSettings();
+        }
     });
 
     test('a non-owned or disabled asset owes nothing', async () => {

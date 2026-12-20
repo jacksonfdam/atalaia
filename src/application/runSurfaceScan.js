@@ -2,6 +2,7 @@ import { collectableSurfaceSources } from '../infrastructure/recon/surfaceSource
 import { enabledAssets } from '../infrastructure/breach/monitoredAssetStore.js';
 import { startRun, finishRun } from '../infrastructure/recon/reconRunStore.js';
 import { reconcileSurface } from '../infrastructure/recon/surfaceStore.js';
+import { sendSurfaceAlerts } from './sendSurfaceAlerts.js';
 import { getSetting } from '../infrastructure/settings.js';
 import { AssetKind, AssetOwnership } from '../domain/enums/AssetKind.js';
 import { SourceRateLimited } from '../infrastructure/recon/surface/sourceErrors.js';
@@ -42,8 +43,7 @@ export async function runSurfaceScan({ onProgress } = {}, deps = {}) {
         startRun,
         finishRun,
         reconcileSurface,
-        // Wired to the real sender by the alerts task; a no-op until then.
-        sendSurfaceAlerts: async () => {},
+        sendSurfaceAlerts,
         ...deps,
     };
     if (!(await d.getSetting('reconMonitor.surfaceEnabled'))) return { skipped: 'surface collection is off' };
