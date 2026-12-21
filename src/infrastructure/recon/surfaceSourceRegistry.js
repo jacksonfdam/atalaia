@@ -16,8 +16,9 @@ import { describeProvider, resolveProviderKey } from './searchProviderConfig.js'
  * @typedef {object} SurfaceSourceDescriptor
  * @property {string} name
  * @property {string} label
- * @property {string[]} kinds        what it reports: subdomain, certificate, port, service
- * @property {boolean} requiresKey
+ * @property {string[]} kinds        what it reports (see SURFACE_KINDS)
+ * @property {boolean} requiresKey  the source cannot run without a key
+ * @property {boolean} [keyOptional] a key is accepted and lifts a limit, but the source runs without one
  * @property {boolean} defaultEnabled
  * @property {string} note           what it sends where, and any licence term the operator must know
  * @property {() => Promise<{ collect: Function }>} load
@@ -35,14 +36,17 @@ const REGISTRY = [
         load: () => import('./surface/crtsh.js'),
     },
     {
-        name: 'internetdb',
-        label: 'Shodan InternetDB',
-        kinds: ['port', 'service'],
+        name: 'certspotter',
+        label: 'Cert Spotter (SSLMate Certificate Transparency)',
+        kinds: ['subdomain'],
         requiresKey: false,
+        keyOptional: true,
         defaultEnabled: false,
-        note: 'Open ports, CPEs and known CVEs from Shodan\'s own scans, refreshed weekly. Asks InternetDB about each public address behind your domains; never connects to them. No key. Free for non-commercial use only: a commercial deployment needs a Shodan licence, or the keyed Shodan source.',
-        load: () => import('./surface/internetDb.js'),
+        note: 'A second Certificate Transparency search, so a crt.sh outage does not blind the subdomain list. Sends each owned domain name (and the key, if you set one) to api.certspotter.com. Subdomains only. A key is optional: without one, queries are rate limited by SSLMate. Their terms of use have not been reviewed: check them before enabling this in a commercial deployment.',
+        load: () => import('./surface/certspotter.js'),
     },
+    // Order matters: the first source to report an item owns it. The keyed Shodan source
+    // is richer than InternetDB (transport, product, version), so it comes first.
     {
         name: 'shodan',
         label: 'Shodan (API key)',
@@ -52,9 +56,31 @@ const REGISTRY = [
         note: 'Open ports with product and version from Shodan\'s host API, under your own Shodan plan. Asks Shodan about each public address behind your domains; never connects to them.',
         load: () => import('./surface/shodan.js'),
     },
+    {
+        name: 'internetdb',
+        label: 'Shodan InternetDB',
+        kinds: ['port', 'service'],
+        requiresKey: false,
+        defaultEnabled: false,
+        note: 'Open ports, CPEs and known CVEs from Shodan\'s own scans, refreshed weekly. Asks InternetDB about each public address behind your domains; never connects to them. No key. Free for non-commercial use only: a commercial deployment needs a Shodan licence, or the keyed Shodan source.',
+        load: () => import('./surface/internetDb.js'),
+    },
+    {
+        name: 'rdap',
+        label: 'RDAP (domain registration)',
+        kinds: ['registrar', 'nameserver', 'status', 'expiry'],
+        requiresKey: false,
+        defaultEnabled: false,
+        note: 'The registry\'s own record of each owned domain: registrar, nameservers, status flags and expiry date, and alerts when the nameservers change or the expiry is near. Asks the domain\'s registry (found through IANA\'s bootstrap file) about the domain name. Reads no contact data and stores none. The asset must be the registered domain: a subdomain has no registration record. No key.',
+        load: () => import('./surface/rdap.js'),
+    },
 ];
 
-export const SURFACE_KINDS = Object.freeze(['subdomain', 'certificate', 'port', 'service']);
+export const SURFACE_KINDS = Object.freeze([
+    'subdomain', 'certificate', 'port', 'service',
+    // Registration facts (RDAP): one item per fact, so a changed nameserver set is a plain add/remove.
+    'registrar', 'nameserver', 'status', 'expiry',
+]);
 
 async function unconfiguredReason(source) {
     if (!source.requiresKey) return null;
@@ -89,7 +115,7 @@ export async function describeSurfaceSources() {
     const sources = await listSurfaceSources();
     return Promise.all(
         sources.map(async source => {
-            const cfg = source.requiresKey ? await describeProvider(source.name) : null;
+            const cfg = source.requiresKey || source.keyOptional ? await describeProvider(source.name) : null;
             return {
                 name: source.name,
                 label: source.label,
@@ -98,6 +124,7 @@ export async function describeSurfaceSources() {
                 enabled: source.enabled,
                 defaultEnabled: source.defaultEnabled,
                 requiresKey: source.requiresKey,
+                keyOptional: source.keyOptional === true,
                 unconfiguredReason: await unconfiguredReason(source),
                 hasKey: cfg?.hasKey ?? false,
                 keyHint: cfg?.hint ?? null,
@@ -112,9 +139,10 @@ export function isSurfaceSource(name) {
     return REGISTRY.some(source => source.name === name);
 }
 
-/** @param {string} name */
-export function surfaceSourceRequiresKey(name) {
-    return REGISTRY.find(source => source.name === name)?.requiresKey === true;
+/** Whether a source accepts a key at all (required or optional). @param {string} name */
+export function surfaceSourceTakesKey(name) {
+    const source = REGISTRY.find(entry => entry.name === name);
+    return source?.requiresKey === true || source?.keyOptional === true;
 }
 
 /** Turn a source on or off. Persisted. */

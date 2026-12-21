@@ -201,7 +201,7 @@ already a dependency before deciding.
 
 ### Data
 
-`db/migrations/027_recon_checks.sql` (additive, one transaction, behind the
+`db/migrations/029_recon_checks.sql` (additive, one transaction, behind the
 migration lock):
 
 - Widen `recon_runs.kind` CHECK to include `'checks'`.

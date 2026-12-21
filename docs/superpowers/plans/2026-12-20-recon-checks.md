@@ -121,7 +121,7 @@ Failure modes the spec implies but a straight reading would not test; each has a
 ### Task 6: Migration and check store
 
 **Files:**
-- Create: `db/migrations/027_recon_checks.sql`, `src/infrastructure/recon/reconCheckStore.js`
+- Create: `db/migrations/029_recon_checks.sql`, `src/infrastructure/recon/reconCheckStore.js`
 - Modify: `src/infrastructure/recon/reconRunStore.js` (JSDoc kind `'dork'|'surface'|'checks'`)
 - Test: `tests/integration/recon/checkStore.test.js`
 

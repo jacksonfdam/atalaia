@@ -174,3 +174,44 @@ export async function notifyReconCheck(check) {
         telegram: toTelegram(check, summary.text),
     });
 }
+
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/**
+ * The message for a registration alert: `{ type: 'nameservers', assetValue,
+ * added, removed }` or `{ type: 'expiry', assetValue, date, daysLeft }`.
+ * Registration data holds no contact details here, so there is nothing to mask.
+ */
+export function summarizeSurfaceAlert(alert) {
+    if (alert.type === 'nameservers') {
+        const title = `Nameservers changed — ${alert.assetValue}`;
+        const lines = [
+            `🔴 ${title}`,
+            alert.added?.length ? `Added: ${alert.added.join(', ')}` : null,
+            alert.removed?.length ? `Removed: ${alert.removed.join(', ')}` : null,
+            'If you did not make this change, check the registrar account now: a changed nameserver set can mean the domain was hijacked.',
+        ].filter(Boolean);
+        return { title, text: lines.join('\n') };
+    }
+    const title = `Domain expiry — ${alert.assetValue}`;
+    const when =
+        alert.daysLeft > 0 ? `expires in ${plural(alert.daysLeft, 'day')}`
+        : alert.daysLeft === 0 ? 'expires today'
+        : `expired ${plural(-alert.daysLeft, 'day')} ago`;
+    return { title, text: [`🟠 ${title}`, `${alert.assetValue} ${when} (${alert.date}).`, 'Renew it, or confirm it is meant to lapse.'].join('\n') };
+}
+
+/**
+ * Alert every configured channel about one registration event.
+ * @returns {Promise<Array<{ channel: string, ok: boolean }>>}
+ */
+export async function notifySurfaceAlert(alert) {
+    const summary = summarizeSurfaceAlert(alert);
+    const ref = { id: `surface-${alert.type}-${alert.assetValue}` };
+    return deliver({
+        slack: toSlack(ref, summary.text),
+        teams: toTeams(ref, summary, summary.text),
+        discord: toDiscord(ref, summary.text),
+        telegram: toTelegram(ref, summary.text),
+    });
+}

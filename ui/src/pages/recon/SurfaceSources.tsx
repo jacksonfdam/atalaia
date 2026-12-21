@@ -6,7 +6,8 @@ import type { SurfaceSourceView } from './types';
 
 /**
  * The attack surface's passive sources: Certificate Transparency for
- * subdomains and certificates, InternetDB and Shodan for ports and services.
+ * subdomains and certificates, InternetDB and Shodan for ports and services,
+ * RDAP for a domain's registration.
  * Each one reads a third party's published data and never sends a packet to
  * the hosts. A key is write-only: stored encrypted, shown as a hint, and
  * read-only when the environment pins it (the API answers 409).
@@ -70,7 +71,12 @@ export function SurfaceSources({ onAuthLost }: { onAuthLost: () => void }) {
                   {source.note}
                 </p>
                 {source.enabled && source.unconfiguredReason ? <p className="muted">{source.unconfiguredReason}</p> : null}
-                {source.requiresKey ? (
+                {source.keyOptional ? (
+                  <p className="muted" style={{ fontSize: '0.68rem', margin: '0.2rem 0' }}>
+                    Key optional: without one, queries are rate limited.
+                  </p>
+                ) : null}
+                {source.requiresKey || source.keyOptional ? (
                   <>
                     <div className="row" style={{ gap: '0.5rem' }}>
                       <span className="mono" style={{ fontSize: '0.62rem' }}>

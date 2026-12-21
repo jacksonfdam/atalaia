@@ -1412,6 +1412,11 @@ button.link {
   background: var(--cyan);
 }
 
+.badge.warn {
+  color: var(--win-black);
+  background: var(--orange);
+}
+
 .removed {
   text-decoration: line-through;
 }

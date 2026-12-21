@@ -279,7 +279,7 @@ export function ReconAsset({ onAuthLost }: { onAuthLost: () => void }) {
   );
 }
 
-const EMPTY_SURFACE: Record<SurfaceKind, string> = {
+const EMPTY_SURFACE: Partial<Record<SurfaceKind, string>> = {
   port: 'No open port reported. Ports come from the InternetDB and Shodan sources, off by default, under Providers.',
   service: 'No service reported. Services come from the InternetDB and Shodan sources, off by default, under Providers.',
   certificate: 'No unexpired certificate found in the Certificate Transparency logs yet.',
@@ -292,7 +292,7 @@ function SurfaceTable({ surface, kind, loading }: { surface: SurfacePayload | nu
     return <Empty>Attack surface collection is off. Turn it on under Settings → General; it reads passive sources only.</Empty>;
   }
   const rows = (surface?.items ?? []).filter(item => item.kind === kind);
-  if (rows.length === 0) return <Empty>{EMPTY_SURFACE[kind]}</Empty>;
+  if (rows.length === 0) return <Empty>{EMPTY_SURFACE[kind] ?? 'Nothing reported yet.'}</Empty>;
   return (
     <>
       <ul className="surface-list">

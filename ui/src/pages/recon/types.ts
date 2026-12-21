@@ -94,7 +94,15 @@ export interface DorkFindingView {
   notifiedChannels?: { channel: string; ok: boolean }[] | null;
 }
 
-export type SurfaceKind = 'subdomain' | 'certificate' | 'port' | 'service';
+export type SurfaceKind = 'subdomain' | 'certificate' | 'port' | 'service' | 'registrar' | 'nameserver' | 'status' | 'expiry';
+
+/** A source that answered for a domain but has no data for one kind (a redacted or unregistered name). Not an error. */
+export interface SurfaceUnavailable {
+  domain: string;
+  source: string;
+  kind: SurfaceKind;
+  reason: string;
+}
 
 /** One thing the passive sources say an owned domain exposes. */
 export interface SurfaceItem {
@@ -149,6 +157,8 @@ export interface SurfaceSourceView {
   enabled: boolean;
   defaultEnabled: boolean;
   requiresKey: boolean;
+  /** A key is accepted and lifts a limit, but the source runs without one. */
+  keyOptional: boolean;
   unconfiguredReason: string | null;
   hasKey: boolean;
   keyHint: string | null;

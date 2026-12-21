@@ -8,6 +8,10 @@ import { queryAll, queryOne, withTransaction } from '../db/pool.js';
  * is upserted, and anything of those kinds not returned this run is marked
  * removed. The caller only reconciles a kind when every source for it answered,
  * so a source that failed never reads as "everything disappeared".
+ *
+ * A change to a domain's nameserver set owes an alert (`alert_owed`), recorded in
+ * the same transaction as the change; the first nameserver observation is the
+ * baseline and owes nothing. An expiry is warned about once (`alerted_at`).
  */
 
 function toItem(row) {
@@ -45,6 +49,16 @@ function toChange(row) {
  */
 export async function reconcileSurface({ assetId, runId, kinds, items }) {
     return withTransaction(async client => {
+        // The baseline: a domain that has never had a nameserver item before this run.
+        const hadNameservers = Boolean(
+            await queryOne(
+                `SELECT 1 AS present FROM recon_surface_items
+                  WHERE asset_id = @assetId AND kind = 'nameserver' AND first_seen_run_id IS DISTINCT FROM @runId
+                  LIMIT 1`,
+                { assetId, runId },
+                client
+            )
+        );
         const added = [];
         for (const item of items) {
             // New, or back after being removed: either way it appeared this run.
@@ -86,9 +100,9 @@ export async function reconcileSurface({ assetId, runId, kinds, items }) {
         for (const [change, rows] of [['added', added], ['removed', removed]]) {
             for (const { kind, value } of rows) {
                 await queryOne(
-                    `INSERT INTO recon_surface_changes (asset_id, run_id, kind, value, change)
-                     VALUES (@assetId, @runId, @kind, @value, @change) RETURNING id`,
-                    { assetId, runId, kind, value, change },
+                    `INSERT INTO recon_surface_changes (asset_id, run_id, kind, value, change, alert_owed)
+                     VALUES (@assetId, @runId, @kind, @value, @change, @owed) RETURNING id`,
+                    { assetId, runId, kind, value, change, owed: kind === 'nameserver' && hadNameservers },
                     client
                 );
             }
@@ -130,4 +144,93 @@ export async function listChanges({ assetId = null, runId = null, limit = 200 } 
         params
     );
     return rows.map(toChange);
+}
+
+const EXPIRY_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const DAY_MS = 86_400_000;
+
+/** `YYYY-MM-DD` to a UTC midnight timestamp, or null for anything that is not a real calendar date. */
+function dayStart(text) {
+    if (!EXPIRY_DATE.test(text)) return null;
+    const at = Date.parse(`${text}T00:00:00Z`);
+    return Number.isNaN(at) || new Date(at).toISOString().slice(0, 10) !== text ? null : at;
+}
+
+/**
+ * The registration alerts that are owed, read from the database (never from
+ * memory) so a restart between recording and sending loses nothing. Owned,
+ * enabled domains only.
+ *
+ * Nameserver changes are grouped per domain and run. An expiry is owed once its
+ * date is within `warnDays` (or past) and it has not been warned about.
+ *
+ * With `seenInRunId`, an expiry is owed only if that run confirmed it: when RDAP is
+ * off, failing or redacting, the date on file may be stale (the domain may have been
+ * renewed since) and must not alert.
+ *
+ * @param {{ warnDays: number, now?: Date, seenInRunId?: number }} options
+ */
+export async function owedSurfaceAlerts({ warnDays, now = new Date(), seenInRunId }) {
+    const changeRows = await queryAll(
+        `SELECT c.id, c.asset_id, c.run_id, c.value, c.change, a.value AS asset_value
+           FROM recon_surface_changes c
+           JOIN monitored_assets a ON a.id = c.asset_id
+          WHERE c.alert_owed AND c.kind = 'nameserver'
+            AND a.ownership = 'owned' AND a.enabled AND a.deleted_at IS NULL
+          ORDER BY c.id`
+    );
+    const groups = new Map();
+    for (const row of changeRows) {
+        const key = `${row.asset_id}:${row.run_id}`;
+        if (!groups.has(key)) {
+            groups.set(key, {
+                assetId: Number(row.asset_id),
+                assetValue: row.asset_value,
+                runId: row.run_id === null ? null : Number(row.run_id),
+                added: [],
+                removed: [],
+                changeIds: [],
+            });
+        }
+        const group = groups.get(key);
+        (row.change === 'added' ? group.added : group.removed).push(row.value);
+        group.changeIds.push(Number(row.id));
+    }
+
+    const expiryRows = await queryAll(
+        `SELECT i.id, i.asset_id, i.value, a.value AS asset_value
+           FROM recon_surface_items i
+           JOIN monitored_assets a ON a.id = i.asset_id
+          WHERE i.kind = 'expiry' AND i.removed_at IS NULL AND i.alerted_at IS NULL
+            AND i.value ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+            AND a.ownership = 'owned' AND a.enabled AND a.deleted_at IS NULL
+            AND (@seenInRunId::bigint IS NULL OR i.last_seen_run_id = @seenInRunId::bigint)
+          ORDER BY i.id`,
+        { seenInRunId: seenInRunId ?? null }
+    );
+    const today = Date.parse(`${now.toISOString().slice(0, 10)}T00:00:00Z`);
+    const expiries = [];
+    for (const row of expiryRows) {
+        const at = dayStart(row.value);
+        if (at === null) continue;
+        const daysLeft = Math.round((at - today) / DAY_MS);
+        if (daysLeft <= warnDays) {
+            expiries.push({ itemId: Number(row.id), assetId: Number(row.asset_id), assetValue: row.asset_value, date: row.value, daysLeft });
+        }
+    }
+    return { nameservers: [...groups.values()], expiries };
+}
+
+/**
+ * Record that alerts were sent: the changes stop being owed, the expiry items
+ * are marked as warned about.
+ * @param {{ changeIds?: number[], itemIds?: number[] }} ids
+ */
+export async function clearSurfaceAlerts({ changeIds = [], itemIds = [] } = {}) {
+    if (changeIds.length > 0) {
+        await queryAll('UPDATE recon_surface_changes SET alert_owed = false WHERE id = ANY(@ids) RETURNING id', { ids: changeIds });
+    }
+    if (itemIds.length > 0) {
+        await queryAll('UPDATE recon_surface_items SET alerted_at = now() WHERE id = ANY(@ids) RETURNING id', { ids: itemIds });
+    }
 }
