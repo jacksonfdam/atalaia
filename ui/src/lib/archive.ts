@@ -17,6 +17,13 @@ export function onlyInArchive(hosts: SurfaceItem[], subdomains: SurfaceItem[]): 
   return hosts.filter(host => host.alsoLive !== true && !live.has(host.value));
 }
 
+/** Archived items first seen in the latest run that the archive section would show. */
+export function newInArchive(items: SurfaceItem[]): number {
+  const hosts = onlyInArchive(items.filter(item => item.kind === 'archived_host'), items.filter(item => item.kind === 'subdomain'));
+  const urls = items.filter(item => item.kind === 'archived_url');
+  return [...hosts, ...urls].filter(item => item.isNew).length;
+}
+
 /** Archived URLs grouped by their rule's category, worst first. */
 export function groupByCategory(urls: SurfaceItem[]): Array<{ category: string; items: SurfaceItem[] }> {
   const groups = new Map<string, SurfaceItem[]>();

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { archiveLink, groupByCategory, onlyInArchive, truncationOf } from './archive';
+import { archiveLink, groupByCategory, newInArchive, onlyInArchive, truncationOf } from './archive';
 import type { SurfaceItem } from '../pages/recon/types';
 
 const item = (over: Partial<SurfaceItem> & { details?: Record<string, unknown> }): SurfaceItem => ({
@@ -53,5 +53,21 @@ describe('truncationOf', () => {
   test('tolerates a missing or malformed summary', () => {
     expect(truncationOf(undefined, 'acme.com')).toEqual([]);
     expect(truncationOf({ truncated: 'x' }, 'acme.com')).toEqual([]);
+  });
+});
+
+describe('newInArchive', () => {
+  test('counts new archived URLs and new archived hosts that are not live', () => {
+    const items = [
+      item({ id: 1, isNew: true }),
+      item({ id: 2, isNew: false }),
+      item({ id: 3, kind: 'archived_host', value: 'old.acme.com', isNew: true }),
+      item({ id: 4, kind: 'archived_host', value: 'www.acme.com', isNew: true, alsoLive: true }),
+      item({ id: 5, kind: 'subdomain', value: 'api.acme.com', isNew: true }),
+    ];
+    expect(newInArchive(items)).toBe(2);
+  });
+  test('is zero when nothing archived is new', () => {
+    expect(newInArchive([item({ isNew: false })])).toBe(0);
   });
 });

@@ -9,7 +9,7 @@ import { Disclosure } from '../../components/monitor';
 import type { BreachScanState, ScopeAsset, SettingsPayload } from '../../types';
 import { ReconHead, ReconTabs, isNewSince, useLastDorkRun } from './ReconTabs';
 import { daysUntil, unavailableOf } from '../../lib/registration';
-import { archiveLink, groupByCategory, onlyInArchive, truncationOf } from '../../lib/archive';
+import { archiveLink, groupByCategory, newInArchive, onlyInArchive, truncationOf } from '../../lib/archive';
 import type { DorkFindingView, SurfaceChange, SurfaceItem, SurfaceKind, SurfacePayload, SurfaceUnavailable } from './types';
 
 const KIND_LABEL: Record<SurfaceKind, string> = {
@@ -181,22 +181,25 @@ function AssetSurface({
   const added = live.filter(item => item.isNew).length;
   const changes = added + removed.length + findings.length;
   const quiet = changes === 0;
+  // Archive items never join the live count, but a new one is still something to look at.
+  const archived = newInArchive(items);
+  const archiveNote = archived > 0 ? `${archived} new in the archive` : null;
 
   return (
     <Window
       title={`SURFACE.IDX — ${asset.value.toUpperCase()}`}
-      note={quiet ? 'STABLE' : `${changes} NEW`}
+      note={quiet ? (archiveNote ? `STABLE · ${archived} IN ARCHIVE` : 'STABLE') : `${changes} NEW`}
       accent={quiet ? 'var(--cyan)' : 'var(--orange)'}
     >
       <Body>
         <Disclosure
-          open={!quiet}
+          open={!quiet || archived > 0}
           summary={
             <>
               <span className="mono">{asset.value}</span> <span className="badge">owned</span>
             </>
           }
-          note={quiet ? 'Nothing changed since the last scan' : `${changes} change${changes === 1 ? '' : 's'} since the last scan`}
+          note={quiet ? (archiveNote ?? 'Nothing changed since the last scan') : `${changes} change${changes === 1 ? '' : 's'} since the last scan`}
         >
           {KINDS.map(kind => {
             const rows = items.filter(item => item.kind === kind);
