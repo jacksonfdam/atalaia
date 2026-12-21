@@ -7,7 +7,7 @@ It runs in two modes, and both ship:
 - **Passive (checklist)** — on by default, outbound-free. It scopes every catalog dork to a domain you give it and renders a ready-to-click Google search URL. Your browser does the searching; Atalaia only builds the links. There is no key, no provider, and nothing leaves the box.
 - **Active (scan)** — opt-in, off until you add a provider key. It runs the enabled dorks against a configured search API (SerpAPI, Bing, Google CSE) for every monitored domain, records what comes back as findings, and alerts on genuinely new exposures.
 
-A third, **attack surface**, is opt-in too (`RECON_SURFACE_ENABLED`, default **off**): it reads what public, passive sources already say about your owned domains — subdomains and certificates from Certificate Transparency logs, and, if you turn those sources on, the open ports and services Shodan has already seen — and records what changed since the last run. See [Attack surface](#attack-surface).
+A third, **attack surface**, is opt-in too (`RECON_SURFACE_ENABLED`, default **off**): it reads what public, passive sources already say about your owned domains — subdomains and certificates from Certificate Transparency logs, and, if you turn those sources on, the open ports and services Shodan has already seen and each domain's registration (RDAP) — and records what changed since the last run. See [Attack surface](#attack-surface).
 
 The feature flag is `RECON_MONITOR_ENABLED` (default **on** — the passive checklist is safe). The active scan has its own switch, `RECON_SCAN_ENABLED` (default **off**). While the feature is off every `/recon-monitor/*` route answers `403 feature_disabled`.
 
@@ -171,14 +171,31 @@ Every source is **passive**: it reads a third party's published data and never s
 | Source | Reports | Key | Notes |
 |--------|---------|-----|-------|
 | `crtsh` | subdomains, certificates | none | Searches the public Certificate Transparency logs through crt.sh. Every publicly trusted certificate is logged, so the names on your certificates map your subdomains, and an unexpected new certificate is worth a look. Only unexpired certificates are kept. |
+| `certspotter` | subdomains | optional (`CERTSPOTTER_API_KEY`) | Cert Spotter (SSLMate): a second Certificate Transparency search, so a crt.sh outage no longer blinds the subdomain list. **Off by default.** Without a key, SSLMate rate limits the queries; a throttled run stops asking for the rest of that run and is marked `partial`. A domain with more than 10 pages of issuances fails honestly rather than returning a partial list. It reports subdomains only: its certificate serial format has not been checked against crt.sh's, and a mismatch would show every certificate as removed and added on every run. SSLMate's terms of use have not been reviewed: check them before enabling it in a commercial deployment. |
 | `internetdb` | ports, services | none | Shodan InternetDB: the open ports, CPEs, tags and known CVEs Shodan's own scans saw on an address, refreshed weekly. **Off by default.** Free for non-commercial use only — a commercial deployment needs a Shodan licence, or the keyed source below. |
 | `shodan` | ports, services | `SHODAN_API_KEY` | Shodan's host API under your own plan: each open port with its transport, product and version. **Off by default**; the key is encrypted at rest and never returned. |
+| `rdap` | registrar, nameservers, status, expiry | none | The registry's own record of the domain, found through [IANA's RDAP bootstrap file](https://data.iana.org/rdap/dns.json). **Off by default.** See [Registration watch](#registration-watch). |
 
 The port sources need addresses. Each run resolves the apex and the subdomains Certificate Transparency found (at most 50 names, IPv4) through the system resolver — the same DNS lookup any visitor makes — and asks InternetDB or Shodan about each public address. Private and reserved addresses are dropped before anything is asked. **No packet is ever sent to your hosts**: Atalaia does not port-scan, banner-grab or connect to them; what it reports is what Shodan already saw. Ports and services are only as fresh as Shodan's last scan, and a host Shodan has not scanned reports nothing rather than reading as closed.
 
 Each run is recorded (`GET /recon-monitor/runs?kind=surface`, and `kind=dork` for the active scan, which is recorded the same way), and each item keeps the run it was first and last seen in. An item the sources stop returning is marked removed rather than deleted, and comes back as new if it reappears. Each appearance and disappearance is kept in the change history.
 
-A kind is reconciled only when every source that reports it answered for that domain: a source that failed leaves its items as they were, so an outage never reads as the surface shrinking, and the run is marked `partial` with the reason.
+Redundant sources add; they never subtract. Whatever any source found is always recorded, and when two sources report the same item the first in registry order owns it (its details are never merged). A kind has its missing items marked removed only when **every** source that reports it answered for that domain, with data: a source that failed leaves that kind's existing items as they were, so an outage never reads as the surface shrinking, and the run is marked `partial` with the reason. With one source per kind this is the behaviour it always had.
+
+### Registration watch
+
+The `rdap` source records four facts per owned domain as surface items, so the change history covers them: the **registrar** name, each **nameserver**, each **status** flag, and the **expiry** date. It asks the domain's own registry, found through IANA's bootstrap file (cached for 24 hours), and the only thing sent is the domain name. **Contact data is never read, so none is stored**: the registrant, administrative and technical entities of a response are ignored.
+
+The asset must be the registered domain: it is looked up as written, with no public-suffix list and no mapping from a subdomain to its parent. A subdomain, a top-level domain with no RDAP server, or a name the registry has no record of has **no registration data**. That is not an error and the run stays `ok`; the run's `summary.unavailable` lists each domain, source, kind and reason, the console shows it on the domain, and the kind is neither reconciled nor alerted. The same holds when a registry redacts or omits a fact (nameservers, say): that kind is unavailable for the run, and its existing items are left alone. A registry that answers badly (an error, a timeout, an unreachable bootstrap file) fails the source for that domain like any other.
+
+Two events alert, through the same Slack, Teams, Discord and Telegram channels as exposures, for owned domains only:
+
+- **The nameserver set changed.** One alert per domain and run, listing what was added and removed. The first observation of a domain's nameservers is the baseline and never alerts, and an unchanged set never alerts. A changed set is the classic sign of a hijacked domain.
+- **The expiry is near.** Once an expiry date is within `RECON_EXPIRY_WARN_DAYS` days (default 30), or already past, it alerts once. A renewal is a new date and arms it again.
+
+What is owed is recorded in the database in the same transaction as the change and cleared only after the alert went out, so a restart between the two neither loses nor repeats it. An alert stays owed while every configured channel fails; with no channel configured it is cleared rather than queued for ever. `RECON_REGISTRATION_ALERTS_ENABLED` (default on) switches the alerts off. While off, a nameserver change is dropped rather than kept, so it cannot fire a month later as if it were current. An expiry warning is sent only when the run that just finished confirmed the date through RDAP, so a stale date (RDAP off, failing or redacting, the domain renewed meanwhile) never alerts. Delivery is at least once: a crash between a successful send and clearing the record repeats the alert.
+
+A source that always fails for a domain (Cert Spotter with more than 10 pages of issuances, or rate limited at the same domain every run) keeps that kind's removals withheld for the domain, and the run stays `partial`, until it recovers or the source is turned off.
 
 | Method | Path | What it does |
 |--------|------|--------------|
@@ -190,7 +207,7 @@ A kind is reconciled only when every source that reports it answered for that do
 
 Surface changes do not alert: they are shown in the console, beside the findings.
 
-**In the console**, the Recon section's **Surface** tab shows one window per owned domain. It opens on *only what changed since the last scan*: subdomains, certificates, ports and services the last run added (marked **New**), what it no longer saw, and recon findings first seen since the last active scan, with *Acknowledge* and *Resolve* in place. Turn the filter off to see everything. A third-party domain is listed as such and never searched. A domain's own page carries **Ports**, **Services**, **Certificates** and **Change history** tabs beside the finding's, so the surface is there even for a domain with no findings. The sources, their switches and the Shodan key are under **Recon → Providers**.
+**In the console**, the Recon section's **Surface** tab shows one window per owned domain. It opens on *only what changed since the last scan*: subdomains, certificates, ports and services the last run added (marked **New**), what it no longer saw, and recon findings first seen since the last active scan, with *Acknowledge* and *Resolve* in place. Turn the filter off to see everything. A third-party domain is listed as such and never searched. Each domain also gets a **Registration** section (registrar, nameservers, status and the expiry with its days left, highlighted inside the warning window) when the `rdap` source is on. A domain's own page carries **Ports**, **Services**, **Certificates** and **Change history** tabs beside the finding's, so the surface is there even for a domain with no findings. The sources, their switches and the Shodan key are under **Recon → Providers**.
 
 ## MCP tools
 
@@ -207,5 +224,8 @@ Agents at `/mcp` get four recon tools: `recon_list_dorks`, `recon_checklist` (ou
 | `RECON_NOTIFY_MIN_SEVERITY` | `HIGH` | lowest severity a new exposure alerts on |
 | `RECON_SURFACE_ENABLED` | `false` | arms the attack surface collection |
 | `RECON_SURFACE_CRON` | `0 4 * * *` | attack surface cadence |
+| `RECON_REGISTRATION_ALERTS_ENABLED` | `true` | alerts on a changed nameserver set and a near expiry (only while `rdap` is on) |
+| `RECON_EXPIRY_WARN_DAYS` | `30` | how many days before expiry to alert, once |
+| `CERTSPOTTER_API_KEY` | — | pins the optional Cert Spotter key (makes the console field read-only) |
 | `SHODAN_API_KEY` | — | pins the Shodan source's key (makes the console field read-only) |
 | `SERPAPI_API_KEY` / `BING_API_KEY` / `GOOGLECSE_API_KEY` | — | pin a provider key (makes the console field read-only) |

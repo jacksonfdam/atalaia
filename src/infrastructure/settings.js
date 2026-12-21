@@ -130,6 +130,22 @@ export const WRITABLE_SETTINGS = [
         label: 'Attack surface schedule',
     },
     {
+        key: 'reconMonitor.registrationAlertsEnabled',
+        type: 'boolean',
+        env: 'RECON_REGISTRATION_ALERTS_ENABLED',
+        fallback: cfg => cfg.reconMonitor?.registrationAlertsEnabled !== false,
+        label: 'Registration alerts',
+        help: 'On by default, and only effective while the RDAP surface source is on. Alerts when an owned domain\'s nameservers change after the first observation, and when its expiry is within the warning window.',
+    },
+    {
+        key: 'reconMonitor.expiryWarnDays',
+        type: 'number',
+        env: 'RECON_EXPIRY_WARN_DAYS',
+        fallback: cfg => cfg.reconMonitor?.expiryWarnDays ?? 30,
+        label: 'Domain expiry warning (days)',
+        help: 'How many days before a domain\'s registration expires to alert, once. Read from RDAP, so only effective while that surface source is on.',
+    },
+    {
         key: 'reconMonitor.maxQueriesPerRun',
         type: 'number',
         env: 'RECON_MAX_QUERIES_PER_RUN',

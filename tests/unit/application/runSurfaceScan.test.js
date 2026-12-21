@@ -1,5 +1,6 @@
 import { jest } from '@jest/globals';
 import { runSurfaceScan } from '#app/application/runSurfaceScan.js';
+import { SourceRateLimited } from '#app/infrastructure/recon/surface/sourceErrors.js';
 
 /**
  * The surface collection: opt-in, owned domains only, sources in order with
@@ -68,5 +69,84 @@ describe('runSurfaceScan', () => {
         const d = deps();
         expect((await runSurfaceScan({}, d)).skipped).toBe('nothing to do');
         expect(d.startRun).not.toHaveBeenCalled();
+    });
+});
+
+describe('runSurfaceScan: redundant sources, unavailable data, rate limits', () => {
+    const sub = (value, details = {}) => ({ kind: 'subdomain', value, details });
+    const source = (name, kinds, collect) => ({ name, kinds, collect: jest.fn(collect) });
+
+    test('items from a healthy source are upserted even when another source of the same kind failed, but removal is withheld', async () => {
+        const good = source('crtsh', ['subdomain'], async () => [sub('a.acme.com')]);
+        const bad = source('certspotter', ['subdomain'], async () => { throw new Error('down'); });
+        const d = deps({ collectableSurfaceSources: jest.fn(async () => [good, bad]) });
+        const result = await runSurfaceScan({}, d);
+        const call = d.reconcileSurface.mock.calls[0][0];
+        expect(call.items.map(i => i.value)).toEqual(['a.acme.com']);
+        expect(call.kinds).toEqual([]);
+        expect(result.status).toBe('partial');
+    });
+
+    test('a kind every reporting source answered is reconciled', async () => {
+        const a = source('crtsh', ['subdomain'], async () => [sub('a.acme.com')]);
+        const b = source('certspotter', ['subdomain'], async () => [sub('b.acme.com')]);
+        const d = deps({ collectableSurfaceSources: jest.fn(async () => [a, b]) });
+        await runSurfaceScan({}, d);
+        const call = d.reconcileSurface.mock.calls[0][0];
+        expect(call.kinds).toEqual(['subdomain']);
+        expect(call.items.map(i => i.value)).toEqual(['a.acme.com', 'b.acme.com']);
+    });
+
+    test('the first source to report an item owns it; details are never merged', async () => {
+        const a = source('crtsh', ['subdomain'], async () => [sub('x.acme.com', { from: 'a' })]);
+        const b = source('certspotter', ['subdomain'], async () => [sub('x.acme.com', { other: 'b' })]);
+        const d = deps({ collectableSurfaceSources: jest.fn(async () => [a, b]) });
+        await runSurfaceScan({}, d);
+        const items = d.reconcileSurface.mock.calls[0][0].items;
+        expect(items).toHaveLength(1);
+        expect(items[0]).toMatchObject({ source: 'crtsh', details: { from: 'a' } });
+    });
+
+    test('an unavailable kind is not reconciled, is not an error, and is listed on the run', async () => {
+        const rdap = source('rdap', ['registrar', 'nameserver', 'status', 'expiry'], async () => ({
+            items: [{ kind: 'registrar', value: 'Acme Registrar', details: {} }],
+            unavailable: { nameserver: 'no RDAP server for .com', expiry: 'no expiration event' },
+        }));
+        const d = deps({ collectableSurfaceSources: jest.fn(async () => [rdap]) });
+        const result = await runSurfaceScan({}, d);
+        const call = d.reconcileSurface.mock.calls[0][0];
+        expect(call.kinds).toEqual(['registrar', 'status']);
+        expect(result.status).toBe('ok');
+        const summary = d.finishRun.mock.calls[0][1].summary;
+        expect(summary.unavailable).toEqual([
+            { domain: 'acme.com', source: 'rdap', kind: 'nameserver', reason: 'no RDAP server for .com' },
+            { domain: 'acme.com', source: 'rdap', kind: 'expiry', reason: 'no expiration event' },
+        ]);
+        expect(d.finishRun.mock.calls[0][1].error).toBeNull();
+    });
+
+    test('a rate-limited source is not asked again for the remaining domains and the run is partial', async () => {
+        const second = { id: 4, kind: 'DOMAIN', value: 'acme.org', ownership: 'owned' };
+        const ok = source('crtsh', ['subdomain'], async () => [sub('a.acme.com')]);
+        const limited = source('certspotter', ['subdomain'], async () => { throw new SourceRateLimited('slow down', { retryAfterSeconds: 60 }); });
+        const d = deps({
+            enabledAssets: jest.fn(async () => [owned, second]),
+            collectableSurfaceSources: jest.fn(async () => [ok, limited]),
+        });
+        const result = await runSurfaceScan({}, d);
+        expect(limited.collect).toHaveBeenCalledTimes(1);
+        expect(ok.collect).toHaveBeenCalledTimes(2);
+        expect(result.status).toBe('partial');
+        expect(d.reconcileSurface.mock.calls.every(c => !c[0].kinds.includes('subdomain'))).toBe(true);
+    });
+
+    test('owed alerts are sent after the run, and a failure there never fails it', async () => {
+        const d = deps({
+            collectableSurfaceSources: jest.fn(async () => [ct]),
+            sendSurfaceAlerts: jest.fn(async () => { throw new Error('notifier down'); }),
+        });
+        const result = await runSurfaceScan({}, d);
+        expect(result.status).toBe('ok');
+        expect(d.sendSurfaceAlerts).toHaveBeenCalledTimes(1);
     });
 });

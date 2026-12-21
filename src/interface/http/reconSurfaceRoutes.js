@@ -6,7 +6,7 @@ import {
     describeSurfaceSources,
     isSurfaceSource,
     setSurfaceSourceEnabled,
-    surfaceSourceRequiresKey,
+    surfaceSourceTakesKey,
     SURFACE_KINDS,
 } from '../../infrastructure/recon/surfaceSourceRegistry.js';
 import { saveProviderConfig, isEnvLocked } from '../../infrastructure/recon/searchProviderConfig.js';
@@ -89,7 +89,7 @@ export function createReconSurfaceRoutes() {
         if (enabled !== undefined && typeof enabled !== 'boolean') return res.status(400).json({ error: 'enabled must be a boolean' });
 
         if (apiKey !== undefined) {
-            if (!surfaceSourceRequiresKey(name)) return res.status(400).json({ error: `${name} takes no key` });
+            if (!surfaceSourceTakesKey(name)) return res.status(400).json({ error: `${name} takes no key` });
             if (isEnvLocked(name)) {
                 return res.status(409).json({
                     error: 'This key is pinned by an environment variable',
