@@ -79,6 +79,31 @@ The console carries an **Advanced Dork Builder** (Recon → Builder) for composi
 
 It is **outbound-free, like the rest of the Recon Monitor**: the query is built entirely in the browser and nothing is sent anywhere until the operator clicks **Run on Google** and runs it themselves. Each operator carries a status badge taken from Google's own position — only six operators are `DOCUMENTED`; most of the rest work today but are `UNDOCUMENTED` and may be removed without notice, and a few are `UNRELIABLE`, `DEGRADED` or `RETIRED` — so you know what you are relying on. An **Operator reference** table on the same page lists all 22 operators with their state, including the retired ones (`cache:`, `link:`, `+term`) the builder deliberately has no field for. Besides the operators above, the builder offers `ext:` and a comma-separated **a OR b** field that is parenthesised for you.
 
+### The dork linter
+
+Dorks pasted from a blog or a cheat sheet often use syntax Google no longer honours, and Google does not say so: the search simply returns less than you meant, or nothing. The builder lints a query and says what it can see.
+
+- **Paste a query** (top of the Builder page) lints what you paste as you type, marks each problem in the text, and offers **Apply fix** where the repair is mechanical (removing the space in `site: example.com`, `or` to `OR`, `after:2020/1/1` to `after:2020-01-01`, a misspelt operator name). **Load into builder** then parses the query into the fields.
+- The query the builder assembles is linted too, under the preview. That list is read-only: the fix is to change the field.
+- **Dork library → Load** parses the dork into the fields the same way and shows a **Found in what you loaded** list about the dork as it was written, not about the rebuilt query.
+
+Loading **never rewrites** what you pasted. A value goes into a field only when the builder would write that same text back; anything else (a repeated operator, `-site:x`, a negated group `-(a OR b)`, an `allintitle:`, a group that is not a plain `(a OR b)` list or sits beside an `OR`, `*`, `AROUND(n)`; a query with an unclosed quote is kept whole) stays in the free-text terms exactly as written, and the page lists what was kept and why. The builder writes fields in its own order, so the loaded query can read differently from the pasted one; the page says so. The one rewrite is a `filetype:` outside the field's list, which moves to `ext:` (an alias).
+
+Each finding is `certain` (Google ignores the construct) or `likely` (it changes what the query means). The rules, each one tied to a source (Google's search help, or the operator tracker the status badges come from):
+
+| Rule | Flags | Certainty |
+|------|-------|-----------|
+| `retired-operator` | `cache:`, `link:`, `+term` | certain |
+| `degraded-operator` | `info:`, `related:` | likely |
+| `unknown-operator` | a near miss of a tracked operator (`intite:admin`), with a did-you-mean; other unfamiliar keywords are left alone, since some (`imagesize:`, `src:`) are real operators elsewhere in Google | likely |
+| `all-operator-mixed` | `allintitle:` and friends beside other operators | likely |
+| `space-after-colon` | `site: example.com` | likely |
+| `lowercase-or` | `or` where `OR` was meant | likely |
+| `unquoted-multiword-value` | `intitle:index of` (only before a function word, so `inurl:admin password` is left alone) | likely |
+| `bad-date` | `after:`/`before:` values other than a year, `YYYY-MM-DD` or `YYYY/MM/DD` | likely |
+
+The linter deliberately says nothing about constructs it cannot source. Two `site:` operators, `filetype:.pdf`, a space after a minus, a capital `AND`, and unbalanced quotes or parentheses are not flagged, because neither Google's pages nor the tracker state that they fail, and `site:https://…` is documented as working. A clean result reads "No known problem found" and says it is not a promise the search returns results. The linter knows **Google syntax only**, and shows the month its rules were last reviewed. It runs entirely in the browser: nothing you paste is sent anywhere.
+
 ## The active scan
 
 The scan only ever targets your own domains. A `DOMAIN` asset marked `third_party` (a supplier's, see [Monitored assets](breach-monitor.md#monitored-assets)) is skipped: it is watched by the breach and dark-web sources, never searched here.

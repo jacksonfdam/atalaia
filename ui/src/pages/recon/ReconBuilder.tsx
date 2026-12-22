@@ -4,6 +4,11 @@ import { Window, Body, Loading, Notice, Empty, identifierProps } from '../../com
 import { ReconHead, ReconTabs } from './ReconTabs';
 import type { CatalogPayload } from './types';
 import { OPERATORS, type OperatorStatus as Status } from '../../lib/dorkLint/operators';
+import {
+  applyFix, buildQuery, EMPTY, FILETYPES, lint, parseQuery, toFields,
+  type FieldState, type Finding, type LoadResult,
+} from '../../lib/dorkLint';
+import { Highlighted, LintFindings } from './LintFindings';
 
 /**
  * The Advanced Dork Builder. It assembles a Google search query from labelled
@@ -16,92 +21,6 @@ import { OPERATORS, type OperatorStatus as Status } from '../../lib/dorkLint/ope
  * operators are DOCUMENTED; the rest work but are UNDOCUMENTED and removable
  * without notice. We surface that so the operator knows what they are relying on.
  */
-
-/** A value that carries spaces needs quoting, or the operator binds the first word only. */
-function quoteIfNeeded(value: string): string {
-  const v = value.trim();
-  if (!v) return '';
-  return /\s/.test(v) ? `"${v}"` : v;
-}
-
-/** Google indexes these non-HTML formats; the list is the common, useful subset. */
-const FILETYPES = [
-  'pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'csv', 'txt',
-  'xml', 'json', 'sql', 'log', 'env', 'ini', 'conf', 'bak', 'zip',
-];
-
-interface FieldState {
-  site: string;
-  terms: string;
-  phrase: string;
-  filetype: string;
-  ext: string;
-  anyOf: string;
-  intitle: string;
-  inurl: string;
-  intext: string;
-  exclude: string;
-  after: string;
-  before: string;
-}
-
-const EMPTY: FieldState = {
-  site: '', terms: '', phrase: '', filetype: '', ext: '', anyOf: '', intitle: '',
-  inurl: '', intext: '', exclude: '', after: '', before: '',
-};
-
-/**
- * Narrowing order, per Google's own guidance: scope first (site), then shape
- * (filetype / intitle / inurl), then content (terms / phrase / intext), then
- * subtract the noise (exclude), then dates.
- */
-function buildQuery(f: FieldState): string {
-  const parts: string[] = [];
-
-  const site = f.site.trim();
-  if (site) parts.push(`site:${site}`);
-
-  if (f.filetype) parts.push(`filetype:${f.filetype}`);
-
-  const ext = f.ext.trim().replace(/^\.+/, '');
-  if (ext) parts.push(`ext:${ext}`);
-
-  const intitle = f.intitle.trim();
-  if (intitle) parts.push(`intitle:${quoteIfNeeded(intitle)}`);
-
-  const inurl = f.inurl.trim();
-  if (inurl) parts.push(`inurl:${quoteIfNeeded(inurl)}`);
-
-  const terms = f.terms.trim();
-  if (terms) parts.push(terms);
-
-  const phrase = f.phrase.trim();
-  if (phrase) parts.push(`"${phrase.replace(/^"+|"+$/g, '')}"`);
-
-  const intext = f.intext.trim();
-  if (intext) parts.push(`intext:${quoteIfNeeded(intext)}`);
-
-  // Alternatives are grouped: without the parentheses OR would bind to the
-  // operators around it and change what the query means.
-  const alternatives = f.anyOf.split(/[,\n]+/).map(w => quoteIfNeeded(w)).filter(Boolean);
-  if (alternatives.length === 1) parts.push(alternatives[0]);
-  else if (alternatives.length > 1) parts.push(`(${alternatives.join(' OR ')})`);
-
-  // Exclusions are space-separated words; each gets its own leading minus, with
-  // no space after it (`-draft` excludes, `- draft` does not).
-  for (const word of f.exclude.split(/\s+/)) {
-    const w = word.trim().replace(/^-+/, '');
-    if (w) parts.push(`-${w}`);
-  }
-
-  const after = f.after.trim();
-  if (after) parts.push(`after:${after}`);
-
-  const before = f.before.trim();
-  if (before) parts.push(`before:${before}`);
-
-  return parts.join(' ');
-}
 
 function StatusBadge({ status }: { status: Status }) {
   return <span className="op-status" data-status={status}>{status}</span>;
@@ -131,6 +50,20 @@ export function ReconBuilder({ onAuthLost }: { onAuthLost: () => void }) {
   const [copied, setCopied] = useState(false);
 
   const query = useMemo(() => buildQuery(f), [f]);
+  const queryFindings = useMemo(() => lint(query).findings, [query]);
+
+  // A pasted query is linted live; "Load into builder" is the only way one enters the fields.
+  const [pasted, setPasted] = useState('');
+  const pastedFindings = useMemo(() => lint(pasted).findings, [pasted]);
+  // What the last load made of its text: the findings are about that text, not the rebuilt query.
+  const [loaded, setLoaded] = useState<{ source: string; findings: Finding[]; result: LoadResult } | null>(null);
+
+  function loadText(text: string) {
+    const result = toFields(parseQuery(text));
+    setF(result.fields);
+    setLoaded({ source: text, findings: lint(text).findings, result });
+    setCopied(false);
+  }
 
   function set<K extends keyof FieldState>(key: K, value: FieldState[K]) {
     setF(prev => ({ ...prev, [key]: value }));
@@ -199,10 +132,9 @@ export function ReconBuilder({ onAuthLost }: { onAuthLost: () => void }) {
     }
   }
 
-  /** Drop a catalog dork into the free-text field as an editable starting point. */
+  /** Load a catalog dork into the builder's fields as an editable starting point. */
   function load(dork: string) {
-    setF({ ...EMPTY, terms: dork });
-    setCopied(false);
+    loadText(dork);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
@@ -217,6 +149,22 @@ export function ReconBuilder({ onAuthLost }: { onAuthLost: () => void }) {
     <>
       <ReconHead onAuthLost={onAuthLost} />
       <ReconTabs />
+
+      <Window title="Paste a query" note="lint a dork, then load it" accent="var(--green)">
+        <Body>
+          <textarea className="dork-paste" rows={3} placeholder='site: example.com intitle:index of "admin'
+            value={pasted} onChange={e => setPasted(e.target.value)} aria-label="Query to lint" {...identifierProps} />
+          {pasted.trim() ? <Highlighted source={pasted} findings={pastedFindings} /> : null}
+          <LintFindings source={pasted} findings={pastedFindings}
+            onApplyFix={fix => setPasted(applyFix(pasted, fix))} />
+          <div className="dork-actions">
+            <button className="primary" onClick={() => loadText(pasted)} disabled={!pasted.trim()}>
+              Load into builder
+            </button>
+            <button onClick={() => setPasted('')} disabled={!pasted}>Clear</button>
+          </div>
+        </Body>
+      </Window>
 
       <Window
         title="Advanced Dork Builder"
@@ -292,17 +240,41 @@ export function ReconBuilder({ onAuthLost }: { onAuthLost: () => void }) {
             {query || <span className="muted">Your query will appear here</span>}
           </div>
 
+          <LintFindings source={query} findings={queryFindings} />
+
           <div className="dork-actions">
             <button className="primary" onClick={copy} disabled={!query}>
               {copied ? 'Copied' : 'Copy query'}
             </button>
             <button onClick={run} disabled={!query}>Run on Google ↗</button>
-            <button onClick={() => { setF(EMPTY); setCopied(false); }} disabled={query === ''}>
+            <button onClick={() => { setF(EMPTY); setCopied(false); setLoaded(null); }} disabled={query === '' && !loaded}>
               Reset
             </button>
           </div>
         </Body>
       </Window>
+
+      {loaded ? (
+        <Window title="Found in what you loaded" note="about the text as loaded, not the rebuilt query" accent="var(--orange)">
+          <Body>
+            <Highlighted source={loaded.source} findings={loaded.findings} />
+            <LintFindings source={loaded.source} findings={loaded.findings} />
+            {loaded.result.leftover.length > 0 ? (
+              <Notice kind="warn">
+                Kept as free text, exactly as written:
+                <ul className="plain-list">
+                  {loaded.result.leftover.map((l, k) => (
+                    <li key={k}><code>{l.text}</code> <span className="muted">— {l.reason}</span></li>
+                  ))}
+                </ul>
+              </Notice>
+            ) : null}
+            {loaded.result.reordered ? (
+              <Notice kind="warn">The builder's query is not word-for-word what you loaded: it writes the fields in its own order, and file types it has no list entry for as <code>ext:</code>.</Notice>
+            ) : null}
+          </Body>
+        </Window>
+      ) : null}
 
       <Window title="Operator reference" note="where Google stands on each operator" accent="var(--blue)">
         <Body>
