@@ -9,6 +9,7 @@ import { Disclosure } from '../../components/monitor';
 import type { BreachScanState, ScopeAsset, SettingsPayload } from '../../types';
 import { ReconHead, ReconTabs, isNewSince, useLastDorkRun } from './ReconTabs';
 import { daysUntil, unavailableOf } from '../../lib/registration';
+import { archiveLink, groupByCategory, newInArchive, onlyInArchive, truncationOf } from '../../lib/archive';
 import type { DorkFindingView, SurfaceChange, SurfaceItem, SurfaceKind, SurfacePayload, SurfaceUnavailable } from './types';
 
 const KIND_LABEL: Record<SurfaceKind, string> = {
@@ -20,10 +21,14 @@ const KIND_LABEL: Record<SurfaceKind, string> = {
   nameserver: 'Nameservers',
   status: 'Status',
   expiry: 'Expiry',
+  archived_host: 'Hosts only in the archive',
+  archived_url: 'Archived URLs worth checking',
 };
 const KINDS: SurfaceKind[] = ['subdomain', 'certificate', 'port', 'service'];
 /** The registration facts (RDAP), shown together in their own section rather than as lists. */
 const REGISTRATION_KINDS: SurfaceKind[] = ['registrar', 'nameserver', 'status', 'expiry'];
+/** What the Internet Archive remembers: once public, liveness unknown. Listed apart from live changes. */
+const ARCHIVE_KINDS: SurfaceKind[] = ['archived_host', 'archived_url'];
 /** The server's default for `reconMonitor.expiryWarnDays`, used until the setting loads. */
 const DEFAULT_EXPIRY_WARN_DAYS = 30;
 /** A section longer than this is cut, with a count of the rest. */
@@ -110,6 +115,7 @@ export function ReconSurface({ onAuthLost }: { onAuthLost: () => void }) {
               items={data.items.filter(item => item.assetId === asset.id)}
               removed={data.removed.filter(change => change.assetId === asset.id)}
               unavailable={unavailableOf(data.lastRun?.summary).filter(entry => entry.domain === asset.value)}
+              truncated={truncationOf(data.lastRun?.summary, asset.value)}
               warnDays={warnDays}
               findings={fresh.filter(finding => finding.assetId === asset.id)}
               changedOnly={changedOnly}
@@ -153,6 +159,7 @@ function AssetSurface({
   items,
   removed,
   unavailable,
+  truncated,
   warnDays,
   findings,
   changedOnly,
@@ -163,31 +170,36 @@ function AssetSurface({
   items: SurfaceItem[];
   removed: SurfaceChange[];
   unavailable: SurfaceUnavailable[];
+  truncated: Array<'captures' | 'urls'>;
   warnDays: number;
   findings: DorkFindingView[];
   changedOnly: boolean;
   busy: number | null;
   onAct: (id: number, verb: 'acknowledge' | 'resolve') => void;
 }) {
-  const added = items.filter(item => item.isNew).length;
+  const live = items.filter(item => !ARCHIVE_KINDS.includes(item.kind));
+  const added = live.filter(item => item.isNew).length;
   const changes = added + removed.length + findings.length;
   const quiet = changes === 0;
+  // Archive items never join the live count, but a new one is still something to look at.
+  const archived = newInArchive(items);
+  const archiveNote = archived > 0 ? `${archived} new in the archive` : null;
 
   return (
     <Window
       title={`SURFACE.IDX — ${asset.value.toUpperCase()}`}
-      note={quiet ? 'STABLE' : `${changes} NEW`}
+      note={quiet ? (archiveNote ? `STABLE · ${archived} IN ARCHIVE` : 'STABLE') : `${changes} NEW`}
       accent={quiet ? 'var(--cyan)' : 'var(--orange)'}
     >
       <Body>
         <Disclosure
-          open={!quiet}
+          open={!quiet || archived > 0}
           summary={
             <>
               <span className="mono">{asset.value}</span> <span className="badge">owned</span>
             </>
           }
-          note={quiet ? 'Nothing changed since the last scan' : `${changes} change${changes === 1 ? '' : 's'} since the last scan`}
+          note={quiet ? (archiveNote ?? 'Nothing changed since the last scan') : `${changes} change${changes === 1 ? '' : 's'} since the last scan`}
         >
           {KINDS.map(kind => {
             const rows = items.filter(item => item.kind === kind);
@@ -214,6 +226,8 @@ function AssetSurface({
           })}
 
           <Registration items={items} unavailable={unavailable} warnDays={warnDays} />
+
+          <InArchive items={items} truncated={truncated} />
 
           {removed.length > 0 ? (
             <section className="surface-section">
@@ -270,6 +284,83 @@ function AssetSurface({
         </Disclosure>
       </Body>
     </Window>
+  );
+}
+
+/**
+ * What the Internet Archive remembers about a domain, apart from the live surface:
+ * hostnames nothing else still lists (takeover candidates) and archived URLs that
+ * look sensitive. Archived means once public, never known to be live, and the
+ * section says so. Collapsed, with its own count, and never part of the live
+ * "N new" badge.
+ */
+function InArchive({ items, truncated }: { items: SurfaceItem[]; truncated: Array<'captures' | 'urls'> }) {
+  const hosts = onlyInArchive(
+    items.filter(item => item.kind === 'archived_host'),
+    items.filter(item => item.kind === 'subdomain')
+  );
+  const groups = groupByCategory(items.filter(item => item.kind === 'archived_url'));
+  const total = hosts.length + groups.reduce((sum, group) => sum + group.items.length, 0);
+  if (total === 0 && truncated.length === 0) return null;
+
+  return (
+    <section className="surface-section">
+      <Disclosure
+        open={false}
+        summary={<span className="label-small">In the archive</span>}
+        note={`${total} item${total === 1 ? '' : 's'}`}
+      >
+        <p className="muted" style={{ fontSize: '0.72rem', margin: '0 0 0.4rem' }}>
+          Archived items say a host or file was once public. They do not say it is still there.
+        </p>
+        {truncated.length > 0 ? (
+          <p className="muted" style={{ fontSize: '0.72rem', margin: '0 0 0.4rem' }}>
+            The list was cut ({truncated.map(what => (what === 'urls' ? 'URLs beyond the cap' : 'captures beyond the page cap')).join(', ')}): more may exist.
+          </p>
+        ) : null}
+        {hosts.length > 0 ? (
+          <>
+            <p className="label-small">{KIND_LABEL.archived_host}</p>
+            <ul className="surface-list">
+              {hosts.map(host => (
+                <li key={host.id}>
+                  <span className="mono">{host.value}</span>
+                  <span className="muted">first archived {String(host.details.firstCaptured ?? '')}</span>
+                  {host.isNew ? <span className="badge new">New</span> : null}
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : null}
+        {groups.map(group => (
+          <div key={group.category}>
+            <p className="label-small">
+              {KIND_LABEL.archived_url} — {group.category}
+            </p>
+            <ul className="surface-list">
+              {group.items.map(url => {
+                const link = archiveLink(url);
+                return (
+                  <li key={url.id}>
+                    <span className="mono">{url.value}</span>
+                    <span className="badge" data-severity={String(url.details.severityHint ?? 'UNKNOWN')}>
+                      {String(url.details.severityHint ?? 'UNKNOWN')}
+                    </span>
+                    <span className="muted">first archived {String(url.details.firstCaptured ?? '')}</span>
+                    {link ? (
+                      <a href={link} target="_blank" rel="noreferrer noopener">
+                        first archived copy
+                      </a>
+                    ) : null}
+                    {url.isNew ? <span className="badge new">New</span> : null}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
+      </Disclosure>
+    </section>
   );
 }
 

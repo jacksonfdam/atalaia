@@ -177,6 +177,7 @@ Every source is **passive**: it reads a third party's published data and never s
 | `internetdb` | ports, services | none | Shodan InternetDB: the open ports, CPEs, tags and known CVEs Shodan's own scans saw on an address, refreshed weekly. **Off by default.** Free for non-commercial use only — a commercial deployment needs a Shodan licence, or the keyed source below. |
 | `shodan` | ports, services | `SHODAN_API_KEY` | Shodan's host API under your own plan: each open port with its transport, product and version. **Off by default**; the key is encrypted at rest and never returned. |
 | `rdap` | registrar, nameservers, status, expiry | none | The registry's own record of the domain, found through [IANA's RDAP bootstrap file](https://data.iana.org/rdap/dns.json). **Off by default.** See [Registration watch](#registration-watch). |
+| `wayback` | archived hostnames and URLs | none | What the Internet Archive's capture index remembers about the domain. **Off by default.** See [In the archive](#in-the-archive). |
 
 The port sources need addresses. Each run resolves the apex and the subdomains Certificate Transparency found (at most 50 names, IPv4) through the system resolver — the same DNS lookup any visitor makes — and asks InternetDB or Shodan about each public address. Private and reserved addresses are dropped before anything is asked. **No packet is ever sent to your hosts**: Atalaia does not port-scan, banner-grab or connect to them; what it reports is what Shodan already saw. Ports and services are only as fresh as Shodan's last scan, and a host Shodan has not scanned reports nothing rather than reading as closed.
 
@@ -208,6 +209,23 @@ A source that always fails for a domain (Cert Spotter with more than 10 pages of
 | `GET` | `/recon-monitor/runs?kind=dork\|surface&limit=` | The latest finished runs |
 
 Surface changes do not alert: they are shown in the console, beside the findings.
+
+### In the archive
+
+The `wayback` source asks the Internet Archive's capture index (`web.archive.org`, the CDX server) what it has captured for an owned domain, and lists two things, always labelled **archived**:
+
+- **Hosts only in the archive** (`archived_host`): hostnames the Archive once captured under the domain that no current subdomain item lists, with the date of their earliest capture. These are takeover candidates worth a look, not findings.
+- **Archived URLs worth checking** (`archived_url`): archived URLs whose path matches a sensitive-path rule, grouped by category with the rule's severity hint, the date of the first capture and a link to the first archived copy.
+
+What this does and does not say. An archived item says a host or a file **was once public**. It never says it is still there: Atalaia sends nothing to the host and never fetches an archived copy (the console only builds a link your browser opens). The only request goes to `web.archive.org` and carries the domain name. No key is needed, and the Archive's terms for API clients have not been reviewed, so check them before enabling this in a commercial deployment.
+
+- **Query strings, fragments and credentials are never stored.** Archived URLs often carry tokens and session ids, so a stored URL is rebuilt from a parsed one as `scheme://host/path`; an archived URL with userinfo is dropped whole. Path parameters (`;jsessionid=…`) and anything after an encoded `?` or `#` are cut too, and a URL longer than 1024 characters is dropped. A token that is itself a plain path segment (`/reset/<token>`) cannot be told apart from a path and is stored as archived.
+- **The rules come from the dork catalog.** A catalog template is mostly a content query (`intext:`), which cannot be tested against a URL, so a rule uses only the template's URL-visible operators: `ext:`/`filetype:` (the extension of the last path segment, where `/.env` has extension `env`) and `inurl:` (a path substring of four or more characters). Parenthesised `OR` groups are any-of. Rules are therefore broader than their templates: they flag "an archived `.sql` file", not "a `.sql` file containing `INSERT INTO`". A template with nothing URL-visible yields no rule.
+- **It never removes and never alerts.** The Archive does not forget, so these kinds are upserted and never reconciled for removal, even when the source fails or answers with nothing. They are listed apart from the live surface: not in the *N new* badge, not in the change history unless asked for (`/surface/changes?archived=true`), and counted in the run summary as `archivedAdded`, not `added`.
+- **Capped, and the cap shows.** At most 500 archived URLs are kept per domain (highest severity first), and the query reads a bounded number of pages. When either cap cuts the list the run summary records `truncated` and the console says the list was cut. A later run without the source clears that note.
+- **One request per page, spaced out**, with a descriptive `User-Agent`. A `429`, or any error carrying `Retry-After`, stops the source for the run.
+
+After the Recon checks and this source are both merged, the takeover check can take `archived_host` items as extra hosts to evaluate.
 
 **In the console**, the Recon section's **Surface** tab shows one window per owned domain. It opens on *only what changed since the last scan*: subdomains, certificates, ports and services the last run added (marked **New**), what it no longer saw, and recon findings first seen since the last active scan, with *Acknowledge* and *Resolve* in place. Turn the filter off to see everything. A third-party domain is listed as such and never searched. Each domain also gets a **Registration** section (registrar, nameservers, status and the expiry with its days left, highlighted inside the warning window) when the `rdap` source is on. A domain's own page carries **Ports**, **Services**, **Certificates** and **Change history** tabs beside the finding's, so the surface is there even for a domain with no findings. The sources, their switches and the Shodan key are under **Recon → Providers**.
 

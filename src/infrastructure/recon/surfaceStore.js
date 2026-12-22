@@ -133,11 +133,13 @@ export async function listSurface({ assetId = null, kind = null, includeRemoved 
  * The change history, newest first.
  * @param {{ assetId?: number|null, runId?: number|null, limit?: number }} [options]
  */
-export async function listChanges({ assetId = null, runId = null, limit = 200 } = {}) {
+export async function listChanges({ assetId = null, runId = null, change = null, excludeKinds = [], limit = 200 } = {}) {
     const clauses = [];
     const params = { limit };
     if (assetId !== null) { clauses.push('asset_id = @assetId'); params.assetId = assetId; }
     if (runId !== null) { clauses.push('run_id = @runId'); params.runId = runId; }
+    if (change !== null) { clauses.push('change = @change'); params.change = change; }
+    if (excludeKinds.length > 0) { clauses.push('kind <> ALL(@excludeKinds)'); params.excludeKinds = excludeKinds; }
     const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
     const rows = await queryAll(
         `SELECT * FROM recon_surface_changes ${where} ORDER BY at DESC, id DESC LIMIT @limit`,

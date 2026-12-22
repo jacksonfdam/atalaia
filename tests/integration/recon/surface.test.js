@@ -346,3 +346,83 @@ describe('registration on the surface API', () => {
         expect(res.body.runs[0].summary.unavailable).toEqual(unavailable);
     });
 });
+
+describe('archived kinds', () => {
+    test('are accepted by the check constraint, an old item survives, and neither kind is ever removed by a reconcile that leaves them out', async () => {
+        const assetId = await asset();
+        await runWith(assetId, [sub('a.acme.com')]);
+        await runWith(assetId, [
+            { kind: 'archived_host', value: 'old.acme.com', source: 'wayback', details: { firstCaptured: '2019-01-01' } },
+            { kind: 'archived_url', value: 'https://acme.com/.env', source: 'wayback', details: {} },
+        ], ['subdomain']);
+        await runWith(assetId, [sub('a.acme.com')], ['subdomain']);
+        const kinds = (await surface.listSurface({ assetId })).map(i => i.kind).sort();
+        expect(kinds).toEqual(['archived_host', 'archived_url', 'subdomain']);
+        expect(registry.SURFACE_KINDS).toEqual(expect.arrayContaining(['archived_host', 'archived_url']));
+    });
+});
+
+describe('wayback on the surface API', () => {
+    test('the archived kinds are accepted as a filter', async () => {
+        const assetId = await asset();
+        await runWith(assetId, [
+            { kind: 'archived_host', value: 'old.acme.com', source: 'wayback', details: { firstCaptured: '2019-01-01' } },
+            sub('a.acme.com'),
+        ], ['subdomain']);
+        const res = await request(app).get(`${BASE}/surface?assetId=${assetId}&kind=archived_host`).set(KEY);
+        expect(res.status).toBe(200);
+        expect(res.body.items.map(i => `${i.kind}:${i.value}`)).toEqual(['archived_host:old.acme.com']);
+    });
+
+    test('the sources list carries wayback: off, no key, accumulating kinds', async () => {
+        const list = await request(app).get(`${BASE}/surface/sources`).set(KEY);
+        const wayback = list.body.sources.find(s => s.name === 'wayback');
+        expect(wayback).toMatchObject({ enabled: false, requiresKey: false, keyOptional: false, kinds: ['archived_host', 'archived_url'] });
+        expect((await request(app).put(`${BASE}/surface/sources/wayback`).set(KEY).send({ apiKey: 'x' })).status).toBe(400);
+    });
+
+    test('a run keeps the archived count and what was truncated', async () => {
+        const run = await runs.startRun('surface');
+        const truncated = [{ domain: 'acme.com', source: 'wayback', what: 'urls' }];
+        await runs.finishRun(run.id, { status: 'ok', summary: { archivedAdded: 12, truncated } });
+        const res = await request(app).get(`${BASE}/runs?kind=surface`).set(KEY);
+        expect(res.body.runs[0].summary).toMatchObject({ archivedAdded: 12, truncated });
+    });
+});
+
+describe('the archive and the live surface (final review)', () => {
+    const archivedHost = value => ({ kind: 'archived_host', value, source: 'wayback', details: { firstCaptured: '2019-01-01' } });
+
+    test('with changed=true, an archived host that is a current subdomain says so, whatever the filter hid', async () => {
+        const assetId = await asset();
+        await runWith(assetId, [sub('www.acme.com')]);
+        await runWith(assetId, [archivedHost('www.acme.com'), archivedHost('old.acme.com')], []);
+        const res = await request(app).get(`${BASE}/surface?assetId=${assetId}&changed=true`).set(KEY);
+        const hosts = Object.fromEntries(res.body.items.filter(i => i.kind === 'archived_host').map(i => [i.value, i.alsoLive]));
+        expect(hosts).toEqual({ 'www.acme.com': true, 'old.acme.com': false });
+        expect(res.body.items.some(i => i.kind === 'subdomain')).toBe(false);
+    });
+
+    test('a large archived batch on one domain does not hide another domain\'s removed rows', async () => {
+        const a = await asset();
+        await runWith(a, [sub('gone.acme.com')]);
+        const { rows: [other] } = await query(`INSERT INTO monitored_assets (kind, value) VALUES ('DOMAIN', 'other.com') RETURNING id`);
+        const b = Number(other.id);
+        const run = await runs.startRun('surface');
+        await surface.reconcileSurface({ assetId: a, runId: run.id, kinds: ['subdomain'], items: [] });
+        const many = Array.from({ length: 1100 }, (_, i) => archivedHost(`h${i}.other.com`));
+        await surface.reconcileSurface({ assetId: b, runId: run.id, kinds: [], items: many });
+        await runs.finishRun(run.id, { status: 'ok' });
+        const res = await request(app).get(`${BASE}/surface`).set(KEY);
+        expect(res.body.removed.map(r => r.value)).toContain('gone.acme.com');
+    });
+
+    test('the change history leaves archived kinds out by default and returns them on request', async () => {
+        const assetId = await asset();
+        await runWith(assetId, [sub('a.acme.com'), archivedHost('old.acme.com')], ['subdomain']);
+        const plain = await request(app).get(`${BASE}/surface/changes?assetId=${assetId}`).set(KEY);
+        expect(plain.body.changes.map(c => c.kind)).toEqual(['subdomain']);
+        const all = await request(app).get(`${BASE}/surface/changes?assetId=${assetId}&archived=true`).set(KEY);
+        expect(all.body.changes.map(c => c.kind).sort()).toEqual(['archived_host', 'subdomain']);
+    });
+});
