@@ -17,7 +17,7 @@ import { QUEUES } from '../../infrastructure/queue/jobs.js';
  * The Recon Monitor's runs and attack surface, mounted inside the recon router
  * (so behind its feature flag).
  *
- * GET  /runs?kind=dork|surface      the latest finished runs
+ * GET  /runs?kind=dork|surface|checks  the latest finished runs
  * GET  /surface?assetId=&changed=   the surface now; `changed=true` keeps only
  *                                   what the last run added, and lists what it removed
  * GET  /surface/changes?assetId=    the change history
@@ -33,7 +33,7 @@ export function createReconSurfaceRoutes() {
 
     router.get('/runs', async (req, res) => {
         const kind = req.query.kind ?? 'dork';
-        if (kind !== 'dork' && kind !== 'surface') return res.status(400).json({ error: 'kind must be dork or surface' });
+        if (!['dork', 'surface', 'checks'].includes(kind)) return res.status(400).json({ error: 'kind must be dork, surface or checks' });
         const limit = optionalInt(req.query.limit) ?? 5;
         if (!Number.isInteger(limit) || limit < 1 || limit > 50) return res.status(400).json({ error: 'limit must be between 1 and 50' });
         res.json({ runs: await recentRuns(kind, { limit }) });

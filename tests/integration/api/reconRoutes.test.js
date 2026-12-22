@@ -225,6 +225,52 @@ describe('Recon Monitor active API', () => {
         invalidateSettings();
     });
 
+    test('the MCP tool list includes the two recon checks tools, the run one declared as a write', () => {
+        const tools = createTools(cache);
+        const list = tools.find(t => t.name === 'recon_list_checks');
+        const run = tools.find(t => t.name === 'recon_run_checks');
+        expect(list.annotations.readOnlyHint).toBe(true);
+        expect(run.annotations.readOnlyHint).toBe(false);
+    });
+
+    test('recon_list_checks honours the filters and returns the fix and reason, nothing raw', async () => {
+        const { rows: [asset] } = await query(`INSERT INTO monitored_assets (kind, value) VALUES ('DOMAIN', 'acme.com') RETURNING id`);
+        const { applyResults } = await import('#app/infrastructure/recon/reconCheckStore.js');
+        const { result } = await import('#app/infrastructure/recon/checks/checkResult.js');
+        await applyResults({
+            assetId: Number(asset.id),
+            results: [
+                result({ checkId: 'takeover.dangling_provider', subject: 'old.acme.com', state: 'fail' }),
+                result({ checkId: 'mail.dmarc_monitor_only', subject: 'acme.com', state: 'fail' }),
+            ],
+        });
+        const tool = createTools(cache).find(t => t.name === 'recon_list_checks');
+
+        const all = await tool.handler({});
+        expect(all.count).toBe(2);
+        expect(Object.keys(all.checks[0]).sort()).toEqual([
+            'assetValue', 'checkId', 'id', 'observedAt', 'reason', 'remediation', 'severity', 'status', 'subject', 'title', 'verdict',
+        ]);
+        expect((await tool.handler({ severity: 'HIGH' })).checks.map(c => c.checkId)).toEqual(['takeover.dangling_provider']);
+        expect((await tool.handler({ checkId: 'mail.dmarc_monitor_only' })).count).toBe(1);
+        expect((await tool.handler({ assetId: 99999 })).count).toBe(0);
+    });
+
+    test('the recon checks MCP tools honour the feature flag, and run refuses while checks are off', async () => {
+        const tools = createTools(cache);
+        const list = tools.find(t => t.name === 'recon_list_checks');
+        const run = tools.find(t => t.name === 'recon_run_checks');
+
+        process.env.RECON_MONITOR_ENABLED = 'false';
+        invalidateSettings();
+        await expect(list.handler({})).rejects.toThrow(/disabled/i);
+        await expect(run.handler({})).rejects.toThrow(/disabled/i);
+
+        delete process.env.RECON_MONITOR_ENABLED;
+        invalidateSettings();
+        await expect(run.handler({})).rejects.toThrow(/checks are off/i);
+    });
+
     test('a finding with no assessment says why when no model can write one, instead of "pending" forever', async () => {
         const id = await seedFinding();
         expect((await request(app).get(`${BASE}/findings/${id}`).set(KEY)).body.assessment).toBeNull();

@@ -76,7 +76,7 @@ Adding a tool is one entry in `src/interface/mcp/tools.js`; the server, the test
 
 ## What it will not do
 
-Everything except `explain_vulnerability`, `recon_scan` and `darkweb_investigate` is declared `readOnlyHint`, and nothing here changes the state of a finding. Acknowledging, resolving, importing an organization and queueing a scan stay with the operator, in the console or the REST API — an agent that can close a finding is an agent that can close it for the wrong reason.
+Everything except `explain_vulnerability`, `recon_scan`, `recon_run_checks` and `darkweb_investigate` is declared `readOnlyHint`, and nothing here changes the state of a finding. Acknowledging, resolving, importing an organization and queueing a scan stay with the operator, in the console or the REST API — an agent that can close a finding is an agent that can close it for the wrong reason.
 
 The honesty rules of the rest of Atalaia hold at this boundary too: a repository that has never been scanned reports `lastScannedAt: null` rather than reading as clean, a version that cannot be compared is `unknown` with a reason, and an unknown CVE comes back as a tool error the agent can act on rather than a protocol failure it cannot.
 

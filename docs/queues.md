@@ -18,6 +18,7 @@ Defined once in `src/infrastructure/queue/jobs.js`, which the API, the worker an
 | `report.weekly` | exclusive | 3, after 5min | The Monday digest |
 | `advisory.enrich` | exclusive | 1, after 10min | Ask GitHub for the version ranges of stored CVEs that name something the fleet runs |
 | `recon.surface` | exclusive | 1, after 10min | Read the owned domains' attack surface from the passive sources and record what changed |
+| `recon.checks` | exclusive | 1, after 10min | Check the owned domains' DNS for dangling CNAMEs (takeover) and SPF / DMARC gaps, and apply the findings |
 | `intel.assessAndNotify` | singleton | 2, after 10s | Write the model's assessment of one new breach incident or recon finding, then send its alert |
 
 **The definitions are applied on every boot, not only the first.** pg-boss creates a queue idempotently, and idempotent means no-op: an existing queue keeps the options it was created with. So an edit here used to change the file and nothing else — found by shortening an expiry window and watching the old one still apply. Each boot now updates the retries and the expiry to match this file.

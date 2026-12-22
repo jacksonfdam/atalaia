@@ -18,7 +18,7 @@ function toRun(row) {
     };
 }
 
-/** @param {'dork'|'surface'} kind */
+/** @param {'dork'|'surface'|'checks'} kind */
 export async function startRun(kind) {
     return toRun(await queryOne('INSERT INTO recon_runs (kind) VALUES (@kind) RETURNING *', { kind }));
 }
@@ -52,7 +52,7 @@ export async function recentRuns(kind, { limit = 2 } = {}) {
     return rows.map(toRun);
 }
 
-/** @param {'dork'|'surface'} kind */
+/** @param {'dork'|'surface'|'checks'} kind */
 export async function latestRun(kind) {
     return (await recentRuns(kind, { limit: 1 }))[0] ?? null;
 }

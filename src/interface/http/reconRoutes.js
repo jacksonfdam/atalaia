@@ -29,6 +29,7 @@ import { enqueue, queueState } from '../../infrastructure/queue/boss.js';
 import { QUEUES } from '../../infrastructure/queue/jobs.js';
 import logger from '../../infrastructure/logger.js';
 import { createReconSurfaceRoutes } from './reconSurfaceRoutes.js';
+import { createReconChecksRoutes } from './reconChecksRoutes.js';
 
 /**
  * Recon Monitor REST surface.
@@ -307,6 +308,7 @@ export function createReconRoutes() {
 
     // Runs and the attack surface, behind the same flag.
     router.use(createReconSurfaceRoutes());
+    router.use(createReconChecksRoutes());
 
     return router;
 }

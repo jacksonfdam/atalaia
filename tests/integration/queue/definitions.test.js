@@ -23,7 +23,7 @@ import {
 
 const { schema } = useSchema('queue_definitions');
 
-const { QUEUE_DEFINITIONS } = await import('#app/infrastructure/queue/jobs.js');
+const { QUEUE_DEFINITIONS, QUEUES, SCHEDULES } = await import('#app/infrastructure/queue/jobs.js');
 const { getBoss, stopBoss } = await import('#app/infrastructure/queue/boss.js');
 const { queryAll } = await import('#app/infrastructure/db/pool.js');
 
@@ -61,6 +61,17 @@ describe('the queue definitions reach the database', () => {
                 expire_seconds: definition.expireInSeconds,
             });
         }
+    });
+
+    test('recon.checks is exclusive and scheduled daily behind its own switch', async () => {
+        await getBoss();
+        expect(QUEUES.RECON_CHECKS).toBe('recon.checks');
+        expect((await registered()).get('recon.checks')).toMatchObject({ policy: 'exclusive', retry_limit: 1, expire_seconds: 1800 });
+        expect(SCHEDULES.find(s => s.queue === 'recon.checks')).toMatchObject({
+            setting: 'reconMonitor.checksCron',
+            fallback: '30 4 * * *',
+            enabledSetting: 'reconMonitor.checksEnabled',
+        });
     });
 
     // The bug itself: a second boot with a changed definition used to leave the
