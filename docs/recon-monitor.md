@@ -9,6 +9,8 @@ It runs in two modes, and both ship:
 
 A third, **attack surface**, is opt-in too (`RECON_SURFACE_ENABLED`, default **off**): it reads what public, passive sources already say about your owned domains — subdomains and certificates from Certificate Transparency logs, and, if you turn those sources on, the open ports and services Shodan has already seen and each domain's registration (RDAP) — and records what changed since the last run. See [Attack surface](#attack-surface).
 
+A fourth, **checks**, is opt-in as well (`RECON_CHECKS_ENABLED`, default **off**): it looks for subdomains that could be taken over and for gaps in SPF, DMARC and DKIM, and clears a finding when a later run proves it fixed. See [Checks](#checks).
+
 The feature flag is `RECON_MONITOR_ENABLED` (default **on** — the passive checklist is safe). The active scan has its own switch, `RECON_SCAN_ENABLED` (default **off**). While the feature is off every `/recon-monitor/*` route answers `403 feature_disabled`.
 
 ## What it does not do
@@ -227,9 +229,67 @@ After the Recon checks and this source are both merged, the takeover check can t
 
 **In the console**, the Recon section's **Surface** tab shows one window per owned domain. It opens on *only what changed since the last scan*: subdomains, certificates, ports and services the last run added (marked **New**), what it no longer saw, and recon findings first seen since the last active scan, with *Acknowledge* and *Resolve* in place. Turn the filter off to see everything. A third-party domain is listed as such and never searched. Each domain also gets a **Registration** section (registrar, nameservers, status and the expiry with its days left, highlighted inside the warning window) when the `rdap` source is on. A domain's own page carries **Ports**, **Services**, **Certificates** and **Change history** tabs beside the finding's, so the surface is there even for a domain with no findings. The sources, their switches and the Shodan key are under **Recon → Providers**.
 
+## Checks
+
+Two kinds of finding about the DNS you already publish for your own domains: a **subdomain takeover** (a CNAME that points at something nobody owns, so anyone can claim the name) and **mail security** (an SPF, DMARC or DKIM setup that lets someone send mail as your domain). They are not search hits and not inventory: each is a verdict with a severity, the evidence and a fix, and it clears itself when a later run proves the problem gone.
+
+Off by default: turn it on with `RECON_CHECKS_ENABLED=true` or under **Settings**. It runs on `RECON_CHECKS_CRON` (default daily at 04:30) and on demand (`POST /api/v1/recon-monitor/checks/scan`, `202`; `409` while one is queued or running, or while checks are off), for every **owned** domain. A third-party domain is never checked.
+
+### What a run sends, and where
+
+- **DNS lookups** (CNAME, A, TXT, MX) for your apex domain, `_dmarc.<domain>`, a short list of common DKIM selectors, and the subdomains the [attack surface](#attack-surface) collection already knows (at most 1000 per domain; hosts that still have an open finding are always included, so a finding is cleared by proof, not by a host dropping out of the inventory). Following an SPF record also looks up its include and redirect targets, a CNAME is followed up to 8 hops, and a subdomain's DMARC falls back to its parent's `_dmarc` name. They go to the system resolver, or to the resolvers in `RECON_CHECKS_RESOLVERS` when you pin them; a pinned resolver is told the names being checked. No packet goes to your hosts.
+- **At most two HTTP GETs per candidate host** (one per scheme), only when `RECON_TAKEOVER_HTTP_PROBE=true` (default **off**), and only for a subdomain whose CNAME points at a provider that answers "this resource does not exist" instead of failing in DNS (S3, Bitbucket, Help Scout, Surge). It goes to your own subdomain, to a public address only: the name is resolved once, every address must be public (only global unicast IPv6 is accepted, and private, loopback, link-local, metadata, NAT64, 6to4 and Teredo addresses are refused), and the request connects to that validated address, so DNS cannot be rebound in between. HTTPS first, then HTTP when HTTPS did not show the provider's page; redirects are not followed; each request has an 8-second total deadline and a 100 KB cap. A reply other than 2xx/3xx (a 403, 429 or 503) proves nothing and leaves a finding as it was. Without the probe those hosts are reported as not covered (`needsProbe` in the run's coverage), never as clean.
+
+### The checks
+
+| Check | Severity | What it means | Fix |
+|-------|----------|---------------|-----|
+| `takeover.dangling_provider` | HIGH | Subdomain points at a deleted third-party resource | Delete the DNS record, or re-create the resource at the provider so the name is yours again. Until then anyone can claim it and serve content under your domain. |
+| `takeover.dangling_cname` | MEDIUM | CNAME target does not exist | Remove the CNAME if nothing uses it. If the target name was yours, re-register it; if it belongs to a provider, confirm the resource still exists. |
+| `takeover.provider_error_page` | HIGH | Subdomain serves a "resource not found" page from a takeover-prone provider | Delete the DNS record, or re-create the site or bucket at the provider under your account. The provider is telling visitors the name is unclaimed. |
+| `mail.spf_missing` | MEDIUM | No SPF record | Publish a TXT record starting v=spf1 that lists the services allowed to send for the domain and ends in -all. A domain that sends no mail should publish v=spf1 -all. |
+| `mail.spf_multiple` | MEDIUM | More than one SPF record | Merge the SPF records into one. Two v=spf1 records are a permanent error, so receivers ignore SPF for the domain. |
+| `mail.spf_permissive` | HIGH | SPF allows every sender (+all) | Replace +all with -all (or ~all while you finish an audit). +all authorises anyone on the internet to send mail as this domain. |
+| `mail.spf_neutral` | MEDIUM | SPF does not say what to do with other senders | End the record with -all (or ~all). A ?all ending, or none at all, tells receivers to treat unlisted senders as neutral. |
+| `mail.spf_lookup_limit` | MEDIUM | SPF needs more than 10 DNS lookups | Flatten or trim the include chain. SPF allows 10 DNS-lookup terms; past that receivers treat the record as a permanent error and ignore it. |
+| `mail.dmarc_missing` | MEDIUM | No DMARC record | Publish a TXT record at _dmarc.<domain> such as v=DMARC1; p=quarantine; rua=mailto:you@example.com. Start with p=none only to collect reports, then enforce. |
+| `mail.dmarc_invalid` | MEDIUM | DMARC record is malformed | Publish exactly one record at _dmarc.<domain> that starts v=DMARC1 and carries a valid p= tag (none, quarantine or reject). |
+| `mail.dmarc_monitor_only` | LOW | DMARC is in monitoring mode (p=none) | Move the policy to p=quarantine and then p=reject once the reports show your legitimate senders pass. p=none enforces nothing. |
+| `mail.dmarc_subdomain_open` | LOW | DMARC enforces the domain but not its subdomains (sp=none) | Remove sp=none or set it to quarantine or reject, so mail from made-up subdomains is held to the same policy. |
+| `mail.dkim_not_found` | LOW | No DKIM key found at the common selectors | Confirm your mail provider signs outgoing mail with DKIM and that its selector is published. This check only tries common selector names, so a miss is not proof of a problem. |
+
+The takeover provider list is deliberately short. It only contains providers the public [can-i-take-over-xyz](https://github.com/EdOverflow/can-i-take-over-xyz) reference marks as vulnerable with a fingerprint that can be confirmed: the Azure family and AWS Elastic Beanstalk (proved by the CNAME target not existing), and Amazon S3, Bitbucket, Help Scout and Surge (proved by the probe). Providers the reference marks as an edge case or does not confirm, GitHub Pages and Heroku among them, are not claimed: a dangling CNAME to one of them is at best `takeover.dangling_cname` (unverified). A finding is `confirmed` only when it is proven; an `unverified` one carries the reason it was not.
+
+### Lifecycle
+
+| A run finds | The finding |
+|-------------|-------------|
+| the problem, new | is opened |
+| the problem, again | has its evidence refreshed; status unchanged |
+| the problem gone (proven) | is resolved automatically (`resolvedBy: auto`) |
+| the problem back, after an automatic resolve | is reopened and alerts again |
+| the problem, after *you* resolved it | stays resolved: that is an accepted risk |
+| a lookup that failed | nothing: a failed lookup never clears a finding |
+
+Acknowledge and resolve work as for any finding. A resolve by hand is final.
+
+### Alerts
+
+A new or reopened finding alerts through the same channels as recon findings, once, if it is `confirmed` and at or above `RECON_NOTIFY_MIN_SEVERITY` (default `HIGH`). With the default that means only an SPF `+all` and a confirmed takeover; lower the threshold to hear about mail gaps. Unverified findings never alert, and findings that exist when you first turn alerts on are not announced retroactively.
+
+| Method | Path | What it does |
+|--------|------|--------------|
+| `GET` | `/recon-monitor/checks?assetId=&status=&severity=&checkId=` | The findings, the switch, the last run and its per-domain coverage |
+| `GET` | `/recon-monitor/checks/:id` | One finding |
+| `POST` | `/recon-monitor/checks/:id/acknowledge`, `/resolve` | Triage (`404` unknown, `409` bad transition) |
+| `GET` `POST` | `/recon-monitor/checks/scan` | Progress / queue a run |
+| `GET` | `/recon-monitor/runs?kind=checks` | The latest runs |
+
+The idea for these checks came from reviewing the [osint-dork-generator](https://github.com/kicsiafaszom6-tech/osint-dork-generator) project (MIT); the takeover provider fingerprints come from can-i-take-over-xyz.
+
 ## MCP tools
 
-Agents at `/mcp` get four recon tools: `recon_list_dorks`, `recon_checklist` (outbound-free; takes a `domains` array and reports what the stack filter left out), `recon_list_findings` (masked — the raw snippet is never returned over MCP), and `recon_scan` (queues a scan).
+Agents at `/mcp` get six recon tools: `recon_list_dorks`, `recon_checklist` (outbound-free; takes a `domains` array and reports what the stack filter left out), `recon_list_findings` (masked — the raw snippet is never returned over MCP), `recon_scan` (queues a scan), `recon_list_checks` and `recon_run_checks` (queues a checks run; refused while checks are off).
 
 ## Configuration
 
@@ -242,6 +302,10 @@ Agents at `/mcp` get four recon tools: `recon_list_dorks`, `recon_checklist` (ou
 | `RECON_NOTIFY_MIN_SEVERITY` | `HIGH` | lowest severity a new exposure alerts on |
 | `RECON_SURFACE_ENABLED` | `false` | arms the attack surface collection |
 | `RECON_SURFACE_CRON` | `0 4 * * *` | attack surface cadence |
+| `RECON_CHECKS_ENABLED` | `false` | arms the takeover and mail-security checks |
+| `RECON_CHECKS_CRON` | `30 4 * * *` | checks cadence |
+| `RECON_TAKEOVER_HTTP_PROBE` | `false` | lets the checks send one GET to your own subdomains to prove a takeover |
+| `RECON_CHECKS_RESOLVERS` | empty | pinned DNS resolvers for the checks (comma-separated); empty uses the system resolver |
 | `RECON_REGISTRATION_ALERTS_ENABLED` | `true` | alerts on a changed nameserver set and a near expiry (only while `rdap` is on) |
 | `RECON_EXPIRY_WARN_DAYS` | `30` | how many days before expiry to alert, once |
 | `CERTSPOTTER_API_KEY` | — | pins the optional Cert Spotter key (makes the console field read-only) |

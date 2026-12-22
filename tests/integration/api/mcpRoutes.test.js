@@ -193,10 +193,10 @@ describe('MCP protocol', () => {
             .sort();
 
         // explain_vulnerability stores the model's prose; recon_scan queues a
-        // recon scan; darkweb_investigate queues an investigation. Every other
+        // recon scan; recon_run_checks queues a checks run; darkweb_investigate queues an investigation. Every other
         // tool only reads. A new name here that is not one of these means a
         // write tool slipped in unannounced.
-        expect(writes).toEqual(['darkweb_investigate', 'explain_vulnerability', 'recon_scan']);
+        expect(writes).toEqual(['darkweb_investigate', 'explain_vulnerability', 'recon_run_checks', 'recon_scan']);
     });
 
     test('GET is refused: the endpoint is stateless', async () => {

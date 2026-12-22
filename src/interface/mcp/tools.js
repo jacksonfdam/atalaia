@@ -17,6 +17,8 @@ import { generateReconChecklists } from '../../application/generateReconChecklis
 import { parseDomainList, MAX_DOMAINS } from '../../application/parseDomainList.js';
 import { loadStackProfile } from '../../application/loadStackProfile.js';
 import { listFindings as listReconFindings } from '../../infrastructure/recon/dorkFindingStore.js';
+import { listChecks as listReconChecks } from '../../infrastructure/recon/reconCheckStore.js';
+import { CHECK_CATALOG } from '../../infrastructure/recon/checks/checkCatalog.js';
 import { enqueue, queueState } from '../../infrastructure/queue/boss.js';
 import { QUEUES } from '../../infrastructure/queue/jobs.js';
 import { DorkCategory } from '../../domain/enums/DorkCategory.js';
@@ -522,6 +524,64 @@ export function createTools(cache) {
                 const { accepted, jobId } = await enqueue(QUEUES.RECON_SCAN);
                 await requireReconEnabled();
                 if (!accepted) return { accepted: false, ...(await queueState(QUEUES.RECON_SCAN)) };
+                return { accepted: true, jobId };
+            },
+        },
+        {
+            name: 'recon_list_checks',
+            title: 'List recon checks',
+            description:
+                'Takeover and mail-security checks on the owned domains: a CNAME pointing at a deleted ' +
+                'third-party resource, a domain missing SPF or DMARC, and the like. Each finding has a ' +
+                'verdict (confirmed, or unverified with the reason it could not be proven), a severity, ' +
+                'and how to fix it. A finding clears itself once a later run proves the problem gone. ' +
+                'Filter by asset, status, severity or check id.',
+            inputSchema: {
+                assetId: z.number().int().optional(),
+                status: z.enum(STATUS).optional(),
+                severity: z.enum(SEVERITY).optional(),
+                checkId: z.enum(Object.keys(CHECK_CATALOG)).optional(),
+                limit: z.number().int().min(1).max(200).optional(),
+            },
+            annotations: READ_ONLY,
+            handler: async ({ assetId = null, status = null, severity = null, checkId = null, limit = 200 } = {}) => {
+                await requireReconEnabled();
+                const checks = await listReconChecks({ assetId, status, severity, checkId, limit });
+                return {
+                    count: checks.length,
+                    checks: checks.map(c => ({
+                        id: c.id,
+                        assetValue: c.assetValue,
+                        checkId: c.checkId,
+                        title: c.title,
+                        subject: c.subject,
+                        severity: c.severity,
+                        verdict: c.verdict,
+                        reason: c.reason,
+                        status: c.status,
+                        remediation: c.remediation,
+                        observedAt: c.observedAt,
+                    })),
+                };
+            },
+        },
+        {
+            name: 'recon_run_checks',
+            title: 'Run the recon checks',
+            description:
+                'Queue a run of the takeover and mail-security checks on every owned domain. It reads ' +
+                'public DNS (and, only when the HTTP probe setting is on, sends one GET to your own ' +
+                'subdomains). Detached: returns a job id, or reports the run already in flight. Refused ' +
+                'while recon checks are off.',
+            inputSchema: {},
+            annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+            handler: async () => {
+                await requireReconEnabled();
+                if (!(await getSetting('reconMonitor.checksEnabled'))) {
+                    throw new Error('Recon checks are off; turn them on in Settings or set RECON_CHECKS_ENABLED');
+                }
+                const { accepted, jobId } = await enqueue(QUEUES.RECON_CHECKS);
+                if (!accepted) return { accepted: false, ...(await queueState(QUEUES.RECON_CHECKS)) };
                 return { accepted: true, jobId };
             },
         },
