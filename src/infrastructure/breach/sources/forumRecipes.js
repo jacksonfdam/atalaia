@@ -92,6 +92,28 @@ const RECIPES = {
         searchUrlTemplate: 'https://forum.exploit.in/search/?q={asset}',
         resultSelector: '.block-row, .contentRow',
     },
+    // Leakforum — MyBB. The .io domain is the live one; leakforum.org is parked.
+    leakforum: {
+        loginUrl: 'https://leakforum.io/member.php?action=login',
+        usernameSelector: 'input[name="username"]',
+        passwordSelector: 'input[name="password"]',
+        submitSelector: 'input[name="submit"], button[type="submit"]',
+        loggedInSelector: 'a[href*="action=logout"]',
+        searchUrlTemplate: 'https://leakforum.io/search.php?action=do_search&keywords={asset}',
+        resultSelector: '.inline_row, #posts',
+    },
+    // DarkNetArmy — XenForo behind Cloudflare. The login page carries a CAPTCHA,
+    // which Atalaia never solves: store a Playwright session (PUT .../session)
+    // after signing in by hand, and the collector replays it.
+    darknetarmy: {
+        loginUrl: 'https://darknetarmy.st/login/',
+        usernameSelector: 'input[name="login"]',
+        passwordSelector: 'input[name="password"]',
+        submitSelector: 'button[type="submit"]',
+        loggedInSelector: 'a[href*="logout"]',
+        searchUrlTemplate: 'https://darknetarmy.st/search/search?q={asset}',
+        resultSelector: '.block-row, .contentRow',
+    },
 };
 
 /**
