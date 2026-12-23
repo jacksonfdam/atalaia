@@ -11,7 +11,7 @@ import {
 } from '#app/infrastructure/breach/sources/forumRecipes.js';
 
 describe('forumRecipes', () => {
-    test.each(['breachforums', 'xss', 'exploit', 'darkforums'])('%s preset is a complete recipe', name => {
+    test.each(['breachforums', 'xss', 'exploit', 'darkforums', 'leakforum', 'darknetarmy'])('%s preset is a complete recipe', name => {
         const recipe = getRecipe(name);
         expect(recipe).not.toBeNull();
         for (const field of REQUIRED_RECIPE_FIELDS) {
@@ -20,6 +20,12 @@ describe('forumRecipes', () => {
         }
         expect(recipe.searchUrlTemplate).toContain('{asset}');
         expect(isCompleteRecipe(recipe)).toBe(true);
+    });
+
+    test('leakforum targets leakforum.io (the .org domain is parked)', () => {
+        const recipe = getRecipe('leakforum');
+        expect(recipe.loginUrl).toContain('leakforum.io');
+        expect(recipe.searchUrlTemplate).toContain('leakforum.io');
     });
 
     test('unknown forum has no preset', () => {
