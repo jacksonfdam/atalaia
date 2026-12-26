@@ -79,7 +79,21 @@ export async function collectFromForum({
         page.setDefaultTimeout(NAV_TIMEOUT_MS);
 
         if (!storageState) {
-            await page.goto(recipe.loginUrl, { waitUntil: 'domcontentloaded' });
+            try {
+                await page.goto(recipe.loginUrl, { waitUntil: 'domcontentloaded' });
+            } catch (err) {
+                const dns = /ERR_NAME_NOT_RESOLVED/.test(err.message);
+                throw new Error(
+                    `${label}: login page unreachable (${dns ? 'domain does not resolve — seized or moved' : err.message.split('\n')[0]})`
+                );
+            }
+            try {
+                await page.waitForSelector(recipe.usernameSelector, { timeout: LOGIN_GATE_TIMEOUT_MS });
+            } catch {
+                throw new Error(
+                    `${label}: login form not found (bot wall such as Cloudflare/CAPTCHA, or the forum markup changed) — sign in by hand and store a session instead`
+                );
+            }
             await page.fill(recipe.usernameSelector, credentials.username);
             await page.fill(recipe.passwordSelector, credentials.password);
             await page.click(recipe.submitSelector);
